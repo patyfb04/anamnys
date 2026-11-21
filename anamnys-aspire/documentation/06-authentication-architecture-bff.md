@@ -82,7 +82,7 @@ client, and no implicit flow anywhere in this system.
 
 The owners realm's boundary with PHI is enforced the same structural way as the
 provider/patient split: owners reach tenancy, subscriptions, billing, provider account
-administration, usage counters, and audit logs — never `Notes`, `Transcripts`,
+administration, usage counters, and audit logs — never `Notes` (including transcripts),
 `ClinicalDocuments`, `Sessions`, `TreatmentPlans`, or patient demographics. Not because a
 policy says no, but because the endpoint groups that serve those resources simply don't
 list the owners scheme as one they accept. This is HIPAA's "minimum necessary" principle

@@ -210,6 +210,9 @@ public static class NoteEditing
             var contentHash = await IntegritySeals.NoteContentHashAsync(db, providerId, noteId, ct)
                 ?? throw new InvalidOperationException("The signed note could not be read back for sealing.");
             await IntegritySeals.SealAsync(db, providerId, IntegritySeal.Note, noteId, contentHash, now, ct);
+            // F-28: "apagar ao assinar" (setting 0, transition passed) deletes the transcript now, with the signature; the
+            // daily purge is the backstop. The seal never covers the transcript.
+            await TranscriptRetention.PurgeOnSigningAsync(db, providerId, noteId, now, ct);
             await tx.CommitAsync(ct);
             outcome = SignOutcome.Signed;
         });

@@ -33,7 +33,7 @@ public class DiscardServiceTests(SharedAppHostFixture fixture)
         """SELECT count(*) FROM "ExternalDocumentPages" WHERE "ExternalDocumentId" = ANY(@ext)""",
         """SELECT count(*) FROM "ExtractedFacts" WHERE "ExternalDocumentId" = ANY(@ext)""",
         """SELECT count(*) FROM "Sessions" WHERE "PatientId" = @pa""",
-        """SELECT count(*) FROM "Transcripts" WHERE "SessionId" = ANY(@sessions)""",
+        """SELECT count(*) FROM "Notes" WHERE "PatientId" = @pa AND "RawTranscript" IS NOT NULL""",
         """SELECT count(*) FROM "Appointments" WHERE "PatientId" = @pa""",
         """SELECT count(*) FROM "ScaleApplications" WHERE "PatientId" = @pa""",
         """SELECT count(*) FROM "MedicationEntries" WHERE "PatientId" = @pa""",
@@ -105,8 +105,7 @@ public class DiscardServiceTests(SharedAppHostFixture fixture)
         var session = await s.AddSessionAsync(provider, patient, new DateTimeOffset(2020, 1, 1, 15, 0, 0, TimeSpan.Zero), Ct);
         await s.ExecuteAsync(
             """
-            INSERT INTO "Transcripts" ("SessionId","NoteId","Text") VALUES (@s, @n, @m);
-            UPDATE "Notes" SET "SessionId" = @s WHERE "Id" = @n;
+            UPDATE "Notes" SET "SessionId" = @s, "RawTranscript" = @m WHERE "Id" = @n;
             INSERT INTO "AudioDestructionLogs" ("SessionId","ProviderId","PatientId","NoteId","RecordingMode","Sources","Outcome")
             VALUES (gen_random_uuid(), @p, @pa, @n, 'session', ARRAY['in_person'], 'transcribed');
             INSERT INTO "PatientPseudonymSecrets" ("PatientId","Protected") VALUES (@pa, '\x0102');
@@ -182,6 +181,8 @@ public class DiscardServiceTests(SharedAppHostFixture fixture)
         var other = await SeedExpiredAsync(s, store, r.Provider, "Bia");
         var series = await AddSeriesWithSkippedNoticeAsync(s, r);
         var otherSeries = await AddSeriesWithSkippedNoticeAsync(s, other);
+        // The draft holds an empty string: not a transcript, so the term's "transcripts" count stays 1 (the signed note's).
+        await s.ExecuteAsync("""UPDATE "Notes" SET "RawTranscript" = '' WHERE "Id" = @n""", Ct, ("n", r.Notes[1]));
         (await RemainingAsync(s, r)).Should().BeGreaterThan(20);
 
         // Act

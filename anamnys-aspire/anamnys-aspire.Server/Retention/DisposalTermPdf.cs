@@ -18,6 +18,8 @@ public sealed record DisposalTermPdfModel(
         ("externalDocuments", "Documentos externos anexados"),
         ("sessions", "Sessões"),
         ("appointments", "Agendamentos"),
+        // F-28: the notes that still held a transcript (Notes.RawTranscript) at the discard; the legacy Transcripts table
+        // (never written) is gone. Older terms keep the count they were made with.
         ("transcripts", "Transcrições"),
         ("scaleApplications", "Aplicações de escalas"),
         ("diagnoses", "Diagnósticos"),

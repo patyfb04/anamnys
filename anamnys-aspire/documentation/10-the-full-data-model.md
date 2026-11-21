@@ -43,9 +43,11 @@ messages.
 
 This is the schema-level realization of Chapter 1's five-step pipeline. `Sessions` is the
 actual clinical encounter (distinct from `Appointments`, which is the *booking* for it —
-a session can exist without ever having been formally booked). `Transcripts` holds the raw
-Whisper output per session, with its own `RetentionUntil` and `DestroyedAt` — audio and
-transcript retention is treated as a first-class, independently-tracked lifecycle, not an
+a session can exist without ever having been formally booked). The raw
+transcript is not a table of its own: the former `Transcripts` table was never written and was
+dropped (chapter 47); the transcript lives in `Notes.RawTranscript`, with its own retention
+period after signing (`Providers.TranscriptRetentionDays`, `Notes.TranscriptPurgedAt`) — audio
+and transcript retention is treated as a first-class, independently-tracked lifecycle, not an
 afterthought. `SpeechMarkers` captures signal extracted directly from audio (a `Kind` and
 `Value`, with a `PatientBaseline` for comparison) — the kind of paralinguistic detail
 (pace, affect) that a text transcript alone wouldn't preserve. `Notes` is the structured

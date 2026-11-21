@@ -1635,6 +1635,30 @@
     "seriesSkipped": "Sessão de {{patient}} em {{when}} não foi marcada: o horário já estava ocupado",
     "open": "Abrir avisos"
   },
+  "transcriptRetention": {
+    "title": "Guarda da transcrição",
+    "description": "A nota assinada é o registro oficial. A transcrição é apenas a fonte dela: nunca é exportada nem compartilhada e fica visível só para você.",
+    "periodLabel": "Guardar a transcrição de uma nota assinada",
+    "period": {
+      "0": "Apagar ao assinar",
+      "30": "30 dias",
+      "90": "90 dias",
+      "365": "1 ano",
+      "record": "Igual ao prontuário"
+    },
+    "irreversible": "Ampliar o prazo depois não recupera transcrições que já foram apagadas.",
+    "transition_one": "A transcrição de {{count}} nota assinada será apagada em {{date}}.",
+    "transition_other": "As transcrições de {{count}} notas assinadas serão apagadas em {{date}}.",
+    "nextPurge": "Próxima limpeza: {{date}}.",
+    "save": "Salvar",
+    "saved": "Guarda da transcrição salva.",
+    "saveFailed": "Não foi possível salvar a guarda da transcrição.",
+    "loadFailed": "Não foi possível carregar a guarda da transcrição.",
+    "purgedOn": "Transcrição apagada em {{date}}, conforme o prazo de guarda.",
+    "keptUntil": "Transcrição guardada até {{date}}.",
+    "purgedOnText": "Texto original apagado em {{date}}, conforme o prazo de guarda.",
+    "keptUntilText": "Texto original guardado até {{date}}."
+  },
   "settings": {
     "title": "Ajustes",
     "pageTitle": "Configurações",

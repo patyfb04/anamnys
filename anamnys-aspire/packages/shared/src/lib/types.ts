@@ -701,6 +701,19 @@ export interface NoteDetail {
   pseudonymizationFailedAt?: string | null;
   // A failed note whose original text is still held in memory, so "Tentar de novo" can work.
   pseudonymizationRetryable?: boolean;
+  // F-28: set when the transcript was deleted by the retention period; kept-until is the date of the run that deletes it.
+  transcriptPurgedAt?: string | null;
+  transcriptKeptUntil?: string | null;
+}
+
+// Transcript retention (F-28): null = same period as the record.
+export type TranscriptRetentionDays = 0 | 30 | 90 | 365 | null;
+
+export interface TranscriptRetention {
+  days: TranscriptRetentionDays;
+  purgeStartsAt: string;
+  pendingCount: number;
+  nextPurgeAt: string | null;
 }
 
 // How a recording's audio ended (AudioDestructionLogs.Outcome).

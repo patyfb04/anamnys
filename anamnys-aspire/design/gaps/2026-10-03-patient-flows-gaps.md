@@ -688,6 +688,18 @@ Third-party pseudonymisation (F-27; spec `design/specs/2026-11-17-pseudonymizati
 - **Real-model quality is a manual check.** Tests use a fake detector with fixed answers; the prompt on real Portuguese clinical speech is verified only by the user.
 - **Not exercised in a browser or against a live server by the implementers;** the migration is not applied to the dev database. The Confluence page is pending (spec §10).
 
+## Transcrição como fonte
+
+Transcript as source (F-28; spec `design/specs/2026-11-19-transcript-source-design.md`; chapter `documentation/47-transcript-source.md`).
+
+- **No per-note override of the retention.** The period is one setting per provider (spec §6).
+- **A purged transcript cannot be restored.** Lengthening the period never brings back text already deleted (spec §6).
+- **Audio retention is out of scope:** the audio is already destroyed after transcription (chapter 45).
+- **Purge granularity is the daily run.** The job runs once a day at 03:00 (São Paulo); "Transcrição guardada até {data}" is the day of the run that deletes it, and "apagar ao assinar" is immediate only through the signing path, with the daily job as backstop.
+- **The transition is per provider, 30 days from the migration.** Until then nothing is purged and Settings shows the pending count.
+- **The PDF proof relies on extracted text.** PDFs are compressed, so the tests check the PdfPig-extracted text (positive controls included), the text/JSON entries of the ZIPs and the DTO reflection test; a new export path must be added to the proof by hand.
+- **The migration is not applied to the dev database** and the UI is not exercised in a browser; the Confluence page is pending (spec §7).
+
 ## Guarda e descarte
 
 Retention and compliance panel (F-06; chapter `documentation/30-retention-panel.md`).

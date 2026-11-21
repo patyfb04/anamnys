@@ -210,7 +210,7 @@ are deleted.
 | `FollowUpItems` | the patient's, or tied to the patient's notes |
 | `TissGuides` | the patient's notes or sessions (`Denials`, `DenialFlags` cascade) |
 | `AuditEntries` | rows of the patient's notes and documents (see the ruling below) |
-| `Transcripts` | the patient's sessions or notes |
+| `Notes.RawTranscript` | the table `Transcripts` was dropped (chapter 47); the discard clears the transcript of the patient's notes, which are then deleted with the notes. The disposal term's "Transcrições" line counts the notes that still held a transcript |
 | `ShareLinks` | the patient's documents (`ShareAccesses` cascade) |
 | `DisclosureAuthorizations` | the patient's, or tied to the patient's documents |
 | `ClinicalDocuments` | the patient's (`ConformityChecks` cascade) |
@@ -276,7 +276,7 @@ direct `PatientId`: `Appointments`, `AppointmentSeries`, `BookingHolds`, `Clinic
 An insert that races an open discard waits on the lock, then re-reads the committed row and fails; if the
 discard rolls back, the insert goes through. Left out: `DisposalTerms` and `DisposalRecords` (the discard
 writes them) and the tables with no `PatientId` of their own (`PlanObjectives`, `ThemeTags`, `ExcerptRefs`,
-`NoteSections`, `PatientQuotes`, `Transcripts`), whose parent rows are deleted and cannot be re-created
+`NoteSections`, `PatientQuotes`; the former `Transcripts` table no longer exists, chapter 47), whose parent rows are deleted and cannot be re-created
 because their own triggers refuse it.
 
 At the app boundary, `Retention/DiscardedPatient.Is(exception)` walks the inner exceptions looking for a
