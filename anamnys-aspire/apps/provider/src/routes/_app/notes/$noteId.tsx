@@ -213,6 +213,22 @@ function NotePage() {
               />
             )}
           </DetailCard>
+          {note.transcriptPurgedAt ? (
+            <p className="text-body-sm text-onSurfaceVariant">
+              {t(note.inputMode === "Text" ? "transcriptRetention.purgedOnText" : "transcriptRetention.purgedOn", {
+                date: new Date(note.transcriptPurgedAt).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }),
+              })}
+            </p>
+          ) : (
+            note.rawTranscript &&
+            note.transcriptKeptUntil && (
+              <p className="text-body-sm text-onSurfaceVariant">
+                {t(note.inputMode === "Text" ? "transcriptRetention.keptUntilText" : "transcriptRetention.keptUntil", {
+                  date: new Date(note.transcriptKeptUntil).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }),
+                })}
+              </p>
+            )
+          )}
           {note.rawTranscript && (
             <TranscriptCard
               text={note.rawTranscript}

@@ -232,8 +232,7 @@ public static class DiscardService
             DELETE FROM "ExcerptRefs" WHERE "ProviderId" = {v} AND (
                 ("SourceType" = 'note' AND "SourceId" IN (SELECT "Id" FROM "Notes" WHERE "PatientId" = {p} AND "ProviderId" = {v}))
                 OR ("SourceType" = 'document' AND "SourceId" IN (SELECT "Id" FROM "ExternalDocuments" WHERE "PatientId" = {p} AND "ProviderId" = {v}))
-                OR ("SourceType" = 'transcript' AND ("SourceId" IN (SELECT "Id" FROM "Sessions" WHERE "PatientId" = {p} AND "ProviderId" = {v})
-                    OR "SourceId" IN (SELECT t."Id" FROM "Transcripts" t JOIN "Sessions" s ON s."Id" = t."SessionId" WHERE s."PatientId" = {p} AND s."ProviderId" = {v}))))
+                OR ("SourceType" = 'transcript' AND "SourceId" IN (SELECT "Id" FROM "Sessions" WHERE "PatientId" = {p} AND "ProviderId" = {v})))
             """);
         await Run("patientQuotes", $"""DELETE FROM "PatientQuotes" WHERE "NoteId" IN (SELECT "Id" FROM "Notes" WHERE "PatientId" = {p} AND "ProviderId" = {v})""");
         await Run("themeTags", $"""DELETE FROM "ThemeTags" WHERE "NoteId" IN (SELECT "Id" FROM "Notes" WHERE "PatientId" = {p} AND "ProviderId" = {v})""");
@@ -252,9 +251,11 @@ public static class DiscardService
             DELETE FROM "AuditEntries" WHERE "NoteId" IN (SELECT "Id" FROM "Notes" WHERE "PatientId" = {p} AND "ProviderId" = {v})
                 OR "DocumentId" IN (SELECT "Id" FROM "ClinicalDocuments" WHERE "PatientId" = {p} AND "ProviderId" = {v})
             """);
+        // F-28: the transcripts live in Notes.RawTranscript (the Transcripts table is gone); cleared here so the term
+        // counts them, and deleted with their notes below.
         await Run("transcripts", $"""
-            DELETE FROM "Transcripts" WHERE "SessionId" IN (SELECT "Id" FROM "Sessions" WHERE "PatientId" = {p} AND "ProviderId" = {v})
-                OR "NoteId" IN (SELECT "Id" FROM "Notes" WHERE "PatientId" = {p} AND "ProviderId" = {v})
+            UPDATE "Notes" SET "RawTranscript" = NULL
+             WHERE "PatientId" = {p} AND "ProviderId" = {v} AND "RawTranscript" IS NOT NULL AND "RawTranscript" <> ''
             """);
         await Run("noteSections", $"""DELETE FROM "NoteSections" WHERE "NoteId" IN (SELECT "Id" FROM "Notes" WHERE "PatientId" = {p} AND "ProviderId" = {v})""");
         await Run("shareLinks", $"""DELETE FROM "ShareLinks" WHERE "DocumentId" IN (SELECT "Id" FROM "ClinicalDocuments" WHERE "PatientId" = {p} AND "ProviderId" = {v})""");

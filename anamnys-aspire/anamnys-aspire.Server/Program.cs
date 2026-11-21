@@ -78,6 +78,8 @@ if (builder.Configuration.GetValue("Notifications:WorkerEnabled", true))
     builder.Services.AddHostedService<BackupMonitorJob>();
     // The daily extension of recurring appointments (design/specs/2026-11-09-appointment-series-design.md §3).
     builder.Services.AddHostedService<SeriesExtensionJob>();
+    // F-28: the daily transcript purge at a fixed hour in the practice zone (design/specs/2026-11-19-transcript-source-design.md §3).
+    builder.Services.AddHostedService<TranscriptPurgeJob>();
 }
 
 // Public routes (/api/public/...) are anonymous: 30 requests per minute per client IP.
@@ -204,6 +206,7 @@ phi.MapPlanAdherenceEndpoints();
 phi.MapPatientQuotesEndpoints();
 phi.MapRecordSearchEndpoints();
 phi.MapRetentionEndpoints();
+phi.MapTranscriptRetentionEndpoints();
 phi.MapDiscardEndpoints();
 phi.MapProviderNotificationEndpoints();
 phi.MapShareEndpoints();

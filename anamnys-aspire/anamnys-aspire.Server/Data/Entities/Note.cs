@@ -27,6 +27,8 @@ public class Note
     // F-27: true once RawTranscript was written through the pseudonymisation step (design/specs/2026-11-17-pseudonymization-design.md §5).
     public bool TranscriptPseudonymized { get; set; }
     public DateTimeOffset? PseudonymizationFailedAt { get; set; }
+    // F-28: when the transcript of this signed note was deleted by its retention rule (Retention/TranscriptRetention).
+    public DateTimeOffset? TranscriptPurgedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 }

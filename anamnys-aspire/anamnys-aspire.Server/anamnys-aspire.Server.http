@@ -118,6 +118,9 @@ Content-Type: application/json
 ### For a note Failed with reason "pseudonymization_failed" whose original text is still held in memory (at most 10 minutes, lost on restart):
 ### 202 accepted (the note goes back to Processing, then structuring); 404 unknown or other provider's note; 409 code "not_failed"; 410 code "text_gone".
 ### The note detail carries transcriptPseudonymized, pseudonymizationFailedAt and pseudonymizationRetryable.
+### F-28: and transcriptPurgedAt (the transcript was deleted by its retention rule) and transcriptKeptUntil (signed note with a
+### transcript: the 03:00 São Paulo run that deletes it, i.e. the first run at or after SignedAt + days, the transition date
+### or now, whichever is latest; null when unsigned or "igual ao prontuário").
 POST {{Server_HostAddress}}/api/phi/providers/me/notes/00000000-0000-0000-0000-000000000000/pseudonymization/retry
 
 ###
@@ -474,6 +477,22 @@ PUT {{Server_HostAddress}}/api/phi/providers/me/settings/retention
 Content-Type: application/json
 
 { "guardYears": 6, "unsignedNoteDays": 7 }
+
+###
+### F-28: transcript retention after signing. 200 { days: 0|30|90|365|null, purgeStartsAt, pendingCount, nextPurgeAt }, no-store.
+### days null = "igual ao prontuário" (never deleted by this rule). purgeStartsAt: nothing is deleted before it (30 days after
+### the migration for existing providers). nextPurgeAt: the first daily run (03:00 São Paulo) at or after max(now, purgeStartsAt);
+### pendingCount: signed notes whose transcript that run deletes.
+GET {{Server_HostAddress}}/api/phi/providers/me/transcript-retention
+
+###
+### Change it. Applies from the next run; a longer period never restores a deleted transcript. Audited as
+### transcript_retention_changed (old/new code only). days is required: { "days": null } is "igual ao prontuário"; a missing
+### days (e.g. {}) or another value is 400 validation problem { days }. 200 with the same body as GET.
+PUT {{Server_HostAddress}}/api/phi/providers/me/transcript-retention
+Content-Type: application/json
+
+{ "days": 30 }
 
 ###
 ### Discard an expired record (irreversible). Only when the deadline day has gone by and no appointment is scheduled/confirmed after now; confirmName is the patient's full name (trimmed, case- and accent-insensitive).

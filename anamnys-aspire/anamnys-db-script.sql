@@ -1024,15 +1024,6 @@ CREATE TABLE "TissGuides" (
 	"SubmittedAt" timestamp with time zone,
 	CONSTRAINT "TissGuides_Status_ck" CHECK (("Status" = ANY (ARRAY['draft'::text, 'ready'::text, 'submitted'::text, 'paid'::text, 'denied'::text])))
 );
-CREATE TABLE "Transcripts" (
-	"Id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-	"SessionId" uuid NOT NULL CONSTRAINT "Transcripts_SessionId_key" UNIQUE,
-	"NoteId" uuid,
-	"Text" text NOT NULL,
-	"RetentionUntil" date,
-	"CreatedAt" timestamp with time zone DEFAULT now() NOT NULL,
-	"DestroyedAt" timestamp with time zone
-);
 CREATE TABLE "TreatmentPlans" (
 	"Id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
 	"PatientId" uuid NOT NULL,
@@ -1269,8 +1260,6 @@ ALTER TABLE "TissGuides" ADD CONSTRAINT "TissGuides_AuthorizationId_fkey" FOREIG
 ALTER TABLE "TissGuides" ADD CONSTRAINT "TissGuides_InsurerId_fkey" FOREIGN KEY ("InsurerId") REFERENCES "Insurers"("Id") ON DELETE RESTRICT;
 ALTER TABLE "TissGuides" ADD CONSTRAINT "TissGuides_NoteId_fkey" FOREIGN KEY ("NoteId") REFERENCES "Notes"("Id") ON DELETE RESTRICT;
 ALTER TABLE "TissGuides" ADD CONSTRAINT "TissGuides_SessionId_fkey" FOREIGN KEY ("SessionId") REFERENCES "Sessions"("Id") ON DELETE SET NULL;
-ALTER TABLE "Transcripts" ADD CONSTRAINT "Transcripts_NoteId_fkey" FOREIGN KEY ("NoteId") REFERENCES "Notes"("Id") ON DELETE SET NULL;
-ALTER TABLE "Transcripts" ADD CONSTRAINT "Transcripts_SessionId_fkey" FOREIGN KEY ("SessionId") REFERENCES "Sessions"("Id") ON DELETE CASCADE;
 ALTER TABLE "TreatmentPlans" ADD CONSTRAINT "TreatmentPlans_PatientId_fkey" FOREIGN KEY ("PatientId") REFERENCES "Patients"("Id") ON DELETE CASCADE;
 ALTER TABLE "UsageCounters" ADD CONSTRAINT "UsageCounters_ProviderId_fkey" FOREIGN KEY ("ProviderId") REFERENCES "Providers"("Id") ON DELETE CASCADE;
 CREATE VIEW "InstrumentSeries" AS (SELECT a."Id", a."PatientId", a."SessionId", a."InstrumentId", a."Score", a."AppliedAt", a."AppliedBy", a."RawAnswers", a."CreatedAt", i."Code" AS "InstrumentCode", i."SatepsiStatus" FROM "ScaleApplications" a JOIN "Instruments" i ON i."Id" = a."InstrumentId" WHERE i."SatepsiStatus" = ANY (ARRAY['nao_privativo'::text, 'favoravel'::text]));
@@ -2334,5 +2323,59 @@ BEGIN
       ADD CONSTRAINT "AuditEntries_subject_ck" CHECK ((("NoteId" IS NOT NULL) OR ("DocumentId" IS NOT NULL) OR ("Action" = ANY (ARRAY['account_export_requested'::text, 'account_export_downloaded'::text, 'external_document_uploaded'::text, 'external_document_opened'::text, 'external_document_deleted'::text, 'external_document_blocked'::text, 'fact_confirmed'::text, 'fact_corrected'::text, 'fact_discarded'::text, 'facts_extracted'::text, 'facts_deleted'::text, 'medication_from_fact'::text, 'patient_discarded'::text, 'plan_reviewed'::text, 'follow_up_created'::text, 'follow_up_resolved'::text, 'follow_up_reopened'::text, 'quote_recorded'::text, 'quote_removed'::text, 'disclosure_authorized'::text, 'share_link_created'::text, 'share_link_revoked'::text, 'disclosure_term_opened'::text, 'integrity_report_downloaded'::text, 'integrity_check_failed'::text, 'dossier_requested'::text, 'dossier_downloaded'::text, 'dossier_receipt_downloaded'::text, 'availability_changed'::text, 'block_created'::text, 'block_deleted'::text, 'appointment_outside_availability'::text, 'series_created'::text, 'series_split'::text, 'series_ended'::text, 'intake_started'::text, 'intake_signed'::text, 'intake_transfer_confirmed'::text, 'intake_transfer_ignored'::text, 'intake_template_adapted'::text, 'intake_discarded'::text, 'intake_answers_unlocked'::text, 'consent_sent'::text, 'consent_signed'::text, 'consent_revoked'::text, 'consent_expired'::text, 'consent_assent_recorded'::text, 'dictation_confirmed'::text, 'consent_document_downloaded'::text,
         'audio_destroyed'::text, 'recording_source_switched'::text,
         'transcript_pseudonymized'::text, 'pseudonymization_failed'::text, 'pseudonymization_backfill_started'::text]))));
+  END IF;
+END $$;
+
+-- F-28: transcript as source (design/migrations/2026-11-19-transcript-source.sql). The Transcripts table is no longer
+-- created above; the guarded drop below is a no-op here.
+ALTER TABLE "Providers" ADD COLUMN IF NOT EXISTS "TranscriptRetentionDays" integer DEFAULT 90;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'Providers_TranscriptRetentionDays_ck') THEN
+    ALTER TABLE "Providers" ADD CONSTRAINT "Providers_TranscriptRetentionDays_ck"
+      CHECK ((("TranscriptRetentionDays" IS NULL) OR ("TranscriptRetentionDays" = ANY (ARRAY[0, 30, 90, 365]))));
+  END IF;
+END $$;
+
+ALTER TABLE "Providers" ADD COLUMN IF NOT EXISTS "TranscriptPurgeStartsAt" timestamp with time zone;
+UPDATE "Providers" SET "TranscriptPurgeStartsAt" = now() + interval '30 days' WHERE "TranscriptPurgeStartsAt" IS NULL;
+ALTER TABLE "Providers" ALTER COLUMN "TranscriptPurgeStartsAt" SET DEFAULT now();
+ALTER TABLE "Providers" ALTER COLUMN "TranscriptPurgeStartsAt" SET NOT NULL;
+
+ALTER TABLE "Notes" ADD COLUMN IF NOT EXISTS "TranscriptPurgedAt" timestamp with time zone;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'Notes_TranscriptPurged_ck') THEN
+    ALTER TABLE "Notes" ADD CONSTRAINT "Notes_TranscriptPurged_ck"
+      CHECK ((("TranscriptPurgedAt" IS NULL) OR (("RawTranscript" IS NULL) AND ("SignedAt" IS NOT NULL))));
+  END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS "Notes_Provider_SignedAt_transcript_idx" ON "Notes" ("ProviderId", "SignedAt")
+  WHERE "RawTranscript" IS NOT NULL AND "SignedAt" IS NOT NULL;
+
+DO $$
+DECLARE
+  rows_left boolean;
+BEGIN
+  IF to_regclass('public."Transcripts"') IS NOT NULL THEN
+    EXECUTE 'SELECT EXISTS (SELECT 1 FROM "Transcripts")' INTO rows_left;
+    IF rows_left THEN
+      RAISE EXCEPTION 'The "Transcripts" table holds rows; it is not dropped. Move or remove them by hand, then re-run this migration.';
+    END IF;
+    DROP TABLE "Transcripts";
+  END IF;
+END $$;
+
+-- This file owns the full, current action list: a re-run keeps it as it is. The guard looks for the last action.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                  WHERE conname = 'AuditEntries_subject_ck' AND pg_get_constraintdef(oid) LIKE '%transcript_retention_changed%') THEN
+    ALTER TABLE "AuditEntries" DROP CONSTRAINT IF EXISTS "AuditEntries_subject_ck";
+    ALTER TABLE "AuditEntries"
+      ADD CONSTRAINT "AuditEntries_subject_ck" CHECK ((("NoteId" IS NOT NULL) OR ("DocumentId" IS NOT NULL) OR ("Action" = ANY (ARRAY['account_export_requested'::text, 'account_export_downloaded'::text, 'external_document_uploaded'::text, 'external_document_opened'::text, 'external_document_deleted'::text, 'external_document_blocked'::text, 'fact_confirmed'::text, 'fact_corrected'::text, 'fact_discarded'::text, 'facts_extracted'::text, 'facts_deleted'::text, 'medication_from_fact'::text, 'patient_discarded'::text, 'plan_reviewed'::text, 'follow_up_created'::text, 'follow_up_resolved'::text, 'follow_up_reopened'::text, 'quote_recorded'::text, 'quote_removed'::text, 'disclosure_authorized'::text, 'share_link_created'::text, 'share_link_revoked'::text, 'disclosure_term_opened'::text, 'integrity_report_downloaded'::text, 'integrity_check_failed'::text, 'dossier_requested'::text, 'dossier_downloaded'::text, 'dossier_receipt_downloaded'::text, 'availability_changed'::text, 'block_created'::text, 'block_deleted'::text, 'appointment_outside_availability'::text, 'series_created'::text, 'series_split'::text, 'series_ended'::text, 'intake_started'::text, 'intake_signed'::text, 'intake_transfer_confirmed'::text, 'intake_transfer_ignored'::text, 'intake_template_adapted'::text, 'intake_discarded'::text, 'intake_answers_unlocked'::text, 'consent_sent'::text, 'consent_signed'::text, 'consent_revoked'::text, 'consent_expired'::text, 'consent_assent_recorded'::text, 'dictation_confirmed'::text, 'consent_document_downloaded'::text,
+        'audio_destroyed'::text, 'recording_source_switched'::text,
+        'transcript_pseudonymized'::text, 'pseudonymization_failed'::text, 'pseudonymization_backfill_started'::text,
+        'transcript_retention_changed'::text]))));
   END IF;
 END $$;

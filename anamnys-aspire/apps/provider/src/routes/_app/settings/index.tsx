@@ -5,6 +5,7 @@ import AvailabilitySection from "../../../components/settings/AvailabilitySectio
 import AccountExportSection from "../../../components/settings/AccountExportSection";
 import DocumentSettingsSection from "../../../components/settings/DocumentSettingsSection";
 import RetentionSettingsSection from "../../../components/settings/RetentionSettingsSection";
+import TranscriptRetentionSection from "../../../components/settings/TranscriptRetentionSection";
 import PseudonymizationBackfillSection from "../../../components/settings/PseudonymizationBackfillSection";
 import AnalysisSettingsSection from "../../../components/settings/AnalysisSettingsSection";
 import IntakeTemplatesSection from "../../../components/settings/IntakeTemplatesSection";
@@ -49,6 +50,7 @@ function SettingsPage() {
           <>
             <DocumentSettingsSection />
             <RetentionSettingsSection />
+            <TranscriptRetentionSection />
             <PseudonymizationBackfillSection />
             <AnalysisSettingsSection />
             <IntakeTemplatesSection />
