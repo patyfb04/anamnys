@@ -1,5 +1,6 @@
 import * as signalR from "@microsoft/signalr";
 import type { LiveLanguage, LiveNoteFormat, NoteFailureReason, NoteSnapshot, RecordingSource } from "@anamnys/shared/lib/types";
+import { bindRoomHub, ROOM_HUB_PATH, type RoomHubClient, type RoomHubHandlers } from "@anamnys/shared/lib/ownRoomHub";
 
 // Unset in normal Aspire-hosted dev/prod — relative "/hubs" resolves through vite.config.ts's
 // same-origin proxy to the server resource (see also api/client.ts).
@@ -80,6 +81,46 @@ export const liveSessionHub = {
     live!.invoke<ChunkAck>("SendAudioChunk", recordingId, seq, toBase64(bytes)),
   finalize: (recordingId: string) => live!.invoke<FinalizeAck>("FinalizeStream", recordingId),
 };
+
+// ---------------------------------------------------------------------------------------------------------------
+// Own room (/hubs/room, H2-1): the provider's connection, authenticated by the provider session cookie. One per call
+// panel (not a module singleton): a second tab gets its own and takes the seat over (the old one receives Replaced).
+// Warnings only in the console, never the invocation arguments (SDP/ICE).
+
+export interface RoomLifecycle {
+  onReconnecting: () => void;
+  onReconnected: () => void;
+  // Gone for good (stopped by the server, or the automatic reconnection gave up).
+  onClose: () => void;
+}
+
+export interface ProviderRoomConnection {
+  client: RoomHubClient;
+  start: () => Promise<void>;
+  stop: () => Promise<void>;
+}
+
+export function createProviderRoomConnection(handlers: RoomHubHandlers, lifecycle: RoomLifecycle): ProviderRoomConnection {
+  const conn = new signalR.HubConnectionBuilder()
+    .withUrl(`${SIGNALR_URL}/${ROOM_HUB_PATH}`, { withCredentials: true })
+    .withAutomaticReconnect([0, 1000, 2000, 5000, 10000, 10000])
+    .configureLogging(signalR.LogLevel.Warning)
+    .build();
+  const client = bindRoomHub(conn, handlers);
+  let stopped = false;
+  conn.onreconnecting(() => { if (!stopped) lifecycle.onReconnecting(); });
+  conn.onreconnected(() => { if (!stopped) lifecycle.onReconnected(); });
+  conn.onclose(() => { if (!stopped) lifecycle.onClose(); });
+  return {
+    client,
+    start: () => conn.start(),
+    stop: async () => {
+      stopped = true;
+      client.unbind();
+      await conn.stop().catch(() => undefined);
+    },
+  };
+}
 
 let progress: signalR.HubConnection | null = null;
 

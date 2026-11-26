@@ -160,7 +160,7 @@ Left for later:
 
 ## Videochamada
 
-Not built yet; planned for after the calendar deliveries.
+Basic call built in H2-1 (2026-11-23); see "Sala própria" below. The text in this section is the original plan.
 
 - **What the schema already has:** `RoomSessions` with a unique `AppointmentId` (one room per
   appointment), `StartedAt`, `EndedAt`, `RejoinCount` and `RelayUsed`. No join link is stored;
@@ -174,6 +174,24 @@ Not built yet; planned for after the calendar deliveries.
   a processor agreement under the LGPD.
 - **Link with notes:** a call is where audio for transcription would come from, so this work
   meets "Notas clínicas" through the clinical `Sessions` row.
+
+## Sala própria
+
+Own room, basic call (H2-1: F-38, F-39, F-40; built 2026-11-23 on feature/own-room; spec `design/specs/2026-11-21-own-room-call-design.md`; chapter `documentation/48-own-room-call.md`). This supersedes the plan in "Videochamada" above. Open items:
+
+- **Not in H2-1 (spec §7):** fast rejoin to the same recording, full ICE restart (today a simple retry), audio-only degradation by quality, Wake Lock (H2-2); the external-tool fallback (F-43, H2-2); the instrumented room (F-42, H2-3); chat and screen share (not planned in H2).
+- **Production TURN over TLS 443 is untestable locally.** It is configuration and documentation only; check it on a real deployment with a real certificate and hostname.
+- **Revocation is not pushed.** Cancelling the appointment or turning the room setting off does not reach a patient who is already connected; the check is point in time (negotiate, connect, each `Join`). Only a regenerated link throws the patient out. Push `Ended` to the room in both cases.
+- **Mute does not mute the recording.** The recorder opens its own microphone, so the mic button in the call only mutes the call. The choice (mute both, or a separate "pausar gravação") is pending; the user is being asked.
+- **"Entrar na sala" shows only on the appointment's day** (calendar and Sessão ao vivo), although the room opens 15 minutes before.
+- **Camera off mid-call sends black frames** (`track.enabled = false`), so the other side sees black instead of "sem vídeo". Only a patient who joined without a camera shows "Paciente sem câmera".
+- **No speaker method while the room's call is open (ruling M2).** The call's microphone (echo cancellation on) and the speaker method's (off) cannot share the device, so "Pelo viva-voz" is not offered and the room offers no switch to it. Cost: a provider who wants the speaker method must leave the room's call first.
+- **A speaker recording begun before the room opened** switches to `room` automatically once the patient's stream is live (chapter 48 §7); until then, or if the switch fails, the panel warns and offers "Trocar para a Sala Anamnys". Check it in a browser.
+- **Phone testing needs HTTPS.** The dev patient app is plain HTTP on `localhost:5274`; from a LAN IP over plain HTTP the page is not a secure context, so `getUserMedia` is blocked and the `Secure` room cookie is not stored. Testing with a phone needs an HTTPS tunnel or `vite --host` with a dev certificate, plus a matching `PatientPortal__BaseUrl`. Until then the manual test is two browsers (or a normal and a private window) on the same machine, with `OwnRoom:ForceRelay=true` to force TURN.
+- **The dev coturn refuses a relay-to-relay call over a LAN address.** It denies the private peer ranges (`10/8`, `172.16/12`, `192.168/16`) and allows loopback only. With `Parameters:turn-external-ip` set to a LAN address and `ForceRelay` on, each relay's peer is the other relay's LAN address, so coturn most likely refuses the permission (403) and "via TURN" never connects. If LAN TURN testing is needed, add `--allowed-peer-ip=$TURN_EXTERNAL_IP` to the dev script only.
+- **Re-running the transient-audio migration after own-room** narrows `AudioDestructionLogs_Sources_ck` again (drops `room`) without a warning; old migrations are not edited, so own-room must be run again after it (documented in chapter 48 §10 and the own-room migration header).
+- **Presence is in memory** (`RoomPresence`). More than one server instance needs a SignalR backplane and shared seats.
+- **Not exercised in a browser or on real devices** (iOS Safari: the level meter's `AudioContext` and autoplay of the remote video with sound); the migration is not applied to the dev database; the Confluence page is pending.
 
 ## Notas clínicas
 

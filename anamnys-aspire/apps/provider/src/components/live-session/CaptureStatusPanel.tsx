@@ -11,6 +11,17 @@ interface Props {
   // A share-again or method switch is in flight: those controls are off until it ends.
   busy: boolean;
   support: CaptureSupport;
+  // The own room's call is up with the patient: switching to "Sala Anamnys" is offered.
+  roomAvailable?: boolean;
+  // The own room's call is open: the speaker method is not offered.
+  roomOpen?: boolean;
+  // Recording from the room without the patient's audio (left, call dropped): the microphone goes on alone.
+  remoteLost?: boolean;
+  // The browser blocked the call's sound (autoplay): until the provider clicks, the patient's audio is silence.
+  remoteSilent?: boolean;
+  // A speaker-method recording with the room's call open (begun before the room): the patient's voice may be lost until
+  // it moves to the room (automatic once the patient's stream is live; the switch button stays offered).
+  speakerWithRoom?: boolean;
   onReshare: () => void;
   onSwitch: (target: RecordingSource) => void;
   onResume: () => void;
@@ -49,12 +60,14 @@ function Meter({ label, value }: { label: string; value: number }) {
 // What the provider sees while a recording runs: the online banners, the per-source meters, the method switch, the
 // share-lost panel and the "Retomar?" notice after the browser suspended the recording. Design spec 2026-11-16 §3.
 export default function CaptureStatusPanel(props: Props) {
-  const { state, source, levels, sourceError, busy, support, onReshare, onSwitch, onResume, onEnd } = props;
+  const { state, source, levels, sourceError, busy, support, roomAvailable = false, roomOpen = false } = props;
+  const { remoteLost = false, remoteSilent = false, speakerWithRoom = false } = props;
+  const { onReshare, onSwitch, onResume, onEnd } = props;
   const { t } = useTranslation();
   const capturing = state === "recording" || state === "paused" || state === "suspended" || state === "share_lost";
   if (!capturing || !source) return null;
   const online = isOnlineSource(source);
-  const targets = switchTargets(source, support);
+  const targets = switchTargets(source, support, roomAvailable, roomOpen);
 
   return (
     <div className="flex flex-col gap-3">
@@ -96,16 +109,36 @@ export default function CaptureStatusPanel(props: Props) {
 
       {online && state !== "share_lost" && (
         <section className="flex flex-col gap-3 rounded-radii-xl border border-outlineVariant bg-surfaceContainerLowest p-4 shadow-sm">
-          {source === "online_speaker" && (
+          {source === "online_speaker" && !speakerWithRoom && (
             <p className="flex items-center gap-2 text-body-md text-onSurface">
               <MonitorSpeaker size={16} className="shrink-0 text-primary" aria-hidden />
               {t("liveSession.online.speakerBanner")}
             </p>
           )}
+          {source === "online_speaker" && speakerWithRoom && (
+            <p role="alert" className="flex items-start gap-2 rounded-radii-lg bg-surfaceContainerLow p-3 text-body-md text-onSurface">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0 text-error" aria-hidden />
+              {t("ownRoom.provider.speakerWithRoom")}
+            </p>
+          )}
           <div className="flex flex-col gap-2 sm:flex-row sm:gap-6">
             <Meter label={t("liveSession.online.meters.you")} value={levels.mic} />
-            {source === "online_capture" && <Meter label={t("liveSession.online.meters.call")} value={levels.call ?? 0} />}
+            {(source === "online_capture" || source === "room") && (
+              <Meter label={t("liveSession.online.meters.call")} value={levels.call ?? 0} />
+            )}
           </div>
+          {source === "room" && remoteLost && (
+            <p role="status" className="flex items-start gap-2 rounded-radii-lg bg-surfaceContainerLow p-3 text-body-md text-onSurface">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0 text-error" aria-hidden />
+              {t("ownRoom.provider.remoteLost")}
+            </p>
+          )}
+          {source === "room" && !remoteLost && remoteSilent && (
+            <p role="alert" className="flex items-start gap-2 rounded-radii-lg bg-surfaceContainerLow p-3 text-body-md text-onSurface">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0 text-error" aria-hidden />
+              {t("ownRoom.provider.remoteSilent")}
+            </p>
+          )}
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-body-sm text-onSurfaceVariant">
               {t("liveSession.online.currentMethod", { method: t(`liveSession.online.method.${source}`) })}

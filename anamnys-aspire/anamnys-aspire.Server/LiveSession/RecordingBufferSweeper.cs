@@ -4,7 +4,8 @@ namespace Anamnys.Server.LiveSession;
 
 // Drops idle buffers (zeroed under the buffers' lock) and records each one as abandoned (F-26) outside that lock.
 public sealed class RecordingBufferSweeper(
-    RecordingBuffers buffers, IServiceScopeFactory scopes, TimeProvider clock, ILogger<RecordingBufferSweeper> logger) : BackgroundService
+    RecordingBuffers buffers, IServiceScopeFactory scopes, TimeProvider clock, ILogger<RecordingBufferSweeper> logger,
+    IEnumerable<ISessionRecordingListener>? listeners = null) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -34,6 +35,11 @@ public sealed class RecordingBufferSweeper(
         foreach (var (recordingId, meta) in swept)
         {
             await AudioDestruction.TryRecordAsync(db, recordingId, meta, null, AudioDestruction.Abandoned, clock.GetUtcNow(), logger, ct);
+            // An abandoned session recording of an appointment is closed: the listeners (the own room's badge) follow it.
+            if (meta.AppointmentId is { } appointmentId && meta.Mode == LiveRecordings.SessionMode)
+            {
+                await SessionRecordingListeners.NotifyAsync(listeners, meta.ProviderId, appointmentId, logger, ct);
+            }
         }
         return swept.Count;
     }

@@ -29,6 +29,26 @@ public class AppointmentEmailsTests
         AppointmentEmails.Confirmation(Data, Link, null).Text.Should().NotContain("será cancelada");
 
     [Fact]
+    public void ConfirmationAndReminder_WithARoomLink_InviteToEnterTheRoom_AndWithoutOneDoNot()
+    {
+        // Arrange
+        var room = new Uri("http://localhost:5274/patient/sala/tok");
+
+        // Act
+        var confirmation = AppointmentEmails.Confirmation(Data, Link, null, room);
+        var reminder = AppointmentEmails.Reminder(Data, null, room);
+        var plain = AppointmentEmails.Reminder(Data, null);
+
+        // Assert
+        confirmation.Text.Should().Contain(AppointmentEmails.RoomIntro).And.Contain(room.ToString()).And.Contain(Link.ToString());
+        confirmation.Html.Should().Contain("Entrar na sala").And.Contain(room.ToString());
+        reminder.Text.Should().Contain(room.ToString());
+        reminder.Html.Should().Contain("Entrar na sala");
+        plain.Text.Should().NotContain("sala Anamnys");
+        plain.Html.Should().NotContain("Entrar na sala");
+    }
+
+    [Fact]
     public void Reminder_WithoutLink_HasNoConfirmCall()
     {
         var mail = AppointmentEmails.Reminder(Data, null);

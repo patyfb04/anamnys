@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import BookingPolicySection from "../../../components/settings/BookingPolicySection";
 import AvailabilitySection from "../../../components/settings/AvailabilitySection";
 import AccountExportSection from "../../../components/settings/AccountExportSection";
+import RoomSettingsSection from "../../../components/settings/RoomSettingsSection";
 import DocumentSettingsSection from "../../../components/settings/DocumentSettingsSection";
 import RetentionSettingsSection from "../../../components/settings/RetentionSettingsSection";
 import TranscriptRetentionSection from "../../../components/settings/TranscriptRetentionSection";
@@ -44,6 +45,7 @@ function SettingsPage() {
           <>
             <AvailabilitySection />
             <BookingPolicySection />
+            <RoomSettingsSection />
           </>
         )}
         {tab === "prontuario" && (

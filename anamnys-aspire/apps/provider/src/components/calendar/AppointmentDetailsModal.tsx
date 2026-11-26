@@ -1,18 +1,22 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { Repeat } from "lucide-react";
+import { MonitorPlay, Repeat } from "lucide-react";
 import { ApiError } from "@anamnys/shared/api/client";
 import type { Appointment, AppointmentStatus } from "@anamnys/shared/lib/types";
 import { toast } from "@anamnys/shared/ui/Toaster";
 import Modal from "@/components/patients/Modal";
 import { inputClass } from "@/components/patients/FormField";
 import { useAppointmentMutations, useSeriesMutations, useSeriesQuery } from "@/hooks/useAppointments";
-import { PRACTICE_ZONE, formatDate, formatTime, formatTimeWithDate, zonedParts } from "./calendarTime";
+import RoomLinkActions from "@/components/live-session/room/RoomLinkActions";
+import { useRoomSettings } from "@/components/live-session/room/roomQueries";
+import { PRACTICE_ZONE, formatDate, formatTime, formatTimeWithDate, todayIn, zonedParts } from "./calendarTime";
 import { seriesErrorMessage } from "./series";
 import { NEXT_STATUSES, STATUS_STYLE } from "./status";
 
 const NOTE_WINDOW_MS = 14 * 86_400_000;
+// The room stays open until 30 minutes after the appointment's end (RoomRules on the server).
+const ROOM_GRACE_MS = 30 * 60_000;
 
 interface Props {
   appointment: Appointment;
@@ -50,6 +54,13 @@ export default function AppointmentDetailsModal({ appointment: a, onClose, onEdi
   const seriesScope = !!a.seriesId && editable && !started && seriesQuery.data?.active !== false;
   const day = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: a.timezone })
     .format(new Date(a.startsAt));
+  // The own room (H2-1): online appointments still ahead or in their window (until 30 min after the end), with the
+  // setting on. "Entrar na sala" only on the appointment's day (Sessão ao vivo links today's appointments).
+  const roomSettings = useRoomSettings();
+  const roomActions =
+    !!roomSettings.data?.offerOwnRoom && a.modality === "online" && editable &&
+    Date.now() <= Date.parse(a.endsAt) + ROOM_GRACE_MS;
+  const isToday = occurrenceDate === todayIn(PRACTICE_ZONE);
 
   const change = async (status: AppointmentStatus) => {
     try {
@@ -116,6 +127,26 @@ export default function AppointmentDetailsModal({ appointment: a, onClose, onEdi
             {t("calendar.details.openRecord")}
           </Link>
         </div>
+
+        {roomActions && (
+          <div className="flex flex-col gap-2 rounded-radii-lg border border-outlineVariant bg-surfaceContainerLow p-3">
+            <span className="flex items-center gap-2 text-label-lg text-onSurface">
+              <MonitorPlay size={16} className="text-primary" aria-hidden />
+              {t("ownRoom.provider.title")}
+            </span>
+            {isToday && (
+              <Link
+                to="/live-session"
+                search={{ patientId: a.patientId, appointmentId: a.id, method: "room" }}
+                className="inline-flex items-center gap-2 self-start rounded-radii-lg bg-primary px-3 py-2 text-label-lg text-onPrimary hover:opacity-90"
+                onClick={onClose}
+              >
+                {t("ownRoom.provider.enterRoom")}
+              </Link>
+            )}
+            <RoomLinkActions appointmentId={a.id} />
+          </div>
+        )}
 
         {step === "rescheduleScope" || step === "cancelScope" ? (
           <div role="group" aria-label={t(step === "rescheduleScope" ? "series.scope.rescheduleTitle" : "series.scope.cancelTitle")}

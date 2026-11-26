@@ -1009,3 +1009,80 @@ POST {{Server_HostAddress}}/api/public/recording-consents/revoke/AAAAAAAAAAAAAAA
 Content-Type: application/json
 
 { "birthDate": "1990-05-04" }
+
+###
+### Own room (H2-1: F-38, F-39, F-40; design/specs/2026-11-21-own-room-call-design.md §3). Provider-scoped (provider session only;
+### a patient session is 401), 404 for another provider's appointment, every answer no-store. state: not_yet_open | open | expired | blocked.
+### The window opens 15 min before StartsAt and closes 30 min after EndsAt; cancelled, attended or no-show appointments, in-person ones,
+### an ended room or the setting off give "expired". "blocked": 5 wrong dates of birth on the patient's link (re-issue it).
+###
+### Settings → Agenda. 200 { offerOwnRoom } (default false); 404.
+GET {{Server_HostAddress}}/api/phi/providers/me/room-settings
+
+###
+### 200 { offerOwnRoom }; 400 { code: "invalid" } without a boolean; 404. A change is audited room_settings_changed (old/new "off"/"on"). Only when on do the confirmation and reminder e-mails of online
+### appointments carry "Entrar na sala" (the appointment's current link, the same in every e-mail).
+PUT {{Server_HostAddress}}/api/phi/providers/me/room-settings
+Content-Type: application/json
+
+{ "offerOwnRoom": true }
+
+###
+### "Copiar link do paciente": the appointment's current link, the same one the confirmation and reminder e-mails carry (the token is
+### stored as its SHA-256 for lookup and Data Protection ciphertext for re-sending). A new link only when none exists or the stored one can
+### no longer be decrypted. The base is PatientPortal:BaseUrl, never the Host header. 200 { url }; 400 { code: "patient_birthdate_missing" }; 404;
+### 409 { code: "room_disabled" | "not_online" | "room_closed" }; 503 { code: "portal_not_configured" }.
+### Audited room_link_issued ("{roomId} provider") only when a link is issued. Empty body = { "regenerate": false }.
+POST {{Server_HostAddress}}/api/phi/appointments/00000000-0000-0000-0000-000000000000/room/link
+
+###
+### Regenerate: always a new link; the old one stops working and the failed-attempt count is reset (unblocks a link blocked after 5 wrong
+### dates of birth). Same answers; always audited.
+POST {{Server_HostAddress}}/api/phi/appointments/00000000-0000-0000-0000-000000000000/room/link
+Content-Type: application/json
+
+{ "regenerate": true }
+
+###
+### The provider's room. Creates the room on first read unless expired. 200 { roomId, state, opensAt, patientWaiting, patientJoinedAt,
+### admittedAt, endedAt, iceServers: [{ urls }, { urls, username: "{unixExpiry}:{roomId}", credential }], iceTransportPolicy: "all" | "relay" }; 404.
+GET {{Server_HostAddress}}/api/phi/appointments/00000000-0000-0000-0000-000000000000/room
+
+###
+### Admits the waiting patient (idempotent). 200 room view; 404; 409 { code: "no_room" | "room_not_open" | "patient_not_waiting" }.
+### Audited room_patient_admitted. The signalling hub /hubs/room then sends Admitted to the patient (and PeerJoined to both when both
+### are connected); the hub's provider method Admit() does the same.
+POST {{Server_HostAddress}}/api/phi/appointments/00000000-0000-0000-0000-000000000000/room/admit
+
+###
+### Ends the room for good (idempotent): the link and the room cookie stop working for this appointment. 200 room view (state "expired");
+### 404; 409 { code: "no_room" }. Audited room_ended. The hub sends Ended("ended") to both and disconnects the patient. A regenerated
+### link (room/link with { "regenerate": true }) sends Ended("revoked") to a connected patient and disconnects it.
+POST {{Server_HostAddress}}/api/phi/appointments/00000000-0000-0000-0000-000000000000/room/end
+
+###
+### Public room link (no login, rate limited, no-store). Unknown or malformed link: 410 { message: "Este link não é mais válido." }.
+### 200 { state, opensAt, providerName } — nothing about the patient before the date of birth is verified. With this link's room
+### cookie (verified through this link, room not ended) also { roomId, recordingConsentPending } (a reload skips the date-of-birth
+### step; pending = a session recording would be refused by the consent gate). Without such a pass both fields are absent.
+GET {{Server_HostAddress}}/api/public/room/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+
+###
+### Date-of-birth check, only while open. 200 { roomId } + Set-Cookie __Host-anamnys-room (HttpOnly, Secure, SameSite=Strict, Path=/,
+### data-protected room id, appointment id, expiry = EndsAt + 30 min and the verified link's tag: a regenerated link or an ended room voids it); 400 { code: "birthdate_required" } or
+### { code: "birthdate_mismatch", remainingAttempts } (counted); 409 { code: "blocked" (5th mismatch) | "not_yet_open" | "expired", state, opensAt }; 410.
+POST {{Server_HostAddress}}/api/public/room/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/verify
+Content-Type: application/json
+
+{ "birthDate": "1990-05-04" }
+
+###
+### ICE servers for the verified patient (needs this room's cookie). 200 { iceServers, iceTransportPolicy }; 401 (no cookie, or another
+### room's); 409 { code: "not_yet_open" | "expired", state, opensAt }; 410.
+GET {{Server_HostAddress}}/api/public/room/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/ice
+
+###
+### Signalling hub /hubs/room (SignalR; not callable from this file). Provider: provider session cookie. Patient: the room cookie and
+### ?role=patient. Without a matching credential the negotiate answers 401. The admitted patient gets Recording(bool) (provider's
+### SetRecording, or a session recording of the appointment open on the server). Contract: .superpowers/sdd/2026-11-21-own-room-call/task-2-report.md.
+POST {{Server_HostAddress}}/hubs/room/negotiate?negotiateVersion=1&role=patient

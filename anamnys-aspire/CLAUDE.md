@@ -76,7 +76,8 @@ planned package without adding the reference first.
 - LLamaSharp (CPU backend) running Qwen2.5 7B Instruct in-process for note structuring; model files downloaded on first use to NoteStructuring:ModelDirectory, verified by the SHA-256 list in NoteStructuring:Files
 - SeaweedFS `chrislusf/seaweedfs:4.48` (S3 mode, Aspire-managed container `storage`, data volume `anamnys-storage-data`) as the private object store for exported PDFs; the server uses AWSSDK.S3 4.0.104.4 and presigns one-hour GET URLs. The private bucket `notes` is created at server start (with retry); unsigned access returns 403. `-s3.encryptVolumeData` (plus `-filer.encryptVolumeData`) is on, so S3 uploads are encrypted at rest (verified: the object marker is absent from the `.dat` files); the per-chunk keys live in the filer metadata on the same volume, so it protects copied volume files, not a copy of the whole volume. Master/volume/filer are bound to loopback; only S3 (8333) is reachable from other containers. Readiness is `/healthz`. Presigned URLs are signed for `Storage:PublicUrl`, the host the browser downloads from: a dev run uses the localhost endpoint (override with `Parameters:storage-public-url`); publish mode requires the AppHost parameter `storage-public-url`, and outside Development the server refuses to start unless it is an absolute https URL
 - QuestPDF 2026.9.1 (Community license, free below US$ 1M annual revenue) for note PDFs
-- ASP.NET Core SignalR hubs `/hubs/transcription` and `/hubs/progress`
+- ASP.NET Core SignalR hubs `/hubs/transcription`, `/hubs/progress` and `/hubs/room` (own room signalling; provider cookie, or
+  the patient's room cookie with `?role=patient`)
 
 ### Backend — planned
 
@@ -123,7 +124,7 @@ shells out to it to package the login theme.
 
 ### First-time setup on a new machine
 
-Six AppHost parameters are declared `secret: true` with no default, so they have no
+Seven AppHost parameters are declared `secret: true` with no default, so they have no
 value until you set one. User secrets live in `~/.microsoft/usersecrets/<UserSecretsId>/`
 and are deliberately never committed, so **every developer sets their own on every
 machine** — a working checkout on someone else's laptop does not carry them across.
@@ -144,6 +145,7 @@ dotnet user-secrets --project $P set "Parameters:owner-client-secret"     "$(ope
 dotnet user-secrets --project $P set "Parameters:keycloak-admin-password" "$(openssl rand -hex 32)"
 dotnet user-secrets --project $P set "Parameters:storage-access-key"      "$(openssl rand -hex 16)"
 dotnet user-secrets --project $P set "Parameters:storage-secret-key"      "$(openssl rand -hex 32)"
+dotnet user-secrets --project $P set "Parameters:turn-secret"             "$(openssl rand -hex 32)"
 
 # check what landed (values are shown, so not in a shared terminal)
 dotnet user-secrets --project $P list
@@ -151,6 +153,19 @@ dotnet user-secrets --project $P list
 
 The storage keys must be hex or alphanumeric. The object store keeps its data in the Docker
 volume `anamnys-storage-data`.
+
+`turn-secret` is the own room's coturn `static-auth-secret` (design/specs/2026-11-21-own-room-call-design.md §3): the
+`coturn` container checks it and the server signs the 4-hour TURN credentials with it; keep it hex. A dev run publishes
+coturn on 3478 udp+tcp and relay ports 49160-49179/udp, advertising `127.0.0.1`. Test the room with two browsers (or a
+normal and a private window) on this machine; `OwnRoom:ForceRelay=true` (AppHost configuration) makes both relay
+through coturn. A phone cannot be used as it is: the dev patient app is plain HTTP on localhost, and over a LAN IP it is
+not a secure context (no camera or microphone); phone testing needs HTTPS (see the gaps file). The dev coturn also denies
+private peer ranges, so a relay-to-relay call over a LAN `Parameters:turn-external-ip` is refused. Outside Development the
+server refuses to start with the room enabled (`OwnRoom:Enabled`, default true) unless `OwnRoom:TurnSecret` is set and
+`OwnRoom:TurnUrls` holds a `turns:` URL. Publish mode: the `turn-public-url` parameter is a comma-separated list of ICE
+URLs, split by the server; recommended
+`stun:turn.host:3478,turn:turn.host:3478?transport=udp,turn:turn.host:3478?transport=tcp,turns:turn.host:443?transport=tcp`
+(without STUN and UDP TURN every call would be relayed over TCP 443).
 
 **Do not copy these values from a teammate.** Each of the three client secrets is read in
 exactly two places that must agree *with each other on one machine* and nowhere else:
@@ -329,7 +344,7 @@ npm run lint    # eslint — root runs this across all workspaces
   startup guard can query Keycloak's admin API for the dev-only test clients and refuse to
   boot if they still exist). Missing either throws `InvalidOperationException` at startup.
 - **`Parameters:keycloak-admin-password` must exist as a user secret in
-  `anamnys-aspire.AppHost`** — it is one of six such parameters; see "First-time setup
+  `anamnys-aspire.AppHost`** — it is one of seven such parameters; see "First-time setup
   on a new machine" above for the full set and the volume caveat. Without it the AppHost
   will not start on a fresh clone, because it is
   declared `secret: true` with no default, unlike `keycloak-admin-username`, which

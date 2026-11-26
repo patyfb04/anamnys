@@ -3,7 +3,7 @@
 //
 // The recording chain is AudioContext -> AudioMixer (one GainNode per source, summed into a mono bus) ->
 // the pcm16-recorder AudioWorkletNode. Sources can be added and removed on the running chain without restarting
-// the recording; H2 will add a remote-track source (its own room) the same way.
+// the recording; the own room (H2-1) adds the patient's remote track the same way (remoteAudioSource).
 //
 // Everything stays in memory: no IndexedDB, no localStorage. Every track is stopped and every node disconnected
 // when a source is removed or the mixer closed.
@@ -19,16 +19,37 @@ export type { RecordingSource };
 
 // Where the session happens; dictation is always "in_person" (microphone only).
 export type SessionPlace = "in_person" | "online";
-// How an online session's call audio is captured: directly from the call's tab/screen, or from the loudspeaker.
-export type OnlineMethod = "capture" | "speaker";
+// How an online session's call audio is captured: directly from the call's tab/screen, from the loudspeaker, or from
+// the own room's call (H2-1: the patient's incoming track, mixed with the microphone in this browser).
+export type OnlineMethod = "capture" | "speaker" | "room";
 export type RecordingModeKind = "session" | "dictation";
 
 export function sourceFor(mode: RecordingModeKind, place: SessionPlace, method: OnlineMethod): RecordingSource {
   if (mode === "dictation" || place === "in_person") return "in_person";
+  if (method === "room") return "room";
   return method === "capture" ? "online_capture" : "online_speaker";
 }
 
-export const isOnlineSource = (s: RecordingSource): boolean => s === "online_capture" || s === "online_speaker";
+export const isOnlineSource = (s: RecordingSource): boolean =>
+  s === "online_capture" || s === "online_speaker" || s === "room";
+
+// The method actually in use: the room only where it is offered for this appointment, direct capture only where the
+// browser can do it, the speaker method otherwise.
+// roomOpen: the room's call is open beside. Its microphone (echo cancellation on) holds the device, so the speaker
+// method could not turn echo cancellation off and would erase the patient's voice: it gives way to the room.
+export function effectiveMethod(
+  method: OnlineMethod, support: CaptureSupport, roomAvailable: boolean, roomOpen = false,
+): OnlineMethod {
+  if (method === "room") return roomAvailable ? "room" : defaultMethod(support);
+  const m = support.tab ? method : "speaker";
+  return m === "speaker" && roomOpen && roomAvailable ? "room" : m;
+}
+
+// A recording begun with the speaker method before the room was opened: its microphone (echo cancellation off) and the
+// call's (echo cancellation on) would share the device, so it must leave the speaker method (ruling M2: never speaker
+// plus room on the same microphone). The page switches it to the room once the patient's stream is live.
+export const mustLeaveSpeaker = (source: RecordingSource | null, roomOpen: boolean): boolean =>
+  roomOpen && source === "online_speaker";
 
 // The default method: direct capture where the browser can do it, the speaker method otherwise.
 export function defaultMethod(support: CaptureSupport): OnlineMethod {
@@ -195,11 +216,18 @@ export const isCapturing = (s: CaptureState): boolean => s === "recording";
 // hidden page is about to be suspended by the browser.
 export const pauseWhenHidden = (env: CaptureEnv): boolean => env.mobile;
 
-// The method switches offered during an online recording.
-export function switchTargets(current: RecordingSource, support: CaptureSupport): RecordingSource[] {
+// The method switches offered during an online recording. roomAvailable: the own room's call is up with the patient,
+// so its audio can be recorded. roomOpen: the room's call is open, so the speaker method is not offered (see
+// effectiveMethod). From the room, direct capture is never offered (it cannot share the Anamnys tab itself).
+export function switchTargets(
+  current: RecordingSource, support: CaptureSupport, roomAvailable = false, roomOpen = false,
+): RecordingSource[] {
   if (current === "in_person") return [];
-  if (current === "online_capture") return ["online_speaker"];
-  return support.tab ? ["online_capture"] : [];
+  const room: RecordingSource[] = roomAvailable ? ["room"] : [];
+  const speaker: RecordingSource[] = roomOpen ? [] : ["online_speaker"];
+  if (current === "room") return speaker;
+  if (current === "online_capture") return [...speaker, ...room];
+  return [...(support.tab ? (["online_capture"] as RecordingSource[]) : []), ...room];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -220,9 +248,12 @@ export interface AudioSource {
   level(): number;
   // The settings the browser actually applied to the audio track (null once stopped).
   settings(): MediaTrackSettings | null;
+  // True for the own room's incoming call audio: its tracks belong to the peer connection, so stop() never stops them,
+  // and its end keeps the recording going on the microphone (never a pause).
+  readonly remote?: boolean;
 }
 
-function streamSource(id: string, kind: SourceKind, stream: MediaStream): AudioSource {
+function streamSource(id: string, kind: SourceKind, stream: MediaStream, owned = true): AudioSource {
   let node: MediaStreamAudioSourceNode | null = null;
   let analyser: AnalyserNode | null = null;
   let buffer: Float32Array<ArrayBuffer> | null = null;
@@ -257,7 +288,7 @@ function streamSource(id: string, kind: SourceKind, stream: MediaStream): AudioS
       node = null;
       analyser = null;
       buffer = null;
-      stream.getTracks().forEach((t) => t.stop());
+      if (owned) stream.getTracks().forEach((t) => t.stop());
     },
     onEnded: (cb) => {
       ended = cb;
@@ -272,7 +303,20 @@ function streamSource(id: string, kind: SourceKind, stream: MediaStream): AudioS
       return peak;
     },
     settings: () => (stopped ? null : stream.getAudioTracks()[0]?.getSettings() ?? null),
+    remote: !owned,
   };
+}
+
+// Whether a remote stream (the own room's patient) carries live audio to record.
+export const hasLiveAudio = (stream: MediaStream | null | undefined): stream is MediaStream =>
+  !!stream && stream.getAudioTracks().some((t) => t.readyState === "live");
+
+// The own room's incoming call audio (H2-1). WebAudio reads the remote track; the track keeps playing in the call's
+// <video> element (Chromium only feeds a remote WebRTC track to WebAudio while an element plays it) and is never
+// stopped here: closing the peer connection ends it. Null when the stream has no live audio.
+export function remoteAudioSource(stream: MediaStream | null | undefined): AudioSource | null {
+  if (!hasLiveAudio(stream)) return null;
+  return streamSource("call", "call", new MediaStream(stream.getAudioTracks()), false);
 }
 
 // Whether the processing the browser applied matches what was asked. A device that is still open elsewhere keeps

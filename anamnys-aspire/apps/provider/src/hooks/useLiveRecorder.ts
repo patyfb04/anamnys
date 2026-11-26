@@ -13,6 +13,7 @@ import {
   openMicrophone,
   pauseWhenHidden,
   readCaptureEnv,
+  remoteAudioSource,
   shareErrorCode,
   transition,
   type AudioSource,
@@ -64,6 +65,8 @@ const codeOf = (e: unknown): string | undefined => (e as { code?: string } | nul
 const isFatal = (c: string | undefined): c is FatalCode =>
   c === "invalid" || c === "not_found" || c === "forbidden" || c === "archived" || c === "consent_required" || c === "dictation_not_confirmed";
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const liveAudioTrackId = (s: MediaStream | null): string | null =>
+  s?.getAudioTracks().find((t) => t.readyState === "live")?.id ?? null;
 const isCaptureState = (s: LiveState): s is CaptureState =>
   s === "recording" || s === "paused" || s === "suspended" || s === "share_lost";
 
@@ -83,6 +86,9 @@ export function useLiveRecorder() {
   // True while a share-again or a method switch is changing the sources.
   const [busy, setBusy] = useState(false);
   const [noteId, setNoteId] = useState<string | null>(null);
+  // Own room: the patient's call audio is not in the recording (not there yet, left, or the call dropped); the
+  // recording goes on with the microphone alone.
+  const [remoteLost, setRemoteLost] = useState(false);
   const [env] = useState(readCaptureEnv);
   const [wakeLock] = useState(createWakeLock);
 
@@ -111,6 +117,10 @@ export function useLiveRecorder() {
   const latestStart = useRef(0);
   const stopRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const reconnectRef = useRef<() => void>(() => undefined);
+  // The own room's current remote stream (the page passes it in with setRoomRemote).
+  const roomRemote = useRef<MediaStream | null>(null);
+  // The remote audio track mixed by setRoomRemote (only to skip re-mixing the same track).
+  const roomTrackId = useRef<string | null>(null);
 
   const go = useCallback((s: LiveState) => {
     stateRef.current = s;
@@ -265,6 +275,14 @@ export function useLiveRecorder() {
     step("suspend");
   }, [step]);
 
+  // The own room's remote audio ended (the patient left, the call dropped or the room ended): unlike a lost share, the
+  // recording goes on with the microphone, and the page shows a notice until the patient's audio is back.
+  const remoteEnded = useCallback(() => {
+    roomTrackId.current = null;
+    audio.current?.mixer.remove(CALL);
+    setRemoteLost(true);
+  }, []);
+
   // Mixes the sources and wires their end events.
   const mix = useCallback(async (mixer: AudioMixer, mic: AudioSource | null, call: AudioSource | null) => {
     if (mic) {
@@ -274,9 +292,10 @@ export function useLiveRecorder() {
     }
     if (call) {
       await mixer.add(call);
-      call.onEnded(shareEnded);
+      call.onEnded(call.remote ? remoteEnded : shareEnded);
+      if (call.remote) setRemoteLost(false);
     }
-  }, [microphoneEnded, shareEnded]);
+  }, [microphoneEnded, shareEnded, remoteEnded]);
 
   // Tells the server about a method that is already in the mixer. Offline counts as ok: the reconnect re-opens
   // the buffer with every source used (noteSource adds this one).
@@ -328,6 +347,7 @@ export function useLiveRecorder() {
     stopping.current = false;
     reconnecting.current = false;
     setSwitching(false);
+    setRemoteLost(false);
     micLost.current = false;
     pendingAnnounce.current = false;
     recordingId.current = crypto.randomUUID();
@@ -340,6 +360,11 @@ export function useLiveRecorder() {
     let mic: AudioSource | null = null;
     try {
       if (initial === "online_capture") call = await displayAudioSource();
+      // The own room: the patient's incoming audio, when the call is up (otherwise the microphone alone, with a notice).
+      if (initial === "room") {
+        call = remoteAudioSource(roomRemote.current);
+        roomTrackId.current = call ? liveAudioTrackId(roomRemote.current) : null;
+      }
       if (!stale()) mic = await openMicrophone(initial);
     } catch (e) {
       call?.stop();
@@ -417,10 +442,42 @@ export function useLiveRecorder() {
     go("recording");
     // The share may have stopped while the recording was starting.
     if (!mixer.has(CALL) && initial === "online_capture") step("share_ended");
+    // The patient's audio may have ended (or not be there yet): the microphone goes on alone.
+    if (initial === "room" && !mixer.has(CALL)) setRemoteLost(true);
     void wakeLock.acquire();
   }, [begin, connectHub, pump, mix, go, step, wakeLock, noteSource, setSwitching]);
 
   const pause = useCallback(() => step("pause"), [step]);
+
+  // Own room: the page passes the patient's remote stream whenever it changes (null when the patient left or the call
+  // ended). While recording from the room, a new stream replaces the call audio in the mixer and a missing one leaves
+  // the microphone alone, with the notice; the recording itself never pauses for it.
+  // Applies roomRemote to the mixer while recording from the room. Also called once a switch settles and on resume, so
+  // a stream that arrived meanwhile, or call audio a failed switch removed, comes back.
+  const syncRoomRemote = useCallback(() => {
+    const a = audio.current;
+    if (!a || currentSource.current !== "room" || switching.current || stopping.current) return;
+    const stream = roomRemote.current;
+    const trackId = liveAudioTrackId(stream);
+    // The same track already mixed (the stream gained its video track): nothing to do.
+    if (trackId && trackId === roomTrackId.current && a.mixer.has(CALL)) return;
+    const call = remoteAudioSource(stream);
+    if (!call || !trackId) {
+      roomTrackId.current = null;
+      a.mixer.remove(CALL);
+      setRemoteLost(true);
+      return;
+    }
+    roomTrackId.current = trackId;
+    mix(a.mixer, null, call).catch(() => {
+      if (audio.current === a) setRemoteLost(true);
+    });
+  }, [mix]);
+
+  const setRoomRemote = useCallback((stream: MediaStream | null) => {
+    roomRemote.current = stream;
+    syncRoomRemote();
+  }, [syncRoomRemote]);
 
   // "Retomar" after a manual pause and "Retomar?" after the browser suspended the recording.
   const resume = useCallback(async () => {
@@ -449,9 +506,10 @@ export function useLiveRecorder() {
     }
     if (gone()) return;
     if (!(await announcePending(gone)) || gone()) return;
+    syncRoomRemote();
     step("resume");
     void wakeLock.acquire();
-  }, [announcePending, mix, step, wakeLock]);
+  }, [announcePending, mix, step, wakeLock, syncRoomRemote]);
 
   // "Compartilhar de novo": the same recording continues with the newly shared tab/screen.
   const reshare = useCallback(async () => {
@@ -538,6 +596,11 @@ export function useLiveRecorder() {
         }
         if (gone()) { drop(); return; }
       }
+      // The own room's call audio, when the call is up; without it the room records the microphone alone.
+      if (target === "room") {
+        call = remoteAudioSource(roomRemote.current);
+        roomTrackId.current = call ? liveAudioTrackId(roomRemote.current) : null;
+      }
       // Nothing is recorded while the sources change (step() leaves the worklet alone until the end).
       a.node.port.postMessage("pause");
       if (a.ctx.state !== "running") {
@@ -614,6 +677,7 @@ export function useLiveRecorder() {
       }
       noteSource(target);
       pendingAnnounce.current = false;
+      setRemoteLost(target === "room" && !a.mixer.has(CALL));
       setSwitching(false);
       step("switched");
       void pump();
@@ -627,8 +691,10 @@ export function useLiveRecorder() {
           else if (suspendAfter) step("suspend");
         }
       }
+      // Still (or again) on the room: put back the call audio a failed switch removed, or one that arrived meanwhile.
+      if (!gone()) syncRoomRemote();
     }
-  }, [announce, fail, mix, noteSource, pump, step, setSwitching]);
+  }, [announce, fail, mix, noteSource, pump, step, setSwitching, syncRoomRemote]);
 
   const stop = useCallback(async () => {
     const a = audio.current;
@@ -655,6 +721,7 @@ export function useLiveRecorder() {
     releaseAudio();
     setLevel(0);
     setLevels({ mic: 0, call: null });
+    setRemoteLost(false);
     // Keep trying until every chunk is accepted and finalize answers; the audio stays in memory meanwhile.
     while (generation.current === g) {
       await pump();
@@ -727,6 +794,7 @@ export function useLiveRecorder() {
     setSamples(0);
     setLevel(0);
     setSource(null);
+    setRemoteLost(false);
     go("idle");
   }, [go]);
 
@@ -741,7 +809,7 @@ export function useLiveRecorder() {
   }, [releaseAudio]);
 
   return {
-    state, connection, elapsedMs, level, levels, source, sourceError, error, noteId, busy,
-    start, pause, resume, stop, reset, reshare, switchMethod,
+    state, connection, elapsedMs, level, levels, source, sourceError, error, noteId, busy, remoteLost,
+    start, pause, resume, stop, reset, reshare, switchMethod, setRoomRemote,
   };
 }

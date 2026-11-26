@@ -3,7 +3,9 @@ using Anamnys.Server.Appointments.Series;
 using Anamnys.Server.Data;
 using Anamnys.Server.Data.Entities;
 using Anamnys.Server.Email;
+using Anamnys.Server.OwnRoom;
 using Anamnys.Server.Patients;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
 namespace Anamnys.Server.Notifications;
@@ -13,6 +15,8 @@ namespace Anamnys.Server.Notifications;
 // providerId narrows a run to one provider (tests); production passes null.
 public static class NotificationWorkerSteps
 {
+    private sealed record RoomLinks(OwnRoomOptions Options, IDataProtectionProvider? DataProtection);
+
     private const int BatchSize = 50;
 
     public static async Task<int> CancelOverdueAsync(
@@ -57,9 +61,14 @@ public static class NotificationWorkerSteps
 
     // One transaction per reminder: a row that was sent is committed before the next one is
     // tried, so a later failure never rolls it back (which would re-send it with a new token).
+    // room: the own-room options (null = the defaults, room enabled) and the Data Protection provider the room link is kept
+    // with; a provider who offers the room gets its link in the confirmation and reminder e-mails of online appointments.
+    // Without a Data Protection provider no e-mail carries a room link.
     public static async Task<int> SendDueAsync(
-        AnamnysDbContext db, IEmailSender sender, Uri portalBaseUrl, DateTimeOffset now, CancellationToken ct, Guid? providerId = null, ILogger? logger = null)
+        AnamnysDbContext db, IEmailSender sender, Uri portalBaseUrl, DateTimeOffset now, CancellationToken ct, Guid? providerId = null, ILogger? logger = null,
+        OwnRoomOptions? room = null, IDataProtectionProvider? dataProtection = null)
     {
+        var roomLinks = new RoomLinks(room ?? new OwnRoomOptions(), dataProtection);
         var nowUtc = now.ToUniversalTime();
         db.ChangeTracker.Clear();
         var ids = await db.Database.SqlQuery<Guid>($"""
@@ -77,7 +86,7 @@ public static class NotificationWorkerSteps
             db.ChangeTracker.Clear();
             try
             {
-                if (await ProcessAsync(db, sender, portalBaseUrl, id, nowUtc, logger, ct))
+                if (await ProcessAsync(db, sender, portalBaseUrl, roomLinks, id, nowUtc, logger, ct))
                 {
                     sent++;
                 }
@@ -108,7 +117,8 @@ public static class NotificationWorkerSteps
     // A transient database failure after the e-mail went out replays this unit, which can send
     // the e-mail twice; that is the price of not holding a send outside any transaction.
     private static Task<bool> ProcessAsync(
-        AnamnysDbContext db, IEmailSender sender, Uri portalBaseUrl, Guid id, DateTimeOffset nowUtc, ILogger? logger, CancellationToken ct) =>
+        AnamnysDbContext db, IEmailSender sender, Uri portalBaseUrl, RoomLinks room, Guid id, DateTimeOffset nowUtc, ILogger? logger,
+        CancellationToken ct) =>
         db.InTransactionAsync(async ct =>
         {
             var reminder = await LockPendingAsync(db, id, ct);
@@ -116,7 +126,7 @@ public static class NotificationWorkerSteps
             {
                 return false;
             }
-            var sent = await SendOneAsync(db, sender, portalBaseUrl, reminder, nowUtc, logger, ct);
+            var sent = await SendOneAsync(db, sender, portalBaseUrl, room, reminder, nowUtc, logger, ct);
             await db.SaveChangesAsync(ct);
             return sent;
         }, ct);
@@ -139,7 +149,8 @@ public static class NotificationWorkerSteps
         }, ct);
 
     private static async Task<bool> SendOneAsync(
-        AnamnysDbContext db, IEmailSender sender, Uri portalBaseUrl, Reminder reminder, DateTimeOffset nowUtc, ILogger? logger, CancellationToken ct)
+        AnamnysDbContext db, IEmailSender sender, Uri portalBaseUrl, RoomLinks room, Reminder reminder, DateTimeOffset nowUtc, ILogger? logger,
+        CancellationToken ct)
     {
         var row = await (
             from a in db.Appointments
@@ -205,6 +216,15 @@ public static class NotificationWorkerSteps
                 nowUtc, appointment.StartsAt);
         }
 
+        // The own-room link (H2-1): the appointment's current link, the same in every e-mail. Only when none exists (or it
+        // can no longer be decrypted) is a new one made, and it is stored only once the e-mail went out.
+        EmailRoomToken? roomToken = null;
+        if (room.DataProtection is not null && reminder.TemplateKey is ReminderTemplates.Confirmation or ReminderTemplates.Reminder1h)
+        {
+            roomToken = await RoomService.EmailTokenAsync(db, room.Options, room.DataProtection, appointment, nowUtc, ct);
+        }
+        var roomLink = roomToken is null ? null : RoomTokens.Link(portalBaseUrl, roomToken.Token);
+
         SeriesEmailData? seriesData = null;
         if (series is not null)
         {
@@ -221,8 +241,8 @@ public static class NotificationWorkerSteps
             // counts as a failed attempt for this row, not an abort of the whole batch.
             var message = reminder.TemplateKey switch
             {
-                ReminderTemplates.Confirmation => AppointmentEmails.Confirmation(data, link!, deadline),
-                ReminderTemplates.Reminder1h => AppointmentEmails.Reminder(data, link),
+                ReminderTemplates.Confirmation => AppointmentEmails.Confirmation(data, link!, deadline, roomLink),
+                ReminderTemplates.Reminder1h => AppointmentEmails.Reminder(data, link, roomLink),
                 ReminderTemplates.SeriesScheduled => AppointmentEmails.SeriesScheduled(seriesData!),
                 ReminderTemplates.SeriesEnded => AppointmentEmails.SeriesEnded(seriesData!),
                 _ => AppointmentEmails.Cancellation(data),
@@ -245,6 +265,11 @@ public static class NotificationWorkerSteps
             return false;
         }
 
+        if (roomToken is { IsNew: true })
+        {
+            await RoomService.ApplyTokenAsync(db, room.DataProtection!, appointment.Id, appointment.ProviderId, roomToken.Token, null,
+                RoomService.ViaEmail, nowUtc, ct);
+        }
         reminder.DeliveryStatus = "sent";
         reminder.SentAt = nowUtc;
         if (reminder.TemplateKey == ReminderTemplates.Confirmation)

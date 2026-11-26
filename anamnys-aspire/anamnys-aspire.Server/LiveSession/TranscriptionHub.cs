@@ -9,9 +9,20 @@ namespace Anamnys.Server.LiveSession;
 // other realm is not an authenticated principal here (401), as on /api/phi.
 [Authorize(AuthenticationSchemes = AuthSchemes.ProviderCookie)]
 public sealed class TranscriptionHub(
-    RecordingBuffers buffers, TranscriptionQueue queue, AnamnysDbContext db, TimeProvider clock, ILogger<TranscriptionHub> logger) : Hub
+    RecordingBuffers buffers, TranscriptionQueue queue, AnamnysDbContext db, TimeProvider clock, ILogger<TranscriptionHub> logger,
+    IEnumerable<ISessionRecordingListener> listeners) : Hub
 {
     private Guid ProviderId => Context.User!.LocalId();
+
+    // A session recording of an appointment opened or closed: the listeners (the own room's badge) follow it.
+    private async Task NotifyAsync(Guid? appointmentId, string mode)
+    {
+        if (appointmentId is not { } id || mode != LiveRecordings.SessionMode)
+        {
+            return;
+        }
+        await SessionRecordingListeners.NotifyAsync(listeners, ProviderId, id, logger, CancellationToken.None);
+    }
 
     public async Task<BeginAck> BeginRecording(Guid recordingId, Guid patientId, Guid? appointmentId, string format, string language,
         string mode, bool dictationConfirmed, string source)
@@ -31,7 +42,12 @@ public sealed class TranscriptionHub(
             }, result.Reason);
         }
         var meta = LiveRecordings.NewMeta(ProviderId, patientId, appointmentId, format, language, mode, source, clock.GetUtcNow());
-        return new BeginAck(buffers.Begin(recordingId, meta) switch
+        var status = buffers.Begin(recordingId, meta);
+        if (status is BeginStatus.Opened or BeginStatus.Resumed)
+        {
+            await NotifyAsync(appointmentId, mode);
+        }
+        return new BeginAck(status switch
         {
             BeginStatus.Forbidden => "forbidden",
             BeginStatus.ModeMismatch => "invalid",
@@ -70,7 +86,12 @@ public sealed class TranscriptionHub(
 
     public async Task<FinalizeAck> FinalizeStream(Guid recordingId)
     {
+        var meta = buffers.Peek(recordingId, ProviderId);
         var result = await LiveRecordings.FinalizeAsync(db, buffers, queue, ProviderId, recordingId, clock.GetUtcNow(), Context.ConnectionAborted, logger);
+        if (meta is not null)
+        {
+            await NotifyAsync(meta.AppointmentId, meta.Mode);
+        }
         return result.Status == FinalizeStatus.Ok
             ? new FinalizeAck("ok", result.NoteId)
             : new FinalizeAck("buffer_expired", null);

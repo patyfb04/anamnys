@@ -55,7 +55,9 @@ public sealed class SharedAppHostFixture : IAsyncLifetime
                 // No document fact extraction with the real model (F-08): the server uses NoFactExtractor.
                 "--DocumentFacts:Extractor=none",
                 // No backup (F-46) in tests, even when a `backup-enabled=true` user secret is left over from a drill.
-                "--Parameters:backup-enabled=false"],
+                "--Parameters:backup-enabled=false",
+                // The own room's TURN secret (H2-1): a fixed test value, so the suite runs without the developer's secret.
+                "--Parameters:turn-secret=test-turn-secret"],
                 TestContext.Current.CancellationToken);
 
         var keycloakResource = appHost.Resources.OfType<KeycloakResource>().Single();

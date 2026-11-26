@@ -34,8 +34,17 @@ public static class AppointmentEmails
 {
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
+    // "Entrar na sala" (H2-1): the patient's own-room link of an online appointment, when the provider offers the room.
+    internal const string RoomIntro = "A consulta será por vídeo, na sala Anamnys. A sala abre 15 minutos antes do horário; entre pelo link abaixo.";
+
+    private static string RoomText(Uri? roomLink) => roomLink is null ? "" : $"\n{RoomIntro}\n\n{roomLink}\n";
+
+    private static string RoomHtml(Uri? roomLink) => roomLink is null
+        ? ""
+        : $"<p>{HtmlEncoder.Default.Encode(RoomIntro)}</p><p><a href=\"{HtmlEncoder.Default.Encode(roomLink.ToString())}\">Entrar na sala</a></p>";
+
     // No clinical content: provider's name, date, time, modality and the link when there is one.
-    public static EmailMessage Confirmation(AppointmentEmailData d, Uri link, DateTimeOffset? deadline)
+    public static EmailMessage Confirmation(AppointmentEmailData d, Uri link, DateTimeOffset? deadline, Uri? roomLink = null)
     {
         var tz = TimeZoneInfo.FindSystemTimeZoneById(d.Timezone);
         var localStart = TimeZoneInfo.ConvertTime(d.StartsAt, tz);
@@ -74,10 +83,13 @@ public static class AppointmentEmails
             htmlBody += $"<p>Sem confirmação até {deadlineStr}, a consulta será cancelada.</p>";
         }
 
+        text += RoomText(roomLink);
+        htmlBody += RoomHtml(roomLink);
+
         return new EmailMessage(d.ToEmail, d.FirstName, subject, text, htmlBody);
     }
 
-    public static EmailMessage Reminder(AppointmentEmailData d, Uri? link)
+    public static EmailMessage Reminder(AppointmentEmailData d, Uri? link, Uri? roomLink = null)
     {
         var tz = TimeZoneInfo.FindSystemTimeZoneById(d.Timezone);
         var localStart = TimeZoneInfo.ConvertTime(d.StartsAt, tz);
@@ -109,6 +121,9 @@ public static class AppointmentEmails
                 "<p>Ainda não recebemos sua confirmação.</p>" +
                 $"<p><a href=\"{html.Encode(link.ToString())}\">Confirmar presença</a></p>";
         }
+
+        text += RoomText(roomLink);
+        htmlBody += RoomHtml(roomLink);
 
         return new EmailMessage(d.ToEmail, d.FirstName, subject, text, htmlBody);
     }

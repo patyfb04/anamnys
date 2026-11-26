@@ -140,7 +140,7 @@ function NotePage() {
                   time: new Date(note.audioDestroyedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }),
                 })}
               </span>
-              {note.audioSources?.some((s) => s === "online_capture" || s === "online_speaker") && (
+              {note.audioSources?.some((s) => s === "online_capture" || s === "online_speaker" || s === "room") && (
                 <Badge label={t("notes.audio.online")} tone="blue" />
               )}
             </p>

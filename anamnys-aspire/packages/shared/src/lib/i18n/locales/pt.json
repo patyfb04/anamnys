@@ -752,11 +752,13 @@
       "methodLabel": "Como captar a voz do paciente",
       "method": {
         "online_capture": "Captar o áudio da chamada",
-        "online_speaker": "Pelo viva-voz"
+        "online_speaker": "Pelo viva-voz",
+        "room": "Sala Anamnys"
       },
       "methodHint": {
         "online_capture": "O áudio vem direto da aba da chamada (Meet, Zoom ou Teams no navegador).",
-        "online_speaker": "A chamada toca no alto-falante e o microfone grava as duas vozes."
+        "online_speaker": "A chamada toca no alto-falante e o microfone grava as duas vozes.",
+        "room": "A chamada de vídeo acontece aqui mesmo; a gravação junta o seu microfone e o áudio do paciente."
       },
       "unsupported": "Neste navegador o áudio da chamada é captado pelo alto-falante. Deixe a chamada no viva-voz, sem fone.",
       "instructionsTitle": "Ao iniciar, o navegador pergunta o que compartilhar",
@@ -771,7 +773,8 @@
       "currentMethod": "Método: {{method}}",
       "switchTo": {
         "online_capture": "Trocar para captar a chamada",
-        "online_speaker": "Trocar para o viva-voz"
+        "online_speaker": "Trocar para o viva-voz",
+        "room": "Trocar para a Sala Anamnys"
       },
       "shareLost": {
         "title": "O compartilhamento da chamada parou",
@@ -1435,6 +1438,271 @@
         "name_mismatch": "O nome digitado não confere com o nome do paciente.",
         "storage_unavailable": "O armazenamento está indisponível. Nada foi apagado; tente novamente em instantes.",
         "unknown": "Não foi possível descartar o prontuário. Nada foi apagado."
+      }
+    }
+  },
+  "ownRoom": {
+    "title": "Sala de atendimento",
+    "withProvider": "Atendimento com {{provider}}",
+    "loading": "Carregando…",
+    "loadFailed": "Não foi possível abrir a sala agora. Tente de novo.",
+    "retry": "Tentar de novo",
+    "dead": "Este link não é mais válido. Peça um novo link ao profissional.",
+    "closed": {
+      "notYetOpen": "A sala ainda não está aberta. Ela abre 15 minutos antes da consulta.",
+      "opensAt": "Abre em {{when}}.",
+      "refresh": "Atualizar",
+      "expired": "Este link expirou. Se a consulta ainda vai acontecer, peça um novo link ao profissional.",
+      "blocked": "Este link foi bloqueado após várias tentativas. Peça um novo link ao profissional."
+    },
+    "verify": {
+      "intro": "Para entrar na sala, confirme a data de nascimento do(a) paciente.",
+      "birthDate": "Data de nascimento do(a) paciente",
+      "birthDateHint": "Como está no cadastro. Ela confirma que o link chegou à pessoa certa.",
+      "submit": "Continuar",
+      "submitting": "Verificando…",
+      "errors": {
+        "birthdate_required": "Informe a data de nascimento.",
+        "birthdate_mismatch": "A data de nascimento não confere com o cadastro.",
+        "remaining_one": "Resta {{count}} tentativa.",
+        "remaining_other": "Restam {{count}} tentativas.",
+        "unknown": "Não foi possível verificar agora. Tente de novo."
+      }
+    },
+    "check": {
+      "title": "Teste de câmera, som e conexão",
+      "intro": "Antes de entrar, vamos conferir se a câmera, o microfone, o som e a conexão estão funcionando.",
+      "asking": "Quando o navegador perguntar, permita o uso da câmera e do microfone.",
+      "camera": "Câmera",
+      "preview": "Imagem da sua câmera",
+      "noPreview": "Sem imagem da câmera",
+      "cameraOk": "Câmera funcionando.",
+      "cameraDenied": "A câmera foi bloqueada no navegador.",
+      "cameraMissing": "Nenhuma câmera encontrada.",
+      "cameraUnknown": "Não foi possível verificar a câmera, porque o microfone não funcionou.",
+      "cameraFailed": "Não foi possível usar a câmera. Ela pode estar em uso por outro aplicativo.",
+      "mic": "Microfone",
+      "micLevel": "Nível do microfone",
+      "micHint": "Fale algo: a barra deve se mexer.",
+      "micTapToTest": "Toque aqui para testar o microfone",
+      "micDenied": "O microfone foi bloqueado no navegador. Sem microfone não é possível entrar na sala.",
+      "micMissing": "Nenhum microfone encontrado. Conecte um microfone ou um fone com microfone para entrar.",
+      "micFailed": "Não foi possível usar o microfone. Feche outros aplicativos que possam estar usando-o e tente de novo.",
+      "speaker": "Som",
+      "speakerTest": "Tocar som de teste",
+      "speakerPlaying": "Tocando…",
+      "speakerHint": "Você deve ouvir um bipe curto. Se não ouvir, aumente o volume.",
+      "connection": "Conexão",
+      "connectivity": {
+        "idle": "Aguardando o teste de conexão…",
+        "testing": "Testando a conexão…",
+        "relay": "Conexão pronta.",
+        "no_relay": "Não conseguimos falar com o nosso servidor de conexão. A chamada ainda vai tentar conectar diretamente, mas pode falhar em algumas redes (por exemplo, redes de empresas ou de hospitais).",
+        "failed": "Não foi possível testar a conexão. A chamada ainda vai tentar conectar."
+      },
+      "audioOnly": "Você vai entrar só com áudio, sem imagem.",
+      "continue": "Continuar",
+      "continueAudioOnly": "Continuar só com áudio",
+      "tryAgain": "Tentar de novo",
+      "unsupported": {
+        "title": "Este navegador não permite a chamada de vídeo",
+        "recommend": {
+          "ios": "No iPhone ou iPad, abra o link no Safari, atualizado.",
+          "android": "No Android, abra o link no Google Chrome, atualizado.",
+          "desktop": "No computador, use uma versão atual do Google Chrome, Microsoft Edge, Firefox ou Safari."
+        },
+        "inApp": "Se você abriu o link dentro de outro aplicativo (como o de e-mail ou de mensagens), copie o link e abra-o direto no navegador."
+      }
+    },
+    "permissionHelp": {
+      "chrome": {
+        "title": "Como liberar a câmera e o microfone no Chrome",
+        "steps": {
+          "1": "Clique no ícone à esquerda do endereço do site (cadeado ou controles).",
+          "2": "Em Câmera e Microfone, escolha Permitir.",
+          "3": "Recarregue a página e entre de novo pelo link."
+        }
+      },
+      "edge": {
+        "title": "Como liberar a câmera e o microfone no Edge",
+        "steps": {
+          "1": "Clique no ícone de cadeado à esquerda do endereço do site.",
+          "2": "Abra Permissões deste site e, em Câmera e Microfone, escolha Permitir.",
+          "3": "Recarregue a página e entre de novo pelo link."
+        }
+      },
+      "safari_ios": {
+        "title": "Como liberar a câmera e o microfone no iPhone ou iPad",
+        "steps": {
+          "1": "No Safari, toque no ícone aA (ou de ajustes) na barra de endereço e depois em Ajustes do Site. Em outro navegador, abra as configurações do site pelo menu.",
+          "2": "Em Câmera e Microfone, escolha Permitir.",
+          "3": "Se a opção não aparecer, abra Ajustes do aparelho › o navegador que você está usando (Safari, Chrome…) e permita Câmera e Microfone.",
+          "4": "Volte para esta página, recarregue e entre de novo pelo link."
+        }
+      },
+      "android_chrome": {
+        "title": "Como liberar a câmera e o microfone no Chrome do Android",
+        "steps": {
+          "1": "Toque no ícone à esquerda do endereço do site.",
+          "2": "Toque em Permissões e ative Câmera e Microfone.",
+          "3": "Se continuar bloqueado, abra Configurações do Android › Apps › Chrome › Permissões e permita Câmera e Microfone.",
+          "4": "Volte para esta página, recarregue e entre de novo pelo link."
+        }
+      },
+      "generic": {
+        "title": "Como liberar a câmera e o microfone",
+        "steps": {
+          "1": "Abra as permissões do site no navegador (geralmente pelo ícone à esquerda do endereço).",
+          "2": "Permita Câmera e Microfone.",
+          "3": "Recarregue a página e entre de novo pelo link."
+        }
+      }
+    },
+    "guidance": {
+      "title": "Antes de entrar",
+      "tab": "Mantenha esta aba aberta e a tela ligada durante toda a consulta.",
+      "headphones": "Use fones de ouvido, se puder: evitam eco e protegem a sua privacidade.",
+      "place": "Escolha um lugar reservado e silencioso.",
+      "enter": "Entrar na sala de espera"
+    },
+    "waiting": {
+      "title": "Sala de espera",
+      "connecting": "Entrando na sala…",
+      "body": "Aguardando {{provider}} admitir você.",
+      "hint": "Você vai para a consulta automaticamente. Mantenha esta aba aberta.",
+      "admitted": "{{provider}} admitiu você. Conectando…",
+      "consentPending": "O termo de consentimento para gravação da sessão ainda não foi assinado. Ele foi enviado para o seu e-mail, e você pode assiná-lo antes de a consulta começar. A chamada acontece normalmente, com ou sem o termo."
+    },
+    "call": {
+      "recording": "Gravando para transcrição",
+      "remoteView": "Vídeo de {{provider}}",
+      "selfView": "Sua imagem",
+      "you": "Você",
+      "noVideo": "{{provider}} está sem vídeo",
+      "audioOnly": "Você está só com áudio.",
+      "micOff": "Desligar microfone",
+      "micOn": "Ligar microfone",
+      "cameraOff": "Desligar câmera",
+      "cameraOn": "Ligar câmera",
+      "cameraUnavailable": "Câmera indisponível",
+      "leave": "Sair da sala",
+      "enableSound": "Toque para ativar o som",
+      "reconnecting": "Conexão perdida — reconectando…",
+      "connectionLost": "Conexão perdida. Toque em Tentar de novo para voltar à sala."
+    },
+    "end": {
+      "ended": "Sessão encerrada",
+      "endedBody": "Obrigado. Você já pode fechar esta página.",
+      "left": "Você saiu da sala.",
+      "rejoin": "Entrar novamente",
+      "replaced": "A sessão foi aberta em outro aparelho ou aba.",
+      "replacedBody": "Continue por lá. Você pode fechar esta página.",
+      "revoked": "Este link foi renovado pelo profissional. Use o link mais recente que você recebeu.",
+      "notOpen": "A sala não está aberta agora.",
+      "failed": "Não foi possível entrar na sala."
+    },
+    "provider": {
+      "title": "Sala Anamnys",
+      "checkIntro": "Antes de abrir a sala, confira a câmera, o microfone, o som e a conexão.",
+      "micClickToTest": "Clique aqui para testar o microfone",
+      "enter": "Abrir a sala",
+      "enterAudioOnly": "Abrir a sala só com áudio",
+      "enterRoom": "Entrar na sala",
+      "leave": "Sair da sala",
+      "remoteView": "Vídeo de {{patient}}",
+      "noCamera": "Paciente sem câmera",
+      "enableSound": "Clique para ativar o som",
+      "connection": {
+        "checking": "Verificando conexão…",
+        "direct": "Conexão direta",
+        "relay": "Conexão via TURN",
+        "hint": "Direta: o áudio e o vídeo vão de um navegador ao outro. Via TURN: passam criptografados pelo nosso servidor de conexão, que não consegue abri-los."
+      },
+      "waiting": "{{patient}} está na sala de espera",
+      "admit": "Admitir",
+      "admitErrors": {
+        "patient_not_waiting": "O paciente não está mais na sala de espera.",
+        "not_open": "A sala não está aberta agora.",
+        "generic": "Não foi possível admitir o paciente. Tente de novo."
+      },
+      "connecting": "Abrindo a sala…",
+      "connectionLost": "Conexão perdida com a sala.",
+      "patientLeft": "O paciente saiu da chamada. O link continua valendo até 30 minutos depois do fim da consulta.",
+      "empty": "Aguardando o paciente entrar na sala de espera.",
+      "end": "Encerrar sala",
+      "endTitle": "Encerrar a sala?",
+      "endBody": "O paciente sai da chamada e a sala desta consulta é fechada de vez: o link dele deixa de funcionar. Se a gravação estiver em andamento, ela continua só com o seu microfone até você parar.",
+      "endConfirm": "Encerrar sala",
+      "ended": "Sala encerrada.",
+      "endedBody": "A sala desta consulta foi encerrada.",
+      "endFailed": "Não foi possível encerrar a sala. Tente de novo.",
+      "replaced": "A sala foi aberta em outra aba. Continue por lá.",
+      "notOpen": "A sala desta consulta não está aberta agora.",
+      "failed": "Não foi possível entrar na sala desta consulta.",
+      "audioOnly": "Você está só com áudio, sem câmera.",
+      "micMutedNote": "O microfone desligado vale para a chamada: o paciente não ouve você. Se a gravação estiver ativa, ela continua captando o seu microfone.",
+      "patientSeesRecording": "O paciente vê \"Gravando para transcrição\"",
+      "remoteLost": "O áudio do paciente não está chegando (ele saiu ou a conexão caiu). A gravação continua só com o seu microfone e volta a incluir o paciente quando ele reconectar.",
+      "startNeedsRoom": "Abra a sala para gravar pela Sala Anamnys.",
+      "remoteSilent": "O navegador bloqueou o som da chamada: a gravação não está captando o paciente. Clique em \"Clique para ativar o som\" no vídeo.",
+      "speakerOff": "Indisponível com a sala aberta: a Sala Anamnys já capta a voz do paciente direto da chamada.",
+      "speakerWithRoom": "Gravando pelo viva-voz com a sala aberta: a voz do paciente pode não ser gravada. A gravação passa para a Sala Anamnys assim que o paciente estiver na chamada; se não passar, troque para a Sala Anamnys.",
+      "switchedToRoom": "A gravação passou para a Sala Anamnys.",
+      "permissionHelpLast": "Recarregue a página, volte à Sessão ao vivo e abra a sala de novo.",
+      "patientLeftWaiting": "O paciente saiu da sala de espera antes de ser admitido.",
+      "leavePageTitle": "Sair da sala?",
+      "leavePageWarning": "Se sair desta página, você sai da chamada com o paciente.",
+      "leavePageConfirm": "Sair da sala",
+      "entry": {
+        "openBeside": "A sala está aberta ao lado.",
+        "loadFailed": "Não foi possível carregar a sala desta consulta.",
+        "ready": "A sala está aberta. Entre para ver quando o paciente chegar à sala de espera.",
+        "patientWaiting": "O paciente já está na sala de espera.",
+        "opensAt": "A sala abre às {{time}} (15 minutos antes da consulta).",
+        "notYetOpen": "A sala ainda não está aberta. Ela abre 15 minutos antes da consulta.",
+        "blocked": "O link do paciente foi bloqueado depois de várias datas de nascimento erradas. Gere um novo link e envie ao paciente.",
+        "expired": "A sala desta consulta foi encerrada ou o horário já passou.",
+        "dictation": "Sem termo de consentimento, a sala funciona só como chamada: o ditado grava apenas o seu microfone.",
+        "privacy": "O áudio e o vídeo vão direto entre os navegadores; quando a rede não permite, passam criptografados pelo nosso servidor de conexão, sem serem gravados nem abertos."
+      },
+      "link": {
+        "copy": "Copiar link do paciente",
+        "copied": "Link do paciente copiado.",
+        "manualCopy": "Não foi possível copiar automaticamente. Copie o link abaixo:",
+        "manualCopyLabel": "Link do paciente",
+        "regenerate": "Gerar novo link",
+        "regenerateTitle": "Gerar um novo link para o paciente?",
+        "regenerateBody": "O link anterior para de funcionar na hora, inclusive o que foi enviado por e-mail. Se o paciente estiver na sala com ele, sai da chamada. Envie o novo link ao paciente.",
+        "regenerateConfirm": "Gerar novo link",
+        "regenerated": "Novo link gerado. O link anterior não funciona mais.",
+        "regeneratedCopied": "Novo link gerado e copiado. O link anterior não funciona mais."
+      },
+      "errors": {
+        "patient_birthdate_missing": "O paciente não tem data de nascimento no cadastro. Ela é necessária para ele entrar na sala: complete o cadastro e tente de novo.",
+        "portal_not_configured": "O endereço do portal do paciente não está configurado no servidor. Fale com o suporte.",
+        "room_disabled": "A sala Anamnys está desligada. Ative-a em Configurações › Agenda.",
+        "not_online": "A sala Anamnys é só para consultas online.",
+        "room_closed": "Esta consulta foi cancelada, já terminou ou a sala foi encerrada.",
+        "no_room": "A sala desta consulta ainda não foi aberta.",
+        "room_not_open": "A sala não está aberta agora.",
+        "patient_not_waiting": "O paciente ainda não está na sala de espera.",
+        "not_found": "Consulta não encontrada.",
+        "generic": "Não foi possível concluir agora. Tente de novo."
+      }
+    },
+    "settings": {
+      "title": "Sala Anamnys",
+      "description": "Uma sala de vídeo própria para as consultas online, sem depender de Meet, Zoom ou Teams.",
+      "toggle": "Oferecer sala Anamnys nas consultas online",
+      "savedOn": "Sala Anamnys ativada.",
+      "savedOff": "Sala Anamnys desativada.",
+      "saveFailed": "Não foi possível salvar. Tente de novo.",
+      "loadFailed": "Não foi possível carregar esta configuração.",
+      "points": {
+        "optional": "É opcional: com ela desligada, nada muda nas suas consultas.",
+        "peerToPeer": "O áudio e o vídeo vão direto entre o seu navegador e o do paciente. Quando a rede não permite, passam criptografados pelo nosso servidor de conexão, que não grava nem consegue abrir o conteúdo.",
+        "emails": "Com ela ligada, os e-mails de confirmação e de lembrete das consultas online levam o link da sala. A sala abre 15 minutos antes do horário.",
+        "birthDate": "Para entrar, o paciente confirma a data de nascimento do cadastro."
       }
     }
   },
