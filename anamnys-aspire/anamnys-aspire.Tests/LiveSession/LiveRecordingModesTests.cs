@@ -43,6 +43,7 @@ public class LiveRecordingModesTests(SharedAppHostFixture fixture)
     [InlineData("in_person")]
     [InlineData("online_capture")]
     [InlineData("online_speaker")]
+    [InlineData("room")]
     public async Task Session_AcceptsEveryKnownSource(string source)
     {
         await using var s = await ConsentScene.CreateAsync(fixture, Ct);
@@ -72,6 +73,7 @@ public class LiveRecordingModesTests(SharedAppHostFixture fixture)
     [Theory]
     [InlineData("online_capture")]
     [InlineData("online_speaker")]
+    [InlineData("room")]
     public async Task Dictation_RefusesOnlineSources_AndIsNotAudited(string source)
     {
         await using var s = await ConsentScene.CreateAsync(fixture, Ct);
@@ -135,6 +137,42 @@ public class LiveRecordingModesTests(SharedAppHostFixture fixture)
         var audit = await db.AuditEntries.AsNoTracking().Where(a => a.Action == "recording_source_switched").ToListAsync(Ct);
         audit.Should().HaveCount(2);
         audit.Should().OnlyContain(a => a.ActorId == s.Provider && a.NoteId == null && a.NewValue == $"{id} online_speaker");
+    }
+
+    // design/specs/2026-11-21-own-room-call-design.md §1, §3: the room source has the same consent gate as online_capture.
+    [Theory]
+    [InlineData("online_capture")]
+    [InlineData("room")]
+    public async Task Session_FromTheRoomWithoutConsent_IsRefusedLikeOnlineCapture(string source)
+    {
+        // Arrange
+        await using var s = await ConsentScene.CreateAsync(fixture, Ct);
+
+        // Act
+        var result = await BeginAsync(s, s.Adult, "session", source: source);
+
+        // Assert
+        result.Should().Be(new BeginResult(BeginCheck.ConsentRequired, "none"));
+    }
+
+    [Fact]
+    public async Task SwitchSource_ToAndFromTheRoom_KeepsTheRecording_AndIsAudited()
+    {
+        // Arrange
+        await using var s = await ConsentScene.CreateAsync(fixture, Ct);
+        var (buffers, id) = Open(s, "session", RecordingSources.Room);
+
+        // Act
+        var toCapture = await SwitchAsync(s, buffers, id, RecordingSources.OnlineCapture);
+        var backToRoom = await SwitchAsync(s, buffers, id, RecordingSources.Room);
+
+        // Assert
+        toCapture.Should().Be(SwitchStatus.Ok);
+        backToRoom.Should().Be(SwitchStatus.Ok);
+        buffers.Peek(id, s.Provider)!.Sources.Should().Equal(RecordingSources.Room, RecordingSources.OnlineCapture);
+        await using var db = s.CreateDbContext();
+        var audit = await db.AuditEntries.AsNoTracking().Where(a => a.Action == "recording_source_switched").Select(a => a.NewValue).ToListAsync(Ct);
+        audit.Should().BeEquivalentTo($"{id} online_capture", $"{id} room");
     }
 
     [Fact]

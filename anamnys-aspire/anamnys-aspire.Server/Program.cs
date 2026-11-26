@@ -20,6 +20,7 @@ using Anamnys.Server.LiveSession;
 using Anamnys.Server.NoteStructuring;
 using Anamnys.Server.Notes;
 using Anamnys.Server.Notifications;
+using Anamnys.Server.OwnRoom;
 using Anamnys.Server.Patients;
 using Anamnys.Server.PatientPortal;
 using Anamnys.Server.Profile;
@@ -59,6 +60,9 @@ builder.AddDocumentFacts();
 builder.AddIntegrity();
 // F-44: the patient dossier worker and its restart handling and daily sweep.
 builder.AddPatientDossier();
+// H2-1: the own room's options and TURN credentials; outside Development an enabled room needs a TURN secret and a
+// turns: URL, or the server does not start.
+builder.AddOwnRoom();
 
 builder.AddAnamnysAuthentication();
 builder.AddEmail();
@@ -214,9 +218,11 @@ phi.MapIntegrityEndpoints();
 phi.MapDossierEndpoints();
 phi.MapIntakeEndpoints();
 phi.MapRecordingConsentEndpoints();
+phi.MapRoomEndpoints();
 app.MapConfirmationEndpoints(phi);
 app.MapPublicShareEndpoints();
 app.MapPublicConsentEndpoints();
+app.MapPublicRoomEndpoints();
 
 // Owners-realm registration is open: an owners cookie proves identity, a staff role
 // in the token proves access. Missing role = 403; another realm's cookie stays 401
@@ -232,6 +238,8 @@ admin.MapThemeAdminEndpoints();
 
 app.MapAuthEndpoints();
 app.MapLiveSessionHubs();
+// H2-1: the own room's signalling hub (provider cookie, or the patient's room cookie with ?role=patient).
+app.MapRoomHub();
 
 app.MapDefaultEndpoints();
 

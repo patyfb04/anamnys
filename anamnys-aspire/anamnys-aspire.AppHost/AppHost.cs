@@ -103,6 +103,30 @@ if (externalScanner == "clamav")
     clamav.WithHealthCheck("clamd_ping");
 }
 
+// H2-1 own room (design/specs/2026-11-21-own-room-call-design.md §3): coturn for both STUN and TURN, no public STUN.
+// `turn-secret` is coturn's static-auth-secret (TURN REST API, use-auth-secret); the server signs 4-hour credentials with
+// it for room participants only. A dev run starts coturn on 3478 udp+tcp with relay ports 49160-49179/udp, published with
+// raw `docker run -p` (as keycloak's 8443 below: Aspire endpoints cannot express a UDP port range). The relay address it
+// advertises is `Parameters:turn-external-ip` (default 127.0.0.1: both browsers on this machine). Peers in private ranges
+// are denied, except loopback in a dev run, which the same-machine test needs (so a relay-to-relay call over a LAN address
+// is refused: see the gaps file). Production runs its own coturn (deployment configuration): publish mode passes the
+// secret and the required `turn-public-url`, a comma-separated list of ICE URLs, recommended
+// `stun:turn.host:3478,turn:turn.host:3478?transport=udp,turn:turn.host:3478?transport=tcp,turns:turn.host:443?transport=tcp`.
+// The server splits it and refuses to start without the secret or without a turns: URL.
+var turnSecret = builder.AddParameter("turn-secret", secret: true);
+var turnExternalIp = builder.Configuration["Parameters:turn-external-ip"] is { Length: > 0 } turnIp ? turnIp : "127.0.0.1";
+if (isDevRun)
+{
+    builder.AddContainer("coturn", "coturn/coturn", "4.7.0")
+        .WithEnvironment("TURN_SECRET", turnSecret)
+        .WithEnvironment("TURN_EXTERNAL_IP", turnExternalIp)
+        .WithEntrypoint("/bin/sh")
+        .WithArgs("-c", """
+            exec turnserver --listening-port=3478 --min-port=49160 --max-port=49179 --external-ip="$TURN_EXTERNAL_IP" --realm=anamnys --use-auth-secret --static-auth-secret="$TURN_SECRET" --fingerprint --no-cli --no-tls --no-dtls --no-multicast-peers --allow-loopback-peers --denied-peer-ip=0.0.0.0-0.255.255.255 --denied-peer-ip=10.0.0.0-10.255.255.255 --denied-peer-ip=100.64.0.0-100.127.255.255 --denied-peer-ip=169.254.0.0-169.254.255.255 --denied-peer-ip=172.16.0.0-172.31.255.255 --denied-peer-ip=192.0.0.0-192.0.0.255 --denied-peer-ip=192.168.0.0-192.168.255.255 --denied-peer-ip=198.18.0.0-198.19.255.255 --denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff --denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff --log-file=stdout --simple-log
+            """)
+        .WithContainerRuntimeArgs("-p", "3478:3478/udp", "-p", "3478:3478/tcp", "-p", "49160-49179:49160-49179/udp");
+}
+
 // Declared before `keycloak` so ANAMNYS_APP_ORIGIN can reference this project's
 // endpoint without creating a WaitFor cycle: keycloak depends on server's endpoint,
 // so server cannot also WaitFor(keycloak) until keycloak exists (see below).
@@ -125,6 +149,8 @@ var server = builder.AddProject<Projects.anamnys_aspire_Server>("server")
     .WithEnvironment("ExternalDocuments__Scanner", externalScanner)
     // Document fact extraction with the LLM (F-08); the test fixture sets "none" so the model never loads.
     .WithEnvironment("DocumentFacts__Extractor", builder.Configuration["DocumentFacts:Extractor"] ?? "llama")
+    // The own room's TURN secret (the same value coturn checks); the URLs follow below per mode.
+    .WithEnvironment("OwnRoom__TurnSecret", turnSecret)
     .WithHttpHealthCheck("/health")
     .WithExternalHttpEndpoints();
 
@@ -227,6 +253,10 @@ if (builder.ExecutionContext.IsPublishMode)
     // F-45: the RFC 3161 time stamping authority and the PEM of its root; the server refuses to start without the root.
     server.WithEnvironment("Integrity__TsaUrl", builder.AddParameter("integrity-tsa-url"));
     server.WithEnvironment("Integrity__TsaRootCertificate", builder.AddParameter("integrity-tsa-root-certificate"));
+    // H2-1: the production ICE URLs, comma-separated (the server splits them): STUN, TURN over UDP and TCP on 3478, and
+    // TURN over TLS on 443, e.g. stun:turn.example.com:3478,turn:turn.example.com:3478?transport=udp,
+    // turn:turn.example.com:3478?transport=tcp,turns:turn.example.com:443?transport=tcp. At least one turns: is required.
+    server.WithEnvironment("OwnRoom__TurnUrls__0", builder.AddParameter("turn-public-url"));
 }
 else if (!string.IsNullOrEmpty(storagePublicUrl))
 {
@@ -403,6 +433,13 @@ else if (mailpit is not null)
 }
 if (isDevRun)
 {
+    // The dev coturn above: STUN and TURN (udp and tcp) at the advertised address.
+    server
+        .WithEnvironment("OwnRoom__TurnUrls__0", $"stun:{turnExternalIp}:3478")
+        .WithEnvironment("OwnRoom__TurnUrls__1", $"turn:{turnExternalIp}:3478?transport=udp")
+        .WithEnvironment("OwnRoom__TurnUrls__2", $"turn:{turnExternalIp}:3478?transport=tcp")
+        // Development aid: true makes both clients relay through coturn (iceTransportPolicy "relay").
+        .WithEnvironment("OwnRoom__ForceRelay", builder.Configuration["OwnRoom:ForceRelay"] ?? "false");
     // Where invitation links point: the patient app's pinned dev origin (see `patient`
     // below). A deployment serves the patient app same-origin under /patient.
     server.WithEnvironment("PatientPortal__BaseUrl", "http://localhost:5274/patient");

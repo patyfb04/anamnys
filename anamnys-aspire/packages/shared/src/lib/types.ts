@@ -718,8 +718,9 @@ export interface TranscriptRetention {
 
 // How a recording's audio ended (AudioDestructionLogs.Outcome).
 export type AudioOutcome = "transcribed" | "failed" | "abandoned";
-// Where a recording's audio came from (F-25): the microphone in person, the call's tab/screen, or the call on speaker.
-export type RecordingSource = "in_person" | "online_capture" | "online_speaker";
+// Where a recording's audio came from (F-25): the microphone in person, the call's tab/screen, the call on speaker, or
+// the own room (H2-1: the provider's microphone mixed with the patient's call audio; session mode only).
+export type RecordingSource = "in_person" | "online_capture" | "online_speaker" | "room";
 
 export type NoteListFilter = "pending" | "signed" | "failed";
 export type NoteMode = "ai" | "manual";

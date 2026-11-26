@@ -31,11 +31,12 @@ public class AudioDestructionTests(SharedAppHostFixture fixture)
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     // The only bytea columns of the schema: token hashes, the timestamp authority's tokens and the F-27 pseudonym secret
-    // and fingerprints (32-byte values). None holds audio.
+    // and fingerprints (32-byte values), and the own room's link token hash and its Data Protection ciphertext. None holds audio.
     private static readonly string[] ByteaWhitelist =
     [
         "AppointmentConfirmationTokens.TokenHash", "Dossiers.AnchorToken", "IntegrityAnchors.Token", "PatientInvitations.TokenHash",
         "RecordingConsents.RevokeTokenHash", "RecordingConsents.SignTokenHash", "PatientPseudonymSecrets.Protected", "PseudonymTokens.Fingerprint",
+        "RoomSessions.EntryTokenHash", "RoomSessions.EntryTokenProtected",
     ];
 
     private static PseudonymizationStep Step() => PseudonymizationKit.Step(clock: new FakeTimeProvider(Later));
@@ -97,6 +98,28 @@ public class AudioDestructionTests(SharedAppHostFixture fixture)
         await using var read = s.CreateDbContext();
         var switched = await read.AuditEntries.AsNoTracking().Where(a => a.Action == LiveRecordings.SourceSwitchedAction).ToListAsync(Ct);
         switched.Should().ContainSingle().Which.NewValue.Should().Be($"{rec.Id} {RecordingSources.OnlineSpeaker}");
+    }
+
+    // design/specs/2026-11-21-own-room-call-design.md §3: "room" is a session-only source the destruction row records.
+    [Fact]
+    public async Task SessionFromTheRoom_SwitchedToCapture_TheRowRecordsRoomThenCapture()
+    {
+        // Arrange: the own room first, the tab capture after chunk 1 (2 chunks in all).
+        await using var s = await ConsentScene.CreateAsync(fixture, Ct);
+        await s.SignedAsync(s.Adult, Ct);
+        var rec = await RecordAsync(s, s.Adult, LiveRecordings.SessionMode, source: RecordingSources.Room, switchTo: RecordingSources.OnlineCapture);
+        var job = await FinalizeAsync(s, rec);
+
+        // Act
+        await using (var db = s.CreateDbContext())
+        {
+            (await NoteTranscription.ProcessAsync(db, new FakeTranscriber(_ => "Paciente relata melhora."), Step(), job,
+                new FakeTimeProvider(Later), NullLogger.Instance, Ct)).Should().Be(TranscriptionOutcome.Ready);
+        }
+
+        // Assert
+        await AssertDestructionRowAsync(s, rec, job.NoteId, AudioDestruction.Transcribed, LiveRecordings.SessionMode,
+            sources: [RecordingSources.Room, RecordingSources.OnlineCapture]);
     }
 
     [Fact]
@@ -168,6 +191,61 @@ public class AudioDestructionTests(SharedAppHostFixture fixture)
         swept.Should().Be(1);
         await AssertNoAudioSurvivesAsync(s, rec, before, null);
         await AssertDestructionRowAsync(s, rec, null, AudioDestruction.Abandoned, LiveRecordings.SessionMode, rec.Clock.GetUtcNow());
+    }
+
+    [Fact]
+    public async Task SweepWithAThrowingListener_StillRecordsEveryAbandonedRow_AndLogsIdsOnly()
+    {
+        // Arrange: two idle session recordings of appointments, and a listener (the own room's badge) that throws.
+        await using var s = await ConsentScene.CreateAsync(fixture, Ct);
+        var clock = new FakeTimeProvider(Later);
+        var buffers = new RecordingBuffers(clock);
+        var recordings = new[] { (Id: Guid.NewGuid(), Appointment: Guid.NewGuid()), (Id: Guid.NewGuid(), Appointment: Guid.NewGuid()) };
+        foreach (var (id, appointment) in recordings)
+        {
+            buffers.Begin(id, LiveRecordings.NewMeta(s.Provider, s.Adult, appointment, "DAP", "pt", LiveRecordings.SessionMode, RecordingSources.Room, Later))
+                .Should().Be(BeginStatus.Opened);
+        }
+        clock.Advance(LiveSessionRules.BufferIdleTimeout + TimeSpan.FromMinutes(1));
+        using var services = Services(s, new FakeTranscriber(_ => "x"));
+        var listener = new ThrowingListener();
+        var logger = new CapturingLogger();
+        var sweeper = new RecordingBufferSweeper(buffers, services.GetRequiredService<IServiceScopeFactory>(), clock,
+            new CapturingLogger<RecordingBufferSweeper>(logger), [listener, listener]);
+
+        // Act
+        var swept = await sweeper.SweepAsync(Ct);
+
+        // Assert: both rows are written, each listener call was made and logged with the appointment id and type only.
+        swept.Should().Be(2);
+        await using var db = s.CreateDbContext();
+        var rows = await db.AudioDestructionLogs.AsNoTracking().Where(r => r.ProviderId == s.Provider).ToListAsync(Ct);
+        rows.Select(r => r.SessionId).Should().BeEquivalentTo(recordings.Select(r => r.Id));
+        rows.Should().OnlyContain(r => r.Outcome == AudioDestruction.Abandoned);
+        listener.Calls.Should().Be(4);
+        logger.Messages.Should().BeEquivalentTo(recordings.SelectMany(r => Enumerable.Repeat(
+            $"Recording listener failed for appointment {r.Appointment}: InvalidOperationException", 2)));
+    }
+
+    private sealed class ThrowingListener : ISessionRecordingListener
+    {
+        public int Calls { get; private set; }
+
+        public Task RecordingChangedAsync(Guid providerId, Guid appointmentId, CancellationToken ct)
+        {
+            Calls++;
+            throw new InvalidOperationException("must not be logged");
+        }
+    }
+
+    private sealed class CapturingLogger<T>(CapturingLogger inner) : ILogger<T>
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => inner.BeginScope(state);
+
+        public bool IsEnabled(LogLevel logLevel) => inner.IsEnabled(logLevel);
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            inner.Log(logLevel, eventId, state, exception, formatter);
     }
 
     [Fact]

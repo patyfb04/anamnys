@@ -256,6 +256,11 @@ remote participant's `MediaStreamTrack` in a `streamSource` (kind `call`) and gi
 buffers and the destruction record stay as they are. Switching from the own room to an external tool (F-43) is then a
 method switch within the same recording (`SwitchSource`).
 
+**Update (2026-11-23, H2-1):** the recording source `room` now exists (`RecordingSources.Room`, accepted by the begin
+check for sessions, by `SwitchSource`, by `AudioDestructionLogs_Sources_ck` and listed in the destruction row), with the
+same consent gate as `online_capture`; dictation refuses it. The remote track plugs in as a non-owning source in the
+mixer. See chapter 48 (section 7).
+
 **Other pure helpers:** `sourceFor(mode, place, method)`, `microphoneConstraints(source)`, `switchTargets(source,
 support)`, `placeFromModality(modality)`, `defaultMethod(support)`, `shareErrorCode(e)`, `microphoneErrorCode(e)`,
 `pauseWhenHidden(env)`.

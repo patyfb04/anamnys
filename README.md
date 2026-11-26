@@ -39,6 +39,59 @@ repo, past or planned.
   built) and `anamnys-aspire/design/plans/` (dated, in-progress design docs) before
   writing code — a spec for the area you're touching probably already exists.
 
+## Secrets and keys checklist
+
+Every value below is personal to a machine or an environment and is never committed. Set
+the AppHost ones from `anamnys-aspire/` with
+`dotnet user-secrets --project anamnys-aspire.AppHost set "Parameters:<name>" "<value>"`.
+Never paste a value into a chat or a ticket. [`anamnys-aspire/CLAUDE.md`](anamnys-aspire/CLAUDE.md)
+has the details and caveats for each one.
+
+### Every development machine (the AppHost will not start without them)
+
+| Parameter | How to generate | Used for |
+|---|---|---|
+| `provider-client-secret` | `openssl rand -hex 32` | Keycloak client secret, providers realm |
+| `patient-client-secret` | `openssl rand -hex 32` | Keycloak client secret, patients realm |
+| `owner-client-secret` | `openssl rand -hex 32` | Keycloak client secret, owners realm |
+| `keycloak-admin-password` | `openssl rand -hex 32` | Keycloak admin console and the server's admin API calls |
+| `storage-access-key` | `openssl rand -hex 16` | Object store (SeaweedFS S3) access key |
+| `storage-secret-key` | `openssl rand -hex 32` | Object store (SeaweedFS S3) secret key |
+| `turn-secret` | `openssl rand -hex 32` | Own room: coturn `static-auth-secret`, signs the 4-hour TURN credentials |
+
+If you set the three client secrets after the first run, wipe the Keycloak and Postgres
+data volumes (see CLAUDE.md), because the realm import only runs once.
+
+Generated automatically on first run (nothing to do): `postgres-password`,
+`keycloak-password`, `cache-password`, and with backups enabled `backup-store-access-key`,
+`backup-store-secret-key` and `backup-agent-db-password`.
+
+### Optional in development
+
+| Parameter / setting | Used for |
+|---|---|
+| `resend-api-key` | Real e-mail through your own Resend account instead of Mailpit |
+| `turn-external-ip` | The machine's LAN address, so coturn can be reached from another device |
+| `storage-public-url` | Override the host presigned download URLs are signed for |
+| `backup-enabled` = `true`, plus `backup-encryption-key` (`openssl rand -base64 32`) and `backup-alert-email` | Run the backup pipeline locally |
+| `OwnRoom:ForceRelay` = `true` | Force both browsers of a room call through TURN |
+
+### Production (publish mode) — required before the first deploy
+
+| Parameter / setting | Notes |
+|---|---|
+| The seven development secrets above | New values per environment, never the development ones |
+| `storage-public-url` | Absolute https URL browsers download PDFs from |
+| `patient-portal-url` | Public https address of the patient app (share and room links) |
+| `integrity-tsa-url`, `integrity-tsa-root-certificate` | RFC 3161 timestamp authority and the PEM of its root |
+| `turn-public-url` | Comma-separated ICE URLs: STUN, TURN on 3478 (udp+tcp) and TURNS on 443; at least one `turns:` |
+| `backup-s3-endpoint`, `backup-s3-bucket`, `backup-s3-access-key`, `backup-s3-secret-key`, `backup-agent-db-password` | Backup destination and the backup agent's database password |
+| `backup-encryption-key` | `openssl rand -base64 32`; keep a copy outside the server: losing it makes every backup unreadable |
+| `backup-alert-email` | Where backup failures are reported |
+| `DataProtection:CertificateThumbprint` (+ `DataProtection:PreviousCertificateThumbprints` after a rotation) | Certificate that encrypts the data-protection and pseudonymisation key rings at rest; the server refuses to start without it |
+| `KEYCLOAK_ADMIN_BASE_ADDRESS` | Keycloak admin API address for the startup guard |
+| SMTP relay for Keycloak and the server | Not built yet; production has no mail relay today |
+
 ## Tech stack, at a glance
 
 .NET 10 / ASP.NET Core Minimal APIs orchestrated by .NET Aspire, PostgreSQL, Redis,

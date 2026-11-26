@@ -1,5 +1,7 @@
 using Anamnys.Server.Data;
 using Anamnys.Server.Email;
+using Anamnys.Server.OwnRoom;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace Anamnys.Server.Notifications;
 
@@ -57,7 +59,9 @@ public sealed class AppointmentNotificationWorker(
         }
         try
         {
-            await NotificationWorkerSteps.SendDueAsync(db, sender, new Uri(baseUrl), now, ct, logger: logger);
+            await NotificationWorkerSteps.SendDueAsync(db, sender, new Uri(baseUrl), now, ct, logger: logger,
+                room: scope.ServiceProvider.GetService<OwnRoomOptions>(),
+                dataProtection: scope.ServiceProvider.GetService<IDataProtectionProvider>());
         }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {

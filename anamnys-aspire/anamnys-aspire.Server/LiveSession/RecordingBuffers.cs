@@ -7,14 +7,18 @@ public sealed record RecordingMeta(
     Guid ProviderId, Guid PatientId, Guid? AppointmentId, string Format, string Language, DateTimeOffset StartedAt,
     string Mode, IReadOnlyList<string> Sources);
 
-// Where the audio of a recording comes from (design/specs/2026-11-16-transient-audio-tab-capture-design.md §2.2).
+// Where the audio of a recording comes from (design/specs/2026-11-16-transient-audio-tab-capture-design.md §2.2). Room: the
+// own room's call, the provider's microphone mixed with the patient's call audio in the provider's browser
+// (design/specs/2026-11-21-own-room-call-design.md §1, §3). Every source but in_person is session-only and needs the
+// session's consent (LiveRecordings.CheckBeginAsync); AudioDestructionLogs_Sources_ck holds the same list.
 public static class RecordingSources
 {
     public const string InPerson = "in_person";
     public const string OnlineCapture = "online_capture";
     public const string OnlineSpeaker = "online_speaker";
+    public const string Room = "room";
 
-    public static bool IsKnown(string? source) => source is InPerson or OnlineCapture or OnlineSpeaker;
+    public static bool IsKnown(string? source) => source is InPerson or OnlineCapture or OnlineSpeaker or Room;
 }
 
 public enum BeginStatus { Opened, Resumed, Forbidden, ModeMismatch }
@@ -110,6 +114,16 @@ public sealed class RecordingBuffers(TimeProvider clock, long maxAudioBytes = Li
             entry.AddSources([source]);
             entry.Touch(clock.GetUtcNow());
             return SourceStatus.Added;
+        }
+    }
+
+    // A session recording of this appointment is open (begun, not finalised, not swept; a client-side pause keeps it open).
+    // Only the appointment's own provider can open one (LiveRecordings.CheckBeginAsync), so the appointment id is enough.
+    public bool HasSessionFor(Guid appointmentId)
+    {
+        lock (_lock)
+        {
+            return _entries.Values.Any(e => e.Meta.AppointmentId == appointmentId && e.Meta.Mode == LiveRecordings.SessionMode);
         }
     }
 

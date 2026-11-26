@@ -12,13 +12,13 @@ public class AppHostBackupModelTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     // The resource graph of a dev run before F-46 (AppHost.cs at 7c7d3ff), backup-enabled unset, Mailpit as the mail
-    // catcher (an empty Resend key, as SharedAppHostFixture passes).
+    // catcher (an empty Resend key, as SharedAppHostFixture passes), plus the own room's coturn and turn-secret (H2-1).
     private static readonly string[] GraphBeforeBackup =
     [
-        "admin", "admin-installer", "anamnysdb", "cache", "clamav", "keycloak", "keycloak-admin-password",
+        "admin", "admin-installer", "anamnysdb", "cache", "clamav", "coturn", "keycloak", "keycloak-admin-password",
         "keycloak-admin-username", "keycloakdb", "mailpit", "owner-client-secret", "patient", "patient-client-secret",
         "patient-installer", "postgres", "provider", "provider-client-secret", "provider-installer", "server",
-        "server-rebuilder", "storage", "storage-access-key", "storage-secret-key", "web", "web-installer",
+        "server-rebuilder", "storage", "storage-access-key", "storage-secret-key", "turn-secret", "web", "web-installer",
     ];
 
     private static readonly string[] WalGVariables =

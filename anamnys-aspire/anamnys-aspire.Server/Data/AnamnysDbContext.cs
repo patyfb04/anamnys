@@ -73,6 +73,7 @@ public class AnamnysDbContext(DbContextOptions<AnamnysDbContext> options) : DbCo
     public DbSet<PatientPseudonymSecret> PatientPseudonymSecrets => Set<PatientPseudonymSecret>();
     public DbSet<PseudonymToken> PseudonymTokens => Set<PseudonymToken>();
     public DbSet<PseudonymizationBackfill> PseudonymizationBackfills => Set<PseudonymizationBackfill>();
+    public DbSet<RoomSession> RoomSessions => Set<RoomSession>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -595,6 +596,16 @@ public class AnamnysDbContext(DbContextOptions<AnamnysDbContext> options) : DbCo
         {
             e.ToTable("PseudonymizationBackfills");
             e.HasKey(x => x.ProviderId);
+            e.HasOne<Provider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // The database also holds the (AppointmentId, ProviderId) foreign key to Appointments (RoomSessions_Appointment_fk).
+        modelBuilder.Entity<RoomSession>(e =>
+        {
+            e.ToTable("RoomSessions");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.AppointmentId).IsUnique();
+            e.HasIndex(x => x.EntryTokenHash).IsUnique();
             e.HasOne<Provider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Cascade);
         });
     }

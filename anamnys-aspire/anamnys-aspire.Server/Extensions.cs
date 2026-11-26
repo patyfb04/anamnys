@@ -49,7 +49,9 @@ public static class Extensions
         builder.Logging.AddOpenTelemetry(logging =>
         {
             logging.IncludeFormattedMessage = true;
-            logging.IncludeScopes = true;
+            // Off: the hosting scope carries RequestPath, the raw path, which holds the patients' link tokens on the public
+            // routes. Traces still correlate logs through TraceId and SpanId.
+            logging.IncludeScopes = false;
         });
 
         builder.Services.AddOpenTelemetry()
@@ -63,12 +65,17 @@ public static class Extensions
             {
                 tracing.AddSource(builder.Environment.ApplicationName)
                     .AddAspNetCoreInstrumentation(tracing =>
+                    {
                         // Exclude health check requests from tracing, and the share page, whose path holds the token
                         tracing.Filter = context =>
                             !context.Request.Path.StartsWithSegments(HealthEndpointPath)
                             && !context.Request.Path.StartsWithSegments(AlivenessEndpointPath)
-                            && !Anamnys.Server.Sharing.ShareEndpoints.IsTokenPagePath(context.Request.Path)
-                    )
+                            && !Anamnys.Server.Sharing.ShareEndpoints.IsTokenPagePath(context.Request.Path);
+                        // The room, consent, confirmation and invitation links hold a token in the path: {token} replaces it
+                        // in the path tags and the span name, on start and again on stop.
+                        tracing.EnrichWithHttpRequest = (activity, _) => RedactTokens(activity);
+                        tracing.EnrichWithHttpResponse = (activity, _) => RedactTokens(activity);
+                    })
                     // Uncomment the following line to enable gRPC instrumentation (requires the OpenTelemetry.Instrumentation.GrpcNetClient package)
                     //.AddGrpcClientInstrumentation()
                     .AddHttpClientInstrumentation();
@@ -77,6 +84,23 @@ public static class Extensions
         builder.AddOpenTelemetryExporters();
 
         return builder;
+    }
+
+    private static readonly string[] PathTags = ["url.path", "http.target", "url.full", "http.url"];
+
+    private static void RedactTokens(System.Diagnostics.Activity activity)
+    {
+        foreach (var tag in PathTags)
+        {
+            if (activity.GetTagItem(tag) is string value && Anamnys.Server.Sharing.PublicTokenPaths.Redact(value) is { } redacted)
+            {
+                activity.SetTag(tag, redacted);
+            }
+        }
+        if (Anamnys.Server.Sharing.PublicTokenPaths.Redact(activity.DisplayName) is { } name)
+        {
+            activity.DisplayName = name;
+        }
     }
 
     private static TBuilder AddOpenTelemetryExporters<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder

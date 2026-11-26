@@ -51,11 +51,14 @@ public class TransientAudioMigrationTests(SharedAppHostFixture fixture)
             await RunMigrationAsync(db, MigrationFile);
             await RunMigrationAsync(db, "2026-11-17-pseudonymization.sql"); // the bootstrap script already includes it
             await RunMigrationAsync(db, "2026-11-19-transcript-source.sql"); // the bootstrap script already includes it
+            await RunMigrationAsync(db, "2026-11-21-own-room.sql"); // the bootstrap script already includes it
         }
         await using var fresh = await ScratchDatabase.CreateAsync(fixture, Ct, "anamnys-db-script.sql");
         await using (var db = await fresh.OpenAsync(Ct))
         {
             await RunMigrationAsync(db, MigrationFile);
+            // The re-run resets the sources check; the later migration that widens it (room) runs again after it.
+            await RunMigrationAsync(db, "2026-11-21-own-room.sql");
         }
 
         // Act
