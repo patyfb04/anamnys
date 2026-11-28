@@ -2,7 +2,8 @@ using Anamnys.Server.LiveSession;
 
 namespace Anamnys.Server.Pseudonymization;
 
-public sealed record HeldText(Guid PatientId, string Text, DateTimeOffset Until)
+// Segments: a live transcript's Whisper timings (positions only), so the retry resolves its session marks.
+public sealed record HeldText(Guid PatientId, string Text, DateTimeOffset Until, IReadOnlyList<TranscriptSegment>? Segments = null)
 {
     private bool PrintMembers(System.Text.StringBuilder builder) => false;
 
@@ -23,7 +24,8 @@ public sealed class PseudonymizationHolds(TimeProvider clock) : IDisposable
     private readonly Dictionary<Guid, Entry> _entries = [];
     private readonly Lock _lock = new();
 
-    public DateTimeOffset Hold(Guid noteId, Guid providerId, Guid patientId, string text, DateTimeOffset? until = null)
+    public DateTimeOffset Hold(Guid noteId, Guid providerId, Guid patientId, string text, DateTimeOffset? until = null,
+        IReadOnlyList<TranscriptSegment>? segments = null)
     {
         var deadline = until ?? clock.GetUtcNow() + MaxHold;
         var delay = deadline - clock.GetUtcNow();
@@ -34,7 +36,7 @@ public sealed class PseudonymizationHolds(TimeProvider clock) : IDisposable
         lock (_lock)
         {
             Remove(noteId);
-            var entry = new Entry(noteId, providerId, patientId, text.ToCharArray(), deadline);
+            var entry = new Entry(noteId, providerId, patientId, text.ToCharArray(), deadline, segments);
             _entries[noteId] = entry;
             entry.Timer = clock.CreateTimer(state => Expire((Entry)state!), entry, delay, Timeout.InfiniteTimeSpan);
         }
@@ -58,7 +60,7 @@ public sealed class PseudonymizationHolds(TimeProvider clock) : IDisposable
             {
                 return null;
             }
-            var held = new HeldText(entry.PatientId, new string(entry.Text), entry.Until);
+            var held = new HeldText(entry.PatientId, new string(entry.Text), entry.Until, entry.Segments);
             Remove(noteId);
             return held;
         }
@@ -129,8 +131,9 @@ public sealed class PseudonymizationHolds(TimeProvider clock) : IDisposable
         }
     }
 
-    private sealed class Entry(Guid noteId, Guid providerId, Guid patientId, char[] text, DateTimeOffset until)
+    private sealed class Entry(Guid noteId, Guid providerId, Guid patientId, char[] text, DateTimeOffset until, IReadOnlyList<TranscriptSegment>? segments)
     {
+        public IReadOnlyList<TranscriptSegment>? Segments { get; } = segments;
         public Guid NoteId { get; } = noteId;
         public Guid ProviderId { get; } = providerId;
         public Guid PatientId { get; } = patientId;

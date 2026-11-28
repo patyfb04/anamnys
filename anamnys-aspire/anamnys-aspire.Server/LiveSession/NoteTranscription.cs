@@ -18,10 +18,10 @@ public static class NoteTranscription
         ILogger logger, CancellationToken ct)
     {
         var samples = job.Audio.ToSamples();
-        string text;
+        TranscriptionResult transcript;
         try
         {
-            text = (await transcriber.TranscribeAsync(samples, job.Language, ct)).Trim();
+            transcript = (await transcriber.TranscribeAsync(samples, job.Language, ct)).Trimmed();
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
@@ -40,6 +40,7 @@ public static class NoteTranscription
             job.Audio.Destroy();
         }
 
+        var text = transcript.Text;
         if (text.Length == 0)
         {
             await RecordDestructionAsync(db, job, AudioDestruction.Failed, clock, logger, ct);
@@ -47,8 +48,9 @@ public static class NoteTranscription
             return TranscriptionOutcome.NoSpeech;
         }
         // The audio was transcribed whatever the step's outcome; the original text lives only in this call (and, on a
-        // failure, in the step's in-memory hold).
-        var outcome = await pseudonymization.RunAsync(db, job.NoteId, job.ProviderId, job.Meta.PatientId, text, ct);
+        // failure, in the step's in-memory hold). The step resolves the session marks with the segments (instrumented room §3).
+        var outcome = await pseudonymization.RunAsync(db, job.NoteId, job.ProviderId, job.Meta.PatientId, text, ct,
+            segments: transcript.Segments);
         db.ChangeTracker.Clear();
         await RecordDestructionAsync(db, job, AudioDestruction.Transcribed, clock, logger, ct);
         return outcome switch

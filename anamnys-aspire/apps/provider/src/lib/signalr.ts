@@ -20,6 +20,9 @@ export interface ChunkAck {
 export interface FinalizeAck { status: "ok" | "buffer_expired"; noteId: string | null }
 // invalid: unknown source or a dictation (cannot switch); expired: no buffer for the recording.
 export interface SwitchAck { status: "ok" | "invalid" | "expired" | "forbidden" }
+// A marked moment (session recordings only). atMs is the audio the server holds for the recording at that moment.
+export type MarkStatus = "ok" | "not_found" | "not_recording" | "too_many_marks" | "invalid_label";
+export interface MarkAck { status: MarkStatus; markId?: string | null; atMs?: number | null }
 
 // SignalR's JSON hub protocol serializes byte[] as base64 (System.Text.Json), so the client
 // encodes manually.
@@ -80,6 +83,10 @@ export const liveSessionHub = {
   sendChunk: (recordingId: string, seq: number, bytes: Uint8Array) =>
     live!.invoke<ChunkAck>("SendAudioChunk", recordingId, seq, toBase64(bytes)),
   finalize: (recordingId: string) => live!.invoke<FinalizeAck>("FinalizeStream", recordingId),
+  mark: (recordingId: string, label: string | null) => live!.invoke<MarkAck>("Mark", recordingId, label),
+  // While recording, the mark is held by the server (there is no note yet), so its label changes through the hub.
+  relabelMark: (recordingId: string, markId: string, label: string | null) =>
+    live!.invoke<MarkAck>("RelabelMark", recordingId, markId, label),
 };
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -42,6 +42,53 @@ public class WhisperTranscriberTests
         WhisperTranscriber.CleanSegments([" [BLANK_AUDIO]", " Paciente relata insônia", " [risos]", " há duas semanas [sic]."])
             .Should().Be("Paciente relata insônia há duas semanas [sic].");
 
+    [Fact]
+    public void Clean_WithTimings_KeepsTheTextAndEachKeptSegmentsRangeInIt()
+    {
+        // Arrange
+        (string, TimeSpan, TimeSpan)[] segments =
+        [
+            (" Bom dia.", TimeSpan.Zero, TimeSpan.FromMilliseconds(1500)),
+            (" (música) ", TimeSpan.FromMilliseconds(1500), TimeSpan.FromMilliseconds(3000)),
+            (" Como está?  ", TimeSpan.FromMilliseconds(3000), TimeSpan.FromMilliseconds(4500)),
+        ];
+
+        // Act
+        var result = WhisperTranscriber.Clean(segments);
+
+        // Assert: the text is today's; the ranges follow the leading trim and stop at the text's end.
+        result.Text.Should().Be(WhisperTranscriber.CleanSegments(segments.Select(s => s.Item1))).And.Be("Bom dia. Como está?");
+        result.Segments.Should().Equal(new TranscriptSegment(0, 1500, 0, 8), new TranscriptSegment(3000, 4500, 8, 19));
+        result.Text[8..19].Trim().Should().Be("Como está?");
+    }
+
+    [Fact]
+    public void Clean_OnlyMarkers_HasNoTextAndNoSegments()
+    {
+        // Arrange
+        (string, TimeSpan, TimeSpan)[] segments = [(" [BLANK_AUDIO]", TimeSpan.Zero, TimeSpan.FromSeconds(2))];
+
+        // Act
+        var result = WhisperTranscriber.Clean(segments);
+
+        // Assert
+        result.Text.Should().BeEmpty();
+        result.Segments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void TranscriptionResult_ToString_HidesTheText()
+    {
+        // Arrange
+        var result = new TranscriptionResult("Joana ligou.", []);
+
+        // Act
+        var printed = result.ToString();
+
+        // Assert
+        printed.Should().NotContain("Joana");
+    }
+
     // Runs only when a model is already on disk; set ANAMNYS_WHISPER_MODEL to its path.
     // Silence must produce no speech (Whisper may emit "[BLANK_AUDIO]"-style tokens; the
     // transcriber strips bracketed non-speech markers).
@@ -53,8 +100,8 @@ public class WhisperTranscriberTests
         using var factory = Whisper.net.WhisperFactory.FromPath(model!);
         var transcriber = new WhisperTranscriber(_ => Task.FromResult(factory));
 
-        var text = await transcriber.TranscribeAsync(new float[32000], "pt", Ct);
+        var result = await transcriber.TranscribeAsync(new float[32000], "pt", Ct);
 
-        text.Trim().Should().BeEmpty();
+        result.Text.Trim().Should().BeEmpty();
     }
 }

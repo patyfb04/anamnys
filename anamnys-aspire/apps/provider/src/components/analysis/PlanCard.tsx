@@ -6,9 +6,9 @@ import { ChevronDown, ClipboardList } from "lucide-react";
 import { planAdherenceApi } from "@anamnys/shared/api/analysis";
 import { ApiError } from "@anamnys/shared/api/client";
 import { patientsApi } from "@anamnys/shared/api/patients";
-import type { FollowUp, PlanAdherenceObjective } from "@anamnys/shared/lib/types";
+import type { FollowUp } from "@anamnys/shared/lib/types";
 import DetailCard from "@/components/patients/detail/DetailCard";
-import { formatInstant, formatShortDate, daysBetweenNow } from "./planModel";
+import { formatInstant, daysBetweenNow, objectiveLine } from "./planModel";
 
 // "Plano terapêutico": the plan's last review, each objective against the theme linked to it, and the points
 // marked to resume. Observation only: dates and intervals, neutral colours, no deadline and no alert.
@@ -158,20 +158,6 @@ export default function PlanCard({ patientId }: { patientId: string }) {
       )}
     </DetailCard>
   );
-}
-
-function objectiveLine(o: PlanAdherenceObjective, t: (key: string, options?: Record<string, unknown>) => string): string {
-  const created = formatInstant(o.createdAt);
-  if (!o.term || o.sessionsSince === null || o.daysSince === null) return t("planAdherence.objectiveNoTerm", { created });
-  const since =
-    o.sessionsSince === 0 && o.lastOn
-      ? t("planAdherence.sinceLatest")
-      : o.sessionsSince === 0
-        ? t("planAdherence.sinceNone")
-        : t("planAdherence.since", { count: o.sessionsSince, days: t("planAdherence.daysCount", { count: o.daysSince }) });
-  return o.lastOn
-    ? t("planAdherence.objectiveRecorded", { created, last: formatShortDate(o.lastOn), since })
-    : t("planAdherence.objectiveNever", { created, since });
 }
 
 function FollowUpRow({ item, children }: { item: FollowUp; children: React.ReactNode }) {

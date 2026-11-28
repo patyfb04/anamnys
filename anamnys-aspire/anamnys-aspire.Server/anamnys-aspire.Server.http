@@ -1091,3 +1091,32 @@ GET {{Server_HostAddress}}/api/public/room/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 ### ok | not_joined | not_admitted | forbidden; true = moved to an external tool, false = back in the room) relays
 ### MovedToExternal(external) to the patient.
 POST {{Server_HostAddress}}/hubs/room/negotiate?negotiateVersion=1&role=patient
+
+###
+### Marked moments (F-42, design/specs/2026-11-27-instrumented-room-design.md §3). Taking a mark is the hub /hubs/transcription
+### method Mark(recordingId, label?) -> { status: ok | not_found | not_recording | too_many_marks | invalid_label, markId?, atMs? }
+### (session recordings only, owner only; atMs = audio buffered on the server, pauses excluded; label trimmed, <= 80, 50 marks per
+### recording). The marks are written with their note when the recording is finalized.
+### List: 200 [{ id, atMs, label, excerpt: { id, quote } | null }] by atMs; 401; 404. Cache-Control: no-store.
+GET {{Server_HostAddress}}/api/phi/notes/00000000-0000-0000-0000-000000000000/marks
+
+###
+### Relabel (null or blank clears it). 204; 400 { code: "invalid_label" } (> 80); 401; 404; 409 { code: "note_signed" }. Audited, never with the label.
+PATCH {{Server_HostAddress}}/api/phi/notes/00000000-0000-0000-0000-000000000000/marks/00000000-0000-0000-0000-000000000000
+Content-Type: application/json
+
+{ "label": "Falou do pai" }
+
+###
+### Remove the mark and its transcript passage. 204; 401; 404; 409 { code: "note_signed" }.
+DELETE {{Server_HostAddress}}/api/phi/notes/00000000-0000-0000-0000-000000000000/marks/00000000-0000-0000-0000-000000000000
+
+###
+### Excerpt passage for a transcript reference (existing route). 200 { sourceType: "transcript", noteId, quote, start, end, text }
+### or, once the retention rule removed the transcript, { sourceType: "transcript", noteId, quote, purged: true }.
+GET {{Server_HostAddress}}/api/phi/providers/me/excerpts/00000000-0000-0000-0000-000000000000
+
+###
+### Hub /hubs/transcription RelabelMark(recordingId, markId, label?) -> same MarkAck as Mark (ok with the same markId and atMs |
+### not_found (another provider's recording or unknown mark) | not_recording (finalized, expired or dictation) | invalid_label (> 80 after trim);
+### blank -> no label). Changes the pending in-memory label before finalize; no audit (the label lands with the row at finalize).

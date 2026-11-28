@@ -50,16 +50,16 @@ public static class PseudonymizationRetry
         catch
         {
             // The write failed: the text stays retryable with its first deadline.
-            holds.Hold(noteId, providerId, held.PatientId, held.Text, held.Until);
+            holds.Hold(noteId, providerId, held.PatientId, held.Text, held.Until, held.Segments);
             throw;
         }
         if (updated == 0)
         {
             // Another retry won the race: the text goes back to the hold with its deadline.
-            holds.Hold(noteId, providerId, held.PatientId, held.Text, held.Until);
+            holds.Hold(noteId, providerId, held.PatientId, held.Text, held.Until, held.Segments);
             return RetryOutcome.NotFailed;
         }
-        queue.Enqueue(new PseudonymizeJob(noteId, providerId, held.PatientId, held.Text, held.Until));
+        queue.Enqueue(new PseudonymizeJob(noteId, providerId, held.PatientId, held.Text, held.Until, held.Segments));
         return RetryOutcome.Accepted;
     }
 }

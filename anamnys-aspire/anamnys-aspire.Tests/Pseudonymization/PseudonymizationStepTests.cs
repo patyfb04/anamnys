@@ -251,6 +251,54 @@ public class PseudonymizationStepTests(SharedAppHostFixture fixture)
     }
 
     [Fact]
+    public async Task Retry_OfALiveTranscript_ResolvesItsMarksWithTheHeldSegments()
+    {
+        // Arrange: the first run fails with the transcript's segments; the mark has no reference yet.
+        await using var s = await RetentionScratch.CreateAsync(fixture, Ct);
+        var (provider, patient) = await SeedAsync(s);
+        var note = await PseudonymizationScratch.ProcessingNoteAsync(s, provider, patient, Now, Ct);
+        var mark = Guid.NewGuid();
+        await using (var db = s.CreateDbContext())
+        {
+            db.SessionMarks.Add(new Server.Data.Entities.SessionMark
+            {
+                Id = mark, ProviderId = provider, NoteId = note, RecordingId = Guid.NewGuid(), AtMs = 9000, CreatedAt = Now,
+            });
+            await db.SaveChangesAsync(Ct);
+        }
+        var clock = new FakeTimeProvider(Now);
+        var holds = new PseudonymizationHolds(clock);
+        TranscriptSegment[] segments = [new(0, 3000, 0, 12), new(3000, 9000, 12, 21)];
+        await using (var db = s.CreateDbContext())
+        {
+            await PseudonymizationKit.Step(new FakeThirdPartyDetector(fail: new FormatException()), clock, holds: holds)
+                .RunAsync(db, note, provider, patient, "Joana ligou chorando.", Ct, segments: segments);
+            (await db.SessionMarks.AsNoTracking().SingleAsync(m => m.Id == mark, Ct)).ExcerptRefId.Should().BeNull();
+        }
+        var queue = new TranscriptionQueue();
+        var structurer = new FakeNoteStructurer((text, _) => [new("data", text), new("assessment", ""), new("plan", "")]);
+        using var services = Services(s, PseudonymizationKit.Step(FakeThirdPartyDetector.Finding(("Joana", P)), clock, holds: holds), structurer);
+
+        // Act
+        await using (var db = s.CreateDbContext())
+        {
+            await PseudonymizationRetry.RequestAsync(db, holds, queue, provider, note, clock.GetUtcNow(), Ct);
+        }
+        queue.Reader.TryRead(out var job).Should().BeTrue();
+        await TranscriptionWorker.RunPseudonymizeAsync((PseudonymizeJob)job!, services.GetRequiredService<IServiceScopeFactory>(), new RecordingHub(),
+            clock, NullLogger.Instance, Ct);
+
+        // Assert: "Joana ligou chorando." → "[P1] ligou chorando."; both segments are in the window.
+        await using var read = s.CreateDbContext();
+        var row = await read.SessionMarks.AsNoTracking().SingleAsync(m => m.Id == mark, Ct);
+        var reference = await read.ExcerptRefs.AsNoTracking().SingleAsync(r => r.Id == row.ExcerptRefId, Ct);
+        reference.SourceType.Should().Be("transcript");
+        reference.Quote.Should().Be("[P1] ligou chorando.");
+        (reference.OffsetStart, reference.OffsetEnd).Should().Be((0, 20));
+        (await PseudonymizationScratch.NameAppearsAnywhereAsync(s, "Joana")).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Retry_AfterTheHoldExpired_IsGone_AndOtherCasesAreRefused()
     {
         // Arrange

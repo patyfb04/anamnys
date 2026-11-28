@@ -795,8 +795,8 @@ export interface QuoteSelection extends ThemeSelection {
 
 export interface ExcerptPassage {
   id: string;
-  /** "note" or "document". */
-  sourceType?: "note" | "document";
+  /** "note", "document" or "transcript" (a marked moment, F-42). */
+  sourceType?: "note" | "document" | "transcript";
   kind: ExcerptKind;
   patientId: string;
   datedAt: string;
@@ -814,6 +814,12 @@ export interface ExcerptPassage {
   pageNumber?: number;
   pageText?: string;
 }
+
+// The passage of a transcript reference (F-42 marks): the note's transcript with the quote's range, or only the
+// stored quote once the retention rule removed the transcript (purged).
+export type TranscriptPassage =
+  | { sourceType: "transcript"; noteId: string; quote: string; start: number; end: number; text: string; purged?: false }
+  | { sourceType: "transcript"; noteId: string; quote: string; purged: true };
 
 export interface ThemeSuggestion {
   id: string;

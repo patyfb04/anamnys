@@ -378,4 +378,41 @@ public class PseudonymizerTests(SharedAppHostFixture fixture)
         holds.HeldChars(r.Notes[1]).Should().BeNull();
         chars.Should().OnlyContain(c => c == '\0');
     }
+
+    [Fact]
+    public async Task PseudonymizeAsync_ReplacedNames_AreReportedAsPositionsInOrder()
+    {
+        // Arrange
+        await using var s = await RetentionScratch.CreateAsync(fixture, Ct);
+        var provider = await s.AddProviderAsync(Ct);
+        var patient = await s.AddPatientAsync(provider, "Ana", Ct);
+        var pseudonymizer = PseudonymizationKit.Pseudonymizer(FakeThirdPartyDetector.Finding(("Joana Segredo", P), ("Carlos", P)));
+        await using var db = s.CreateDbContext();
+        const string text = "Carlos e Joana Segredo brigaram com Carlos.";
+
+        // Act
+        var result = await pseudonymizer.PseudonymizeAsync(db, provider, patient, text, Ct);
+
+        // Assert: [0, 6) → "[P1]", [9, 22) → "[P2]", [36, 42) → "[P1]"; positions and lengths only.
+        result.Text.Should().Be("[P1] e [P2] brigaram com [P1].");
+        result.Replacements.Should().Equal(new TextReplacement(0, 6, 4), new TextReplacement(9, 22, 4), new TextReplacement(36, 42, 4));
+        typeof(TextReplacement).GetProperties().Should().OnlyContain(p => p.PropertyType == typeof(int));
+    }
+
+    [Fact]
+    public async Task PseudonymizeAsync_NothingFound_HasNoReplacements()
+    {
+        // Arrange
+        await using var s = await RetentionScratch.CreateAsync(fixture, Ct);
+        var provider = await s.AddProviderAsync(Ct);
+        var patient = await s.AddPatientAsync(provider, "Ana", Ct);
+        await using var db = s.CreateDbContext();
+
+        // Act
+        var result = await PseudonymizationKit.Pseudonymizer().PseudonymizeAsync(db, provider, patient, "Dormiu melhor.", Ct);
+
+        // Assert
+        result.Text.Should().Be("Dormiu melhor.");
+        result.Replacements.Should().BeEmpty();
+    }
 }

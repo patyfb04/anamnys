@@ -1,4 +1,5 @@
 using Anamnys.Server.Data;
+using Anamnys.Server.LiveSession;
 using Anamnys.Server.Notes;
 using Microsoft.EntityFrameworkCore;
 
@@ -21,9 +22,12 @@ public sealed class PseudonymizationStep(
 
     public PseudonymizationHolds Holds => holds;
 
-    // heldUntil: the deadline of an earlier failure (a retry keeps it).
+    // heldUntil: the deadline of an earlier failure (a retry keeps it). segments: a live transcript's Whisper timings
+    // (positions only): once the transcript is written, the note's session marks are resolved with them
+    // (design/specs/2026-11-27-instrumented-room-design.md §3); a failure holds them with the text for the retry.
     public async Task<PseudonymizationOutcome> RunAsync(
-        AnamnysDbContext db, Guid noteId, Guid providerId, Guid patientId, string text, CancellationToken ct, DateTimeOffset? heldUntil = null)
+        AnamnysDbContext db, Guid noteId, Guid providerId, Guid patientId, string text, CancellationToken ct, DateTimeOffset? heldUntil = null,
+        IReadOnlyList<TranscriptSegment>? segments = null)
     {
         PseudonymizationResult result;
         try
@@ -41,7 +45,7 @@ public sealed class PseudonymizationStep(
             {
                 return PseudonymizationOutcome.Gone;
             }
-            holds.Hold(noteId, providerId, patientId, text, heldUntil);
+            holds.Hold(noteId, providerId, patientId, text, heldUntil, segments);
             return PseudonymizationOutcome.Failed;
         }
 
@@ -68,7 +72,15 @@ public sealed class PseudonymizationStep(
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
         });
-        return written ? PseudonymizationOutcome.Done : PseudonymizationOutcome.Gone;
+        if (!written)
+        {
+            return PseudonymizationOutcome.Gone;
+        }
+        if (segments is not null)
+        {
+            await SessionMarkExcerpts.ResolveAsync(db, noteId, providerId, segments, result.Replacements, result.Text, logger, ct);
+        }
+        return PseudonymizationOutcome.Done;
     }
 
     private static async Task<bool> FailAsync(AnamnysDbContext db, Guid noteId, Guid providerId, DateTimeOffset now, CancellationToken ct)

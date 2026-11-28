@@ -179,7 +179,7 @@ Basic call built in H2-1 (2026-11-23); see "Sala própria" below. The text in th
 
 Own room, basic call (H2-1: F-38, F-39, F-40; built 2026-11-23 on feature/own-room; spec `design/specs/2026-11-21-own-room-call-design.md`; chapter `documentation/48-own-room-call.md`). This supersedes the plan in "Videochamada" above. Open items:
 
-- **Not built:** the instrumented room (F-42, H2-3); chat and screen share (not planned in H2). H2-2 (F-41, F-43; built 2026-11-26 on feature/own-room-resilience, spec `design/specs/2026-11-26-own-room-resilience-design.md`, chapter 48 sections 14 to 18) is built but not exercised in a browser or on a device yet.
+- **Not built:** chat and screen share (not planned in H2). The instrumented room (F-42) was built in H2-3 (see "Sala instrumentada" below). H2-2 (F-41, F-43; built 2026-11-26 on feature/own-room-resilience, spec `design/specs/2026-11-26-own-room-resilience-design.md`, chapter 48 sections 14 to 18) is built but not exercised in a browser or on a device yet.
 - **Production TURN over TLS 443 is untestable locally.** It is configuration and documentation only; check it on a real deployment with a real certificate and hostname.
 - **Revocation is not pushed.** Cancelling the appointment or turning the room setting off does not reach a patient who is already connected; the check is point in time (negotiate, connect, each `Join`). Only a regenerated link throws the patient out. Push `Ended` to the room in both cases.
 - **"Entrar na sala" shows only on the appointment's day** (calendar and Sessão ao vivo), although the room opens 15 minutes before.
@@ -195,6 +195,20 @@ Own room, basic call (H2-1: F-38, F-39, F-40; built 2026-11-23 on feature/own-ro
 - **Re-running the transient-audio migration after own-room** narrows `AudioDestructionLogs_Sources_ck` again (drops `room`) without a warning; old migrations are not edited, so own-room must be run again after it (documented in chapter 48 §10 and the own-room migration header).
 - **Presence is in memory** (`RoomPresence`). More than one server instance needs a SignalR backplane and shared seats.
 - **Not exercised in a browser or on real devices** (iOS Safari: the level meter's `AudioContext` and autoplay of the remote video with sound); the migration is not applied to the dev database; the Confluence page is pending.
+
+## Sala instrumentada
+
+Marked moments and the session panel (H2-3: F-42; built 2026-11-28 on feature/instrumented-room; spec `design/specs/2026-11-27-instrumented-room-design.md`; chapter `documentation/49-marked-moments-and-session-panel.md`).
+
+- **Instrument on the patient's screen: dropped (decision 2026-11-27).** Showing items or collecting answers is "application" under the CFP rules and would break the F-01 rule (the product never renders items or collects answers). The score keeps being recorded through the F-01 flow.
+- **Structuring during the session: deferred until a GPU.** Whisper and Qwen 7B run on the CPU after the recording; running them live would compete with the recording.
+- **Mark to follow-up.** A marked moment cannot yet become a follow-up (possible extra later). Marks in dictation and an offline queue of marks are not built either.
+- **A resolution failure leaves marks without a quote and with no retry.** If resolving the marks fails after the transcript is saved, they show "sem fala registrada neste momento"; a missing migration is hidden as a logged error by the same broad catch. Only a pseudonymisation retry resolves them again.
+- **"Nota anterior" is by creation date**, not by signing or session date (it follows the notes search ordering).
+- **Pending marks are lost with a failed finalize**, and the marks are not available through the API until finalize.
+- **UI details:** the same row does not scroll again on a second click; M marks while a dialog is open; the marks list is fetched twice; a failed mark shows a toast and an inline alert; the panel shows a load failure without saying which section.
+- **Not exercised in a browser;** the migration is not applied to the dev database. Apply it before the new server starts and before any manual test: without the `SessionMarks` table every patient discard fails, `GET /api/phi/notes/{id}/marks` returns 500 (the note page shows "Não foi possível carregar os momentos marcados"), every transcription logs a mark-resolution error, and finalizing a recording with marks fails and the audio is lost.
+- **AtMs can lag the real moment** by the client's unsent chunk backlog (512 ms chunks plus network); after a reconnect with a replayed backlog it could exceed the +5 s quote window and the quote would miss the moment. A later fix: the client sends its captured sample count and the server clamps it.
 
 ## Notas clínicas
 

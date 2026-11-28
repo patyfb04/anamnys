@@ -200,6 +200,7 @@ phi.MapScaleEndpoints();
 phi.MapDocumentEndpoints();
 phi.MapThemeEndpoints();
 phi.MapExcerptEndpoints();
+phi.MapMarkEndpoints();
 phi.MapExportEndpoints();
 phi.MapExternalDocumentEndpoints();
 phi.MapFactEndpoints();

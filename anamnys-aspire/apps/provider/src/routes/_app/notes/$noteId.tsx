@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -24,6 +24,8 @@ import NoteFollowUps from "@/components/notes/NoteFollowUps";
 import NoteQuotes from "@/components/notes/NoteQuotes";
 import SessionScalesCard from "@/components/scales/SessionScalesCard";
 import IntakeShortcut from "@/components/intake/IntakeShortcut";
+import NoteMarks from "@/components/notes/NoteMarks";
+import { marksKey } from "@anamnys/shared/api/sessionMarks";
 import { intakeKey, intakesKey } from "@/components/intake/intakeModel";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -64,6 +66,33 @@ function NotePage() {
 
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  // Marked moments (F-42): the transcript passage of the mark clicked, highlighted in the transcript card.
+  const [activeMarkExcerptId, setActiveMarkExcerptId] = useState<string | null>(null);
+  const [transcriptOpen, setTranscriptOpen] = useState<boolean | null>(null);
+  const markPassage = useQuery({
+    queryKey: ["excerpt-transcript", activeMarkExcerptId],
+    queryFn: () => excerptsApi.getTranscript(activeMarkExcerptId!),
+    enabled: !!activeMarkExcerptId,
+    staleTime: 30_000,
+  });
+  useEffect(() => {
+    if (markPassage.isError) toast.error(t("notes.marks.passageFailed"));
+  }, [markPassage.isError, t]);
+  // The marks gain their quotes when the transcription finishes (and lose nothing on a purge): refresh on a change.
+  const noteStatus = query.data?.status;
+  const purgedAt = query.data?.transcriptPurgedAt;
+  // structureStatus is a dependency too: the quotes are resolved just after ReadyForReview, and structuring finishes later.
+  const structureStatus = query.data?.structureStatus;
+  useEffect(() => {
+    if (noteStatus) void queryClient.invalidateQueries({ queryKey: marksKey(noteId) });
+  }, [noteStatus, purgedAt, structureStatus, noteId, queryClient]);
+  // The transcript's default (open while the sections are still pending) is settled once, when it first appears;
+  // afterwards only the provider's toggle and a mark click change it.
+  const hasTranscript = !!query.data?.rawTranscript;
+  const sectionCount = query.data?.sections.length ?? 0;
+  useEffect(() => {
+    if (hasTranscript) setTranscriptOpen((current) => current ?? sectionCount === 0);
+  }, [hasTranscript, sectionCount]);
   const patientId = query.data?.patientId;
   const patient = useQuery({
     queryKey: ["patient", patientId],
@@ -213,6 +242,19 @@ function NotePage() {
               />
             )}
           </DetailCard>
+          {(note.status === "ReadyForReview" || !!note.signedAt) && (
+            <NoteMarks
+              noteId={noteId}
+              editable={!note.signedAt}
+              purged={!!note.transcriptPurgedAt || !note.rawTranscript}
+              activeExcerptId={activeMarkExcerptId}
+              onOpen={(id) => {
+                setActiveMarkExcerptId(id);
+                setTranscriptOpen(true);
+              }}
+              onRemoved={(id) => setActiveMarkExcerptId((current) => (id && current === id ? null : current))}
+            />
+          )}
           {note.transcriptPurgedAt ? (
             <p className="text-body-sm text-onSurfaceVariant">
               {t(note.inputMode === "Text" ? "transcriptRetention.purgedOnText" : "transcriptRetention.purgedOn", {
@@ -233,7 +275,17 @@ function NotePage() {
             <TranscriptCard
               text={note.rawTranscript}
               markTokens={!!note.transcriptPseudonymized}
-              defaultOpen={!hasSections}
+              open={transcriptOpen ?? !hasSections}
+              onOpenChange={setTranscriptOpen}
+              highlight={
+                activeMarkExcerptId &&
+                markPassage.data &&
+                !markPassage.data.purged &&
+                markPassage.data.noteId === noteId &&
+                markPassage.data.text === note.rawTranscript
+                  ? { key: activeMarkExcerptId, start: markPassage.data.start, end: markPassage.data.end }
+                  : null
+              }
               title={note.inputMode === "Text" ? t("noteView.originalText") : t("noteView.transcript")}
             />
           )}
@@ -295,9 +347,23 @@ function WriteManually({ noteId, onCreated }: { noteId: string; onCreated: () =>
 
 // The raw transcript can be long (up to ~35 min of speech), so it starts collapsed once the note
 // has sections; with no sections it is the note, so it starts open.
-function TranscriptCard({ text, defaultOpen, title, markTokens }: { text: string; defaultOpen: boolean; title: string; markTokens: boolean }) {
+// A marked moment's passage (F-42) is highlighted and scrolled to, as excerpt chips do in the sections.
+function TranscriptCard({ text, open, onOpenChange, title, markTokens, highlight }: {
+  text: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  markTokens: boolean;
+  highlight: { key: string; start: number; end: number } | null;
+}) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(defaultOpen);
+  const markRef = useRef<HTMLElement>(null);
+  const show = (s: string) => (markTokens ? highlightTokens(s) : s);
+  const range = highlight && highlight.start >= 0 && highlight.end > highlight.start && highlight.end <= text.length ? highlight : null;
+  const rangeKey = range ? `${range.key}:${range.start}` : null;
+  useEffect(() => {
+    if (open && rangeKey) markRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [open, rangeKey]);
   return (
     <DetailCard
       title={title}
@@ -306,7 +372,7 @@ function TranscriptCard({ text, defaultOpen, title, markTokens }: { text: string
       action={
         <button
           type="button"
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => onOpenChange(!open)}
           aria-expanded={open}
           aria-controls="note-transcript"
           className="inline-flex items-center gap-1 rounded-radii-md px-2 py-1 text-label-md text-primary hover:bg-pastelLavender"
@@ -324,7 +390,20 @@ function TranscriptCard({ text, defaultOpen, title, markTokens }: { text: string
       )}
       {open && (
         <p id="note-transcript" className="max-h-96 overflow-y-auto whitespace-pre-wrap text-body-md text-onSurface">
-          {markTokens ? highlightTokens(text) : text}
+          {range ? (
+            <>
+              {show(text.slice(0, range.start))}
+              <mark
+                ref={markRef}
+                className="rounded-sm bg-pastelLavender text-onSurface underline decoration-primary decoration-2 underline-offset-2"
+              >
+                {show(text.slice(range.start, range.end))}
+              </mark>
+              {show(text.slice(range.end))}
+            </>
+          ) : (
+            show(text)
+          )}
         </p>
       )}
     </DetailCard>

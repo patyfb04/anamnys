@@ -84,6 +84,29 @@ public sealed class TranscriptionHub(
         }, result.LastSeq);
     }
 
+    // design/specs/2026-11-27-instrumented-room-design.md §3. Logs carry ids, AtMs and codes only, never the label.
+    public MarkAck Mark(Guid recordingId, string? label)
+    {
+        var ack = SessionMarkService.Take(buffers, ProviderId, recordingId, label, clock.GetUtcNow());
+        if (ack.Status == "ok")
+        {
+            logger.LogInformation("Session mark {MarkId} at {AtMs} ms on recording {RecordingId}", ack.MarkId, ack.AtMs, recordingId);
+        }
+        else
+        {
+            logger.LogInformation("Session mark refused on recording {RecordingId}: {Code}", recordingId, ack.Status);
+        }
+        return ack;
+    }
+
+    // Changes the label of a mark taken in this recording (the note, and so the endpoints, do not exist before finalize).
+    public MarkAck RelabelMark(Guid recordingId, Guid markId, string? label)
+    {
+        var ack = SessionMarkService.Relabel(buffers, ProviderId, recordingId, markId, label, clock.GetUtcNow());
+        logger.LogInformation("Session mark {MarkId} relabel on recording {RecordingId}: {Code}", markId, recordingId, ack.Status);
+        return ack;
+    }
+
     public async Task<FinalizeAck> FinalizeStream(Guid recordingId)
     {
         var meta = buffers.Peek(recordingId, ProviderId);

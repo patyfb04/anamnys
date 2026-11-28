@@ -129,7 +129,7 @@ public static class LiveRecordings
         {
             // A begin retried after the finalize reopened a buffer for the same recording: its audio goes now, and the
             // recording keeps its one destruction row (no abandoned row from the sweeper later).
-            buffers.Take(recordingId, providerId)?.Audio.Destroy();
+            buffers.Take(recordingId, providerId)?.Discard();
             return new FinalizeResult(FinalizeStatus.Ok, existing);
         }
         if (buffers.Take(recordingId, providerId) is not { } taken)
@@ -172,6 +172,8 @@ public static class LiveRecordings
                 await db.SaveChangesAsync(write);
                 NoteAudit.Add(db, noteId, providerId, "note_created", null, null, $"VoiceLive,{meta.Format}", now);
                 await db.SaveChangesAsync(write);
+                SessionMarkService.Persist(db, noteId, providerId, recordingId, taken.Marks, now);
+                await db.SaveChangesAsync(write);
                 await tx.CommitAsync(write);
             });
             queue.Enqueue(new TranscriptionJob(noteId, providerId, meta.Language, taken.Audio, recordingId, meta));
@@ -179,7 +181,7 @@ public static class LiveRecordings
         }
         catch
         {
-            taken.Audio.Destroy();
+            taken.Discard();
             // F-26: the recording ends here, with no note. The record is best effort and never hides the original error.
             db.ChangeTracker.Clear();
             await AudioDestruction.TryRecordAsync(db, recordingId, taken.Meta, null, AudioDestruction.Failed, now,

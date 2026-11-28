@@ -55,6 +55,11 @@ Manual note:     text stored as typed (no step)
   the step and then structuring. Manual mode is unchanged.
 - While the step runs the note page shows "Protegendo nomes de terceiros…" (Text-mode note in `Processing` without a
   transcript yet).
+- **Replacement positions (F-42, chapter 49).** `PseudonymizationResult.Replacements` lists, for each replacement made,
+  `TextReplacement(InputStart, InputEnd, OutputLength)`: three integers, ordered and non-overlapping, **positions only,
+  never the surface string**. They let a raw transcript offset (a Whisper segment range) be mapped to an offset in the
+  stored `RawTranscript` (`MarkResolver.MapOffset`). The held text of a failed live transcript also keeps the Whisper
+  segments (integers only), so "Tentar de novo" resolves the session marks again. The text output is unchanged.
 - A restart: `LiveRecordings.FailOrphansAsync` also fails a Text note left in `Processing` with `server_restart`.
 - The original text is a managed string (Whisper output, request body, job text) and cannot be zeroed; only the held copy
   (section 7) is a `char[]` that is zeroed. No log line, audit value or exception message carries text.

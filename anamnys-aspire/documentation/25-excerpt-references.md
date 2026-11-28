@@ -37,6 +37,11 @@ Migration `design/migrations/2026-10-24-excerpt-refs.sql` (idempotent, one trans
 - Index `ExcerptRefs_Provider_Source_idx` on (`ProviderId`, `SourceType`, `SourceId`).
 - `DatedAt` is the note's session `ActualStart` (when the session happened), else `ScheduledStart`,
   else the note's creation time.
+- **Source type `transcript` (F-42, chapter 49).** A marked moment of a session recording becomes an `exact` reference
+  with `SourceType = 'transcript'`, `SourceId` = the note id, `SectionKey` null, offsets into `Notes.RawTranscript` and
+  a quote of at most 200 characters (the same `DatedAt` rule). `SessionMarks.ExcerptRefId` points at it. The existing
+  endpoint `GET providers/me/excerpts/{id}` returns its passage (`sourceType: "transcript"`, the transcript text, or
+  `purged: true` after the retention purge, with the stored quote still shown). Removing the mark removes the reference.
 
 `ThemeTags.ExcerptRefId` points at the reference (foreign key, set null on delete).
 

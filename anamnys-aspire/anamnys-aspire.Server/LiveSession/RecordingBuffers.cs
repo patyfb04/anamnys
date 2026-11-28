@@ -29,7 +29,23 @@ public enum ChunkStatus { Accepted, Duplicate, Gap, Expired, Forbidden, TooLong 
 
 public sealed record ChunkResult(ChunkStatus Status, int LastSeq);
 
-public sealed record TakenRecording(RecordingMeta Meta, PcmAudio Audio);
+// A moment marked while recording: held in memory with the audio and written with the note at finalize (the note does not
+// exist before it). The label is the provider's text and goes nowhere else.
+public sealed record PendingMark(Guid Id, int AtMs, string? Label, DateTimeOffset CreatedAt);
+
+public enum MarkStatus { Ok, NotFound, NotRecording, TooManyMarks, InvalidLabel }
+
+public sealed record MarkResult(MarkStatus Status, Guid? MarkId = null, int? AtMs = null);
+
+public sealed record TakenRecording(RecordingMeta Meta, PcmAudio Audio, List<PendingMark> Marks)
+{
+    // The recording ends without a note: the audio and the labels held with it go together.
+    public void Discard()
+    {
+        Audio.Destroy();
+        Marks.Clear();
+    }
+}
 
 // In-memory audio of recordings in progress, keyed by recording id so a reconnect continues the
 // same buffer (spec §4.2). Never written anywhere else.
@@ -127,6 +143,72 @@ public sealed class RecordingBuffers(TimeProvider clock, long maxAudioBytes = Li
         }
     }
 
+    // Marks the moment: AtMs is the audio buffered so far (pauses send no audio, so they are not counted). Only the
+    // recording's provider, only a session recording; another provider's recording answers NotFound.
+    public MarkResult AddMark(Guid recordingId, Guid providerId, string? rawLabel, DateTimeOffset now)
+    {
+        lock (_lock)
+        {
+            if (!_entries.TryGetValue(recordingId, out var entry))
+            {
+                return new MarkResult(MarkStatus.NotRecording);
+            }
+            if (entry.Meta.ProviderId != providerId)
+            {
+                return new MarkResult(MarkStatus.NotFound);
+            }
+            if (entry.Meta.Mode != LiveRecordings.SessionMode)
+            {
+                return new MarkResult(MarkStatus.NotRecording);
+            }
+            if (!SessionMarkRules.TryNormalizeLabel(rawLabel, out var label))
+            {
+                return new MarkResult(MarkStatus.InvalidLabel);
+            }
+            if (entry.Marks.Count >= SessionMarkRules.MaxMarksPerRecording)
+            {
+                return new MarkResult(MarkStatus.TooManyMarks);
+            }
+            var mark = new PendingMark(Guid.NewGuid(), (int)(entry.Length / 2L * 1000 / LiveSessionRules.SampleRate), label, now);
+            entry.Marks.Add(mark);
+            entry.Touch(now);
+            return new MarkResult(MarkStatus.Ok, mark.Id, mark.AtMs);
+        }
+    }
+
+    // Changes the label of a pending mark of the provider's open session recording; NotFound for another provider's
+    // recording or an unknown mark.
+    public MarkResult RelabelMark(Guid recordingId, Guid providerId, Guid markId, string? rawLabel, DateTimeOffset now)
+    {
+        lock (_lock)
+        {
+            if (!_entries.TryGetValue(recordingId, out var entry))
+            {
+                return new MarkResult(MarkStatus.NotRecording);
+            }
+            if (entry.Meta.ProviderId != providerId)
+            {
+                return new MarkResult(MarkStatus.NotFound);
+            }
+            if (entry.Meta.Mode != LiveRecordings.SessionMode)
+            {
+                return new MarkResult(MarkStatus.NotRecording);
+            }
+            var index = entry.Marks.FindIndex(m => m.Id == markId);
+            if (index < 0)
+            {
+                return new MarkResult(MarkStatus.NotFound);
+            }
+            if (!SessionMarkRules.TryNormalizeLabel(rawLabel, out var label))
+            {
+                return new MarkResult(MarkStatus.InvalidLabel);
+            }
+            entry.Marks[index] = entry.Marks[index] with { Label = label };
+            entry.Touch(now);
+            return new MarkResult(MarkStatus.Ok, markId, entry.Marks[index].AtMs);
+        }
+    }
+
     public RecordingMeta? Peek(Guid recordingId, Guid providerId)
     {
         lock (_lock)
@@ -144,7 +226,7 @@ public sealed class RecordingBuffers(TimeProvider clock, long maxAudioBytes = Li
                 return null;
             }
             _entries.Remove(recordingId);
-            return new TakenRecording(entry.Meta, entry.Detach());
+            return new TakenRecording(entry.Meta, entry.Detach(), entry.Marks);
         }
     }
 
@@ -158,6 +240,7 @@ public sealed class RecordingBuffers(TimeProvider clock, long maxAudioBytes = Li
             var expired = _entries.Where(kv => kv.Value.LastActivity < cutoff).Select(kv => (kv.Key, kv.Value.Meta)).ToList();
             foreach (var (id, _) in expired)
             {
+                _entries[id].Marks.Clear();
                 _entries[id].Detach().Destroy();
                 _entries.Remove(id);
             }
@@ -190,6 +273,7 @@ public sealed class RecordingBuffers(TimeProvider clock, long maxAudioBytes = Li
             }
         }
         public byte[] Bytes => _bytes;
+        public List<PendingMark> Marks { get; } = [];
         public int LastSeq { get; set; } = -1;
         public int Length { get; private set; }
         public DateTimeOffset LastActivity { get; private set; } = now;

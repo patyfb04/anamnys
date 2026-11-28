@@ -670,6 +670,26 @@
       "memory": "Áudio só em memória",
       "local": "IA no nosso servidor"
     },
+    "context": {
+      "title": "Contexto da sessão",
+      "followUps": "Pontos para retomar",
+      "previousNote": "Nota anterior",
+      "openPrevious": "Abrir nota de {{date}}",
+      "noPreviousNote": "Nenhuma nota assinada ainda.",
+      "loadFailed": "Não foi possível carregar o contexto da sessão."
+    },
+    "marks": {
+      "button": "Marcar este momento",
+      "shortcut": "Atalho: M",
+      "label": "Rótulo (opcional)",
+      "saveLabel": "Salvar rótulo",
+      "marked": "Momento marcado em {{time}}",
+      "failed": "Não foi possível marcar — tente de novo",
+      "limit": "Limite de 50 marcas nesta gravação",
+      "labelSaved": "Rótulo salvo",
+      "labelFailed": "Não foi possível salvar o rótulo",
+      "invalidLabel": "O rótulo pode ter até 80 caracteres."
+    },
     "consent": "A transcrição registra o que você dita. Se o paciente estiver audível na gravação, é necessário o consentimento dele.",
     "patient": "Paciente",
     "changePatient": "Trocar",
@@ -2247,6 +2267,24 @@
       "loadMore": "Carregar mais",
       "origin": { "VoiceLive": "Sessão ao vivo", "Text": "Digitada" },
       "appointment": "Consulta de {{date}}"
+    },
+    "marks": {
+      "title": "Momentos marcados",
+      "noSpeech": "sem fala registrada neste momento",
+      "purged": "transcrição removida pela regra de guarda",
+      "open": "Ver trecho na transcrição",
+      "edit": "Editar rótulo",
+      "remove": "Remover",
+      "label": "Rótulo (opcional)",
+      "removeTitle": "Remover este momento marcado?",
+      "removeDescription": "O momento sai da nota; a transcrição não muda.",
+      "loadFailed": "Não foi possível carregar os momentos marcados.",
+      "passageFailed": "Não foi possível abrir o trecho.",
+      "errors": {
+        "note_signed": "A nota já foi assinada; os momentos não podem mais ser alterados.",
+        "invalid_label": "O rótulo pode ter até 80 caracteres.",
+        "generic": "Não foi possível salvar. Tente de novo."
+      }
     },
     "detailStatus": {
       "Draft": "Rascunho",
