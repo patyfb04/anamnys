@@ -91,6 +91,10 @@ Endpoint (`Retention/TranscriptRetentionEndpoints.cs`):
   **03:00 America/Sao_Paulo** (`TranscriptRetention.NextRunAt`, via `AvailabilityTime`) and then runs `RunOnceAsync`.
   Registered in `Program.cs` inside the `Notifications:WorkerEnabled` block with the other daily jobs. A failure is logged
   with counts, or the exception type only, and retried the next day.
+- **Marks and quotes survive (F-42, chapter 49).** The purge clears only `RawTranscript`: the session marks of the note
+  (`SessionMarks`: time, label) and their transcript `ExcerptRefs` (the quote) stay. The offsets then mean nothing; the
+  passage endpoint answers `purged: true` with the stored quote and the note page shows only the quote with
+  "transcrição removida pela regra de guarda". A patient discard deletes the marks and their references (section 10).
 - **`null` never purges.** A provider with "igual ao prontuário" keeps the transcript for as long as the note exists; it
   is removed by the discard (section 10).
 

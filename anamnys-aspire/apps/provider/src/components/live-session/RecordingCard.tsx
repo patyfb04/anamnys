@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Info, Mic, Pause, Play, Square } from "lucide-react";
 import { MAX_MS, WARN_AT_MS, type LiveState } from "@/hooks/useLiveRecorder";
+import { MarkMomentButton, MarkMomentStatus } from "./MarkMoment";
+import type { MarkMoment } from "./useMarkMoment";
 
 const BARS = 32;
 
@@ -23,6 +25,8 @@ interface Props {
   onStop: () => void;
   // Shown instead of the controls while the recording is being sent and transcribed.
   processing?: ReactNode;
+  // "Marcar este momento" (session recordings only; absent for a dictation).
+  marks?: MarkMoment;
 }
 
 function clock(ms: number): string {
@@ -35,7 +39,7 @@ function clock(ms: number): string {
 
 // The recording panel: status pill, large timer, a rolling level meter and the controls.
 export default function RecordingCard(props: Props) {
-  const { state, connection, elapsedMs, level, canStart, startHint, startNote, notice, onStart, onPause, onResume, onStop, processing } = props;
+  const { state, connection, elapsedMs, level, canStart, startHint, startNote, notice, onStart, onPause, onResume, onStop, processing, marks } = props;
   const { t } = useTranslation();
   // suspended (by the browser) and share_lost (the call's share stopped) are pauses too; CaptureStatusPanel explains them.
   const live = state === "recording" || state === "paused" || state === "suspended" || state === "share_lost";
@@ -123,6 +127,7 @@ export default function RecordingCard(props: Props) {
                 {t("liveSession.resume")}
               </button>
             )}
+            {live && marks && <MarkMomentButton marks={marks} />}
             {live && (
               <button
                 type="button"
@@ -138,6 +143,7 @@ export default function RecordingCard(props: Props) {
             )}
           </div>
         )}
+        {!processing && live && marks && <MarkMomentStatus marks={marks} />}
         {!processing && !live && startNote && <p className="mt-2 text-body-sm text-onSurfaceVariant">{startNote}</p>}
       </div>
 

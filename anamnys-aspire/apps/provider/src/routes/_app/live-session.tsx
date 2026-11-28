@@ -7,7 +7,10 @@ import type { LiveNoteFormat } from "@anamnys/shared/lib/types";
 import { patientsApi } from "@anamnys/shared/api/patients";
 import PatientCard, { type PickedPatient } from "@/components/live-session/PatientCard";
 import RecordingCard from "@/components/live-session/RecordingCard";
+import { MarkMomentButton } from "@/components/live-session/MarkMoment";
+import { useMarkMoment } from "@/components/live-session/useMarkMoment";
 import FormatCards from "@/components/live-session/FormatCards";
+import SessionContextPanel from "@/components/live-session/SessionContextPanel";
 import SafeguardsCard from "@/components/live-session/SafeguardsCard";
 import ProcessingStep from "@/components/live-session/ProcessingStep";
 import { useLiveRecorder } from "@/hooks/useLiveRecorder";
@@ -232,6 +235,19 @@ function LiveSessionPage() {
   };
   // "Gravando para transcrição" on the patient's side: a session recording that is capturing now.
   const recordingCall = recorder.state === "recording" && recordingMode === "session";
+  // "Marcar este momento" (F-42): session recordings only, never a dictation; works while capturing.
+  const marks = useMarkMoment({
+    enabled: recordingCall,
+    active: capturing && recordingMode === "session",
+    mark: recorder.mark,
+    relabelMark: recorder.relabelMark,
+  });
+  const sessionMarks = capturing && recordingMode === "session" ? marks : undefined;
+  // A label still typed in the 10 s field is saved first: after the stop the server no longer holds the marks.
+  const stopRecording = async () => {
+    await marks.flushLabel();
+    await recorder.stop();
+  };
 
   // A speaker-method recording begun before the room opened (ruling M2: never speaker plus room on the same microphone).
   // Once the patient's stream is live and the recording runs (also right after a resume), it switches to the room through
@@ -406,7 +422,7 @@ function LiveSessionPage() {
             .catch(() => undefined);
         }}
         onResume={() => void recorder.resume()}
-        onEnd={() => void recorder.stop()}
+        onEnd={() => void stopRecording()}
       />
       <RecordingCard
         state={recorder.state}
@@ -444,14 +460,16 @@ function LiveSessionPage() {
         }
         onPause={recorder.pause}
         onResume={() => void recorder.resume()}
-        onStop={() => void recorder.stop()}
+        onStop={() => void stopRecording()}
         processing={processing ? <ProcessingStep noteId={recorder.noteId} onRecordAgain={recorder.reset} /> : undefined}
+        marks={sessionMarks}
       />
     </>
   );
 
   const sideCards = (
     <>
+      {patient && <SessionContextPanel key={patient.id} patientId={patient.id} />}
       <FormatCards value={format} onChange={setFormat} disabled={locked} />
       <SafeguardsCard />
     </>
@@ -526,6 +544,7 @@ function LiveSessionPage() {
               onMoveExternal={moveRoomExternal}
               onBackToRoom={backToRoom}
               onMicMutedChange={setRoomMicMuted}
+              extraControls={sessionMarks && <MarkMomentButton marks={sessionMarks} variant="room" />}
             />
           </div>
         )}

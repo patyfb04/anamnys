@@ -310,7 +310,7 @@ public static class IntakeNote
              WHERE "ProviderId" = {providerId} AND "ResolvedNoteId" = {noteId}
             """, ct);
         await db.Database.ExecuteSqlAsync(
-            $"""DELETE FROM "ExcerptRefs" WHERE "ProviderId" = {providerId} AND "SourceType" = 'note' AND "SourceId" = {noteId}""", ct);
+            $"""DELETE FROM "ExcerptRefs" WHERE "ProviderId" = {providerId} AND "SourceType" IN ('note', 'transcript') AND "SourceId" = {noteId}""", ct);
         await db.Database.ExecuteSqlAsync(
             $"""DELETE FROM "Notifications" WHERE "ProviderId" = {providerId} AND "SubjectType" = 'note' AND "SubjectId" = {noteId}""", ct);
         await db.Database.ExecuteSqlAsync($"""DELETE FROM "AuditEntries" WHERE "NoteId" = {noteId}""", ct);

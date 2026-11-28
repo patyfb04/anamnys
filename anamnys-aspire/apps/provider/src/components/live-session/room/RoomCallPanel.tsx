@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ExternalLink, LogOut, Mic, MicOff, MonitorSpeaker, PhoneOff, ScreenShare, ShieldCheck, Undo2, Video, VideoOff, Wifi } from "lucide-react";
 import type { RoomIce } from "@anamnys/shared/api/ownRoom";
@@ -49,6 +49,8 @@ interface Props {
   onBackToRoom: () => void;
   // The call's mic button: the recording mutes the provider's microphone too.
   onMicMutedChange: (muted: boolean) => void;
+  // Beside the call controls while a session recording runs ("Marcar este momento", F-42).
+  extraControls?: ReactNode;
 }
 
 export type ExternalTarget = "online_capture" | "online_speaker";
@@ -59,7 +61,7 @@ export type ExternalTarget = "online_capture" | "online_speaker";
 // on every end of the story (ended, replaced, left, unmount).
 export default function RoomCallPanel(props: Props) {
   const { appointmentId, roomId, ice, media, patientName, recording, onRemoteChange, onEnded, onClose } = props;
-  const { onActiveChange, onSoundBlockedChange, external, canCaptureTab, onMoveExternal, onBackToRoom, onMicMutedChange } = props;
+  const { onActiveChange, onSoundBlockedChange, external, canCaptureTab, onMoveExternal, onBackToRoom, onMicMutedChange, extraControls } = props;
   const { t } = useTranslation();
   const room = useProviderRoom({ roomId, ice, localStream: media.stream });
   const { state, phase, remote, patientLeft, admit, end, leave, retry, setRecording, moveToExternal } = room;
@@ -350,6 +352,7 @@ export default function RoomCallPanel(props: Props) {
             {t("ownRoom.call.audioOnly")}
           </button>
         )}
+        {extraControls}
         <button
           type="button"
           onClick={() => setConfirmEnd(true)}

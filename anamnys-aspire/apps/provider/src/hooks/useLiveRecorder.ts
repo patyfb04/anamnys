@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LiveLanguage, LiveNoteFormat } from "@anamnys/shared/lib/types";
-import { liveSessionHub, type LiveMode } from "@/lib/signalr";
+import { liveSessionHub, type LiveMode, type MarkStatus } from "@/lib/signalr";
 import { ChunkLog } from "@/lib/chunkLog";
 import {
   AudioMixer,
@@ -43,6 +43,9 @@ export interface StartOptions {
   // Where the audio comes from; "in_person" for dictation.
   source: RecordingSource;
 }
+
+// unavailable: the hub is reconnecting or the call failed (client-side only).
+export interface MarkResult { status: MarkStatus | "unavailable"; markId?: string; atMs?: number }
 
 export interface SourceLevels {
   mic: number;
@@ -453,6 +456,30 @@ export function useLiveRecorder() {
 
   const pause = useCallback(() => step("pause"), [step]);
 
+  // "Marcar este momento" (session recordings only). Hub offline or the call failed: "unavailable", no local queue
+  // (the moment is gone; spec 2026-11-27 §6).
+  const mark = useCallback(async (label?: string | null): Promise<MarkResult> => {
+    if (opts.current?.mode !== "session" || stateRef.current !== "recording" || stopping.current) return { status: "not_recording" };
+    if (!liveSessionHub.isConnected()) return { status: "unavailable" };
+    try {
+      const ack = await liveSessionHub.mark(recordingId.current, label?.trim() || null);
+      return { status: ack.status, markId: ack.markId ?? undefined, atMs: ack.atMs ?? undefined };
+    } catch {
+      return { status: "unavailable" };
+    }
+  }, []);
+
+  // The label typed in the few seconds after a mark; the mark is still held by the server for this recording.
+  const relabelMark = useCallback(async (markId: string, label: string | null): Promise<MarkResult> => {
+    if (!liveSessionHub.isConnected()) return { status: "unavailable" };
+    try {
+      const ack = await liveSessionHub.relabelMark(recordingId.current, markId, label?.trim() || null);
+      return { status: ack.status, markId: ack.markId ?? undefined, atMs: ack.atMs ?? undefined };
+    } catch {
+      return { status: "unavailable" };
+    }
+  }, []);
+
   // Own room: the page passes the patient's remote stream whenever it changes (null when the patient left or the call
   // ended). While recording from the room, a new stream replaces the call audio in the mixer and a missing one leaves
   // the microphone alone, with the notice; the recording itself never pauses for it.
@@ -825,6 +852,6 @@ export function useLiveRecorder() {
 
   return {
     state, connection, elapsedMs, level, levels, source, sourceError, error, noteId, busy, remoteLost,
-    start, pause, resume, stop, reset, reshare, switchMethod, setRoomRemote, setMicrophoneMuted,
+    start, pause, resume, stop, reset, reshare, switchMethod, setRoomRemote, setMicrophoneMuted, mark, relabelMark,
   };
 }

@@ -44,6 +44,7 @@ public class OwnRoomMigrationTests(SharedAppHostFixture fixture)
                 ("p", provider));
             await RunMigrationAsync(db, MigrationFile);
             await RunMigrationAsync(db, MigrationFile);
+            await RunMigrationAsync(db, "2026-11-27-session-marks.sql"); // the bootstrap script already includes it
         }
         await using var fresh = await ScratchDatabase.CreateAsync(fixture, Ct, "anamnys-db-script.sql");
         await using (var db = await fresh.OpenAsync(Ct))

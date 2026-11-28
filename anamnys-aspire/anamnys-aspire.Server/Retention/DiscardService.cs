@@ -232,8 +232,12 @@ public static class DiscardService
             DELETE FROM "ExcerptRefs" WHERE "ProviderId" = {v} AND (
                 ("SourceType" = 'note' AND "SourceId" IN (SELECT "Id" FROM "Notes" WHERE "PatientId" = {p} AND "ProviderId" = {v}))
                 OR ("SourceType" = 'document' AND "SourceId" IN (SELECT "Id" FROM "ExternalDocuments" WHERE "PatientId" = {p} AND "ProviderId" = {v}))
-                OR ("SourceType" = 'transcript' AND "SourceId" IN (SELECT "Id" FROM "Sessions" WHERE "PatientId" = {p} AND "ProviderId" = {v})))
+                OR ("SourceType" = 'transcript' AND "SourceId" IN (SELECT "Id" FROM "Sessions" WHERE "PatientId" = {p} AND "ProviderId" = {v}))
+                OR ("SourceType" = 'transcript' AND "SourceId" IN (SELECT "Id" FROM "Notes" WHERE "PatientId" = {p} AND "ProviderId" = {v})))
             """);
+        // Instrumented room: the session marks (their labels are the provider's words) would cascade with the notes;
+        // deleted here so the term counts them.
+        await Run("sessionMarks", $"""DELETE FROM "SessionMarks" WHERE "ProviderId" = {v} AND "NoteId" IN (SELECT "Id" FROM "Notes" WHERE "PatientId" = {p} AND "ProviderId" = {v})""");
         await Run("patientQuotes", $"""DELETE FROM "PatientQuotes" WHERE "NoteId" IN (SELECT "Id" FROM "Notes" WHERE "PatientId" = {p} AND "ProviderId" = {v})""");
         await Run("themeTags", $"""DELETE FROM "ThemeTags" WHERE "NoteId" IN (SELECT "Id" FROM "Notes" WHERE "PatientId" = {p} AND "ProviderId" = {v})""");
         await Run("followUpItems", $"""

@@ -3,10 +3,9 @@
 How an optional, self-hosted video room works: a 1:1 WebRTC call between the provider and the patient, signalled over our
 own SignalR hub, relayed (when it has to be) only by our own coturn, with a pre-join check on both sides and recording
 from the room through the existing live-session pipeline (new source `room`). Last checked against the code on
-2026-11-26 (H2-1 was merged into `develop`; H2-2 is on branch `feature/own-room-resilience`, not merged, nothing
-committed). Designs: `design/specs/2026-11-21-own-room-call-design.md` (H2-1: F-38, F-39, F-40) and
-`design/specs/2026-11-26-own-room-resilience-design.md` (H2-2: F-41, F-43; sections 14 to 18 here). H2-3 (F-42) is not
-built. Depends on chapter 45 (recording sources, mixer), chapter 44 (consent gate) and the appointment
+2026-11-27 (H2-1 and H2-2 are merged into `develop`; H2-2 merge `c29c2a5`). Designs: `design/specs/2026-11-21-own-room-call-design.md` (H2-1: F-38, F-39, F-40) and
+`design/specs/2026-11-26-own-room-resilience-design.md` (H2-2: F-41, F-43; sections 14 to 18 here). H2-3 (F-42: marked
+moments and the session panel) is chapter 49. Depends on chapter 45 (recording sources, mixer), chapter 44 (consent gate) and the appointment
 confirmation and reminder e-mails.
 
 What a future change has to respect: the room is OPTIONAL and off by default, and nothing else may depend on it
@@ -314,7 +313,7 @@ listed in the gaps file.
 
 Limits and known gaps (full list in `design/gaps/2026-10-03-patient-flows-gaps.md`, section "Sala própria"):
 
-- Not built: F-42 (H2-3), chat and screen share. Production TURN over TLS 443 is untestable locally.
+- F-42 is built in H2-3 (chapter 49); not built: chat and screen share. Production TURN over TLS 443 is untestable locally.
 - Cancelling the appointment or turning the setting off does not push anything to a connected patient.
 - "Entrar na sala" shows only on the appointment's day.
 - A camera turned off mid-call sends black frames; the other side does not show "sem vídeo".
@@ -338,7 +337,7 @@ Limits and known gaps (full list in `design/gaps/2026-10-03-patient-flows-gaps.m
 
 ## 14. Fast rejoin and ICE restart (F-41)
 
-H2-2, branch `feature/own-room-resilience`. Target: locking the patient's phone screen and reopening the link resumes
+H2-2 (merged into `develop` 2026-11-27). Target: locking the patient's phone screen and reopening the link resumes
 the session in under 10 seconds with the recording intact (measured manually, not yet).
 
 - **Fast rejoin.** `GET /api/public/room/{token}` with this link's cookie adds `returning: true` when the room has an
@@ -432,3 +431,12 @@ Goal: switching from the own room to an external tool mid-session keeps everythi
 - **Sticky call video.** The room column in Sessão ao vivo is `sticky` at the top on wide screens (below the red online
   banner when it shows) and in flow on narrow screens.
 - **Hint.** Under "Iniciar gravação" with the room as the source: "Grava sua voz e o áudio do paciente pela sala."
+
+## 19. Marking and the session panel (H2-3, F-42)
+
+Details in chapter 49. In the room, "Marcar este momento" sits in the call control bar after "Só áudio" (`extraControls` of
+`RoomStage` and `RoomCallPanel`), sharing one state, the count, the 10-second label field and the M shortcut with the
+button in the recording card; it works only while the room's recording is in the `recording` state. The panel "Contexto da
+sessão" (open follow-ups, plan objectives, link to the previous signed note, all read-only, links in a new tab) is the
+first block of the side column of Sessão ao vivo, outside the sticky room column, with or without the room. Nothing is
+shown to the patient: the instrument on the patient's screen was dropped.

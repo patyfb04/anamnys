@@ -46,6 +46,7 @@ public class DiscardServiceTests(SharedAppHostFixture fixture)
         """SELECT count(*) FROM "AudioDestructionLogs" WHERE "PatientId" = @pa""",
         """SELECT count(*) FROM "PseudonymTokens" WHERE "PatientId" = @pa""",
         """SELECT count(*) FROM "PatientPseudonymSecrets" WHERE "PatientId" = @pa""",
+        """SELECT count(*) FROM "SessionMarks" WHERE "NoteId" = ANY(@notes)""",
     ];
 
     internal sealed record Record(
@@ -110,7 +111,11 @@ public class DiscardServiceTests(SharedAppHostFixture fixture)
             VALUES (gen_random_uuid(), @p, @pa, @n, 'session', ARRAY['in_person'], 'transcribed');
             INSERT INTO "PatientPseudonymSecrets" ("PatientId","Protected") VALUES (@pa, '\x0102');
             INSERT INTO "PseudonymTokens" ("PatientId","Kind","Fingerprint","Number") VALUES (@pa, 'person', decode(repeat('ab', 32), 'hex'), 1);
-            """, Ct, ("s", session), ("n", signed), ("m", Marker), ("p", provider), ("pa", patient));
+            -- A session mark resolved into a transcript excerpt (instrumented room §3): the reference points at the note.
+            INSERT INTO "ExcerptRefs" ("Id","ProviderId","SourceType","SourceId","Kind","OffsetStart","OffsetEnd","Quote","DatedAt")
+            VALUES (@tx, @p, 'transcript', @n, 'exact', 0, 21, @m, now());
+            INSERT INTO "SessionMarks" ("ProviderId","NoteId","RecordingId","AtMs","Label","ExcerptRefId") VALUES (@p, @n, gen_random_uuid(), 30000, @m, @tx);
+            """, Ct, ("s", session), ("n", signed), ("m", Marker), ("p", provider), ("pa", patient), ("tx", Guid.NewGuid()));
         // Different hours per patient: one provider's appointments never overlap.
         await s.AddAppointmentAsync(provider, patient, new DateTimeOffset(2020, 1, 1, first == "Ana" ? 15 : 17, 0, 0, TimeSpan.Zero), "attended", Ct);
         // A cancelled future appointment does not block the discard and is deleted with the rest.
@@ -220,7 +225,7 @@ public class DiscardServiceTests(SharedAppHostFixture fixture)
             ["notes"] = 2, ["clinicalDocuments"] = 1, ["externalDocuments"] = 1, ["sessions"] = 1, ["appointments"] = 2,
             ["transcripts"] = 1, ["scaleApplications"] = 1, ["medications"] = 1, ["diagnoses"] = 1, ["treatmentPlans"] = 1,
             ["planObjectives"] = 1, ["auditEntries"] = 2, ["notifications"] = 3, ["appointmentSeries"] = 1, ["invitations"] = 1, ["followUpItems"] = 1,
-            ["patientQuotes"] = 1, ["audioDestructionLogs"] = 1,
+            ["patientQuotes"] = 1, ["audioDestructionLogs"] = 1, ["excerptRefs"] = 4, ["sessionMarks"] = 1,
         });
 
         // The patient row keeps only the name and the discard date.

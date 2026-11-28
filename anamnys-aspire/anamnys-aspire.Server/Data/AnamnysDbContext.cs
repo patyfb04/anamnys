@@ -74,6 +74,7 @@ public class AnamnysDbContext(DbContextOptions<AnamnysDbContext> options) : DbCo
     public DbSet<PseudonymToken> PseudonymTokens => Set<PseudonymToken>();
     public DbSet<PseudonymizationBackfill> PseudonymizationBackfills => Set<PseudonymizationBackfill>();
     public DbSet<RoomSession> RoomSessions => Set<RoomSession>();
+    public DbSet<SessionMark> SessionMarks => Set<SessionMark>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -607,6 +608,17 @@ public class AnamnysDbContext(DbContextOptions<AnamnysDbContext> options) : DbCo
             e.HasIndex(x => x.AppointmentId).IsUnique();
             e.HasIndex(x => x.EntryTokenHash).IsUnique();
             e.HasOne<Provider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // The database also holds the (NoteId, ProviderId) foreign key to Notes (SessionMarks_Note_fk).
+        modelBuilder.Entity<SessionMark>(e =>
+        {
+            e.ToTable("SessionMarks");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.ProviderId, x.NoteId });
+            e.HasOne<Provider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Note>().WithMany().HasForeignKey(x => x.NoteId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ExcerptRef>().WithMany().HasForeignKey(x => x.ExcerptRefId).OnDelete(DeleteBehavior.SetNull);
         });
     }
 }

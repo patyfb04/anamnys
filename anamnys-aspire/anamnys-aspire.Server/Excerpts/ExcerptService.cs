@@ -14,7 +14,8 @@ public sealed record ExcerptCreation(ExcerptOutcome Outcome, ExcerptRef? Ref = n
 public sealed record ExcerptPassage(
     Guid Id, string Kind, Guid? NoteId, Guid PatientId, DateTimeOffset? SessionStartsAt, DateTimeOffset DatedAt,
     string? SectionKey, string? SectionTitle, string? SectionText, int? Start, int? End,
-    string SourceType = "note", Guid? DocumentId = null, string? DocumentKind = null, int? PageNumber = null, string? PageText = null);
+    string SourceType = "note", Guid? DocumentId = null, string? DocumentKind = null, int? PageNumber = null, string? PageText = null,
+    string? Quote = null, bool Purged = false);
 
 // References into note sections (design/specs/2026-10-24-excerpt-references-design.md §3). Create and
 // relocate only add to the context: the caller saves, inside the transaction that holds the note lock.
@@ -197,6 +198,10 @@ public static class ExcerptService
         {
             return await GetDocumentPassageAsync(db, providerId, id, ct);
         }
+        if (sourceType == "transcript")
+        {
+            return await GetTranscriptPassageAsync(db, providerId, id, ct);
+        }
         var row = await (
             from r in db.ExcerptRefs.AsNoTracking()
             join n in db.Notes.AsNoTracking() on r.SourceId equals n.Id
@@ -228,6 +233,36 @@ public static class ExcerptService
         return new ExcerptPassage(
             id, exact ? "exact" : "section", row.NoteId, row.PatientId, session?.ActualStart ?? session?.ScheduledStart, row.DatedAt,
             key, titles?.GetValueOrDefault(key) ?? NotePdfModel.SectionTitle(key), text, exact ? row.OffsetStart : null, exact ? row.OffsetEnd : null);
+    }
+
+    // A transcript passage (F-42): the note's stored transcript with the quote's range, or, once the retention rule removed
+    // the transcript, only the stored quote (Purged). The reference, the note and its patient all belong to the provider.
+    private static async Task<ExcerptPassage?> GetTranscriptPassageAsync(AnamnysDbContext db, Guid providerId, Guid id, CancellationToken ct)
+    {
+        var row = await (
+            from r in db.ExcerptRefs.AsNoTracking()
+            join n in db.Notes.AsNoTracking() on r.SourceId equals n.Id
+            join p in db.Patients.AsNoTracking() on n.PatientId equals p.Id
+            where r.Id == id && r.SourceType == "transcript" && r.ProviderId == providerId
+                  && n.ProviderId == providerId && p.ProviderId == providerId
+            select new { r.Kind, r.Quote, r.OffsetStart, r.OffsetEnd, r.DatedAt, NoteId = n.Id, PatientId = p.Id, n.RawTranscript, n.TranscriptPurgedAt })
+            .SingleOrDefaultAsync(ct);
+        if (row is null)
+        {
+            return null;
+        }
+        if (row.TranscriptPurgedAt is not null || row.RawTranscript is null)
+        {
+            return new ExcerptPassage(
+                id, "exact", row.NoteId, row.PatientId, null, row.DatedAt, null, null, null, null, null,
+                "transcript", Quote: row.Quote, Purged: true);
+        }
+        var text = row.RawTranscript;
+        var exact = row.Kind == "exact" && row.OffsetStart is { } a && row.OffsetEnd is { } b && a >= 0 && b > a && b <= text.Length
+            && string.Equals(text[a..b], row.Quote, StringComparison.Ordinal);
+        return new ExcerptPassage(
+            id, exact ? "exact" : "section", row.NoteId, row.PatientId, null, row.DatedAt, null, null, text,
+            exact ? row.OffsetStart : null, exact ? row.OffsetEnd : null, "transcript", Quote: row.Quote);
     }
 
     // A document page passage: the reference, the document (not deleted) and its patient all belong to the

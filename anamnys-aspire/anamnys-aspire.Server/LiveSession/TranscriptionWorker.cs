@@ -97,7 +97,7 @@ public sealed class TranscriptionWorker(
             using var scope = scopes.CreateScope();
             outcome = await scope.ServiceProvider.GetRequiredService<PseudonymizationStep>().RunAsync(
                 scope.ServiceProvider.GetRequiredService<AnamnysDbContext>(),
-                job.NoteId, job.ProviderId, job.PatientId, job.Text, stoppingToken, job.HeldUntil);
+                job.NoteId, job.ProviderId, job.PatientId, job.Text, stoppingToken, job.HeldUntil, job.Segments);
             if (outcome == PseudonymizationOutcome.Failed)
             {
                 await group.SendAsync("NoteFailed", job.NoteId, PseudonymizationStep.FailureReason, stoppingToken);

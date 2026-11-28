@@ -7,9 +7,17 @@ namespace Anamnys.Server.Pseudonymization;
 // Counts: occurrences replaced per kind (all four kinds, zero included).
 public sealed record PseudonymizationResult(string Text, IReadOnlyDictionary<string, int> CountsByKind)
 {
+    // Each replaced span, in text order and never overlapping: where it was in the input and how long its token is.
+    public IReadOnlyList<TextReplacement> Replacements { get; init; } = [];
+
     // The audit value: kinds and counts only, never a name.
     public string AuditValue => string.Join(",", EntityKinds.All.Select(k => $"{k}={CountsByKind.GetValueOrDefault(k)}"));
 }
+
+// A replaced span as positions only (never the surface string or the token): [InputStart, InputEnd) of the input text
+// became OutputLength characters of the output, so an input offset maps to an output offset (session marks,
+// design/specs/2026-11-27-instrumented-room-design.md §3).
+public sealed record TextReplacement(int InputStart, int InputEnd, int OutputLength);
 
 // Replaces third parties with per-patient tokens (design/specs/2026-11-17-pseudonymization-design.md §2–§4): detect (per
 // chunk of at most ChunkChars characters, each name then located in the whole text) → exclusions → first-name safety net →
@@ -87,16 +95,19 @@ public sealed class Pseudonymizer(IThirdPartyDetector detector, PatientSecrets s
         var numbers = await PseudonymTokens.NumbersAsync(db, secrets, patientId,
             [.. accepted.Select(s => (s.Kind, text.Substring(s.Start, s.Length)))], clock.GetUtcNow(), ct);
         var result = new StringBuilder(text.Length);
+        var replacements = new List<TextReplacement>(accepted.Count);
         var at = 0;
         for (var i = 0; i < accepted.Count; i++)
         {
             var span = accepted[i];
-            result.Append(text, at, span.Start - at).Append(PseudonymTokens.Label(span.Kind, numbers[i]));
+            var token = PseudonymTokens.Label(span.Kind, numbers[i]);
+            result.Append(text, at, span.Start - at).Append(token);
+            replacements.Add(new TextReplacement(span.Start, span.End, token.Length));
             at = span.End;
             counts[span.Kind]++;
         }
         result.Append(text, at, text.Length - at);
-        return new PseudonymizationResult(result.ToString(), counts);
+        return new PseudonymizationResult(result.ToString(), counts) { Replacements = replacements };
     }
 
     // The patient's first and last names, full name and last-name parts, and the provider's full profile name without

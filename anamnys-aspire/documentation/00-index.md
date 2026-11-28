@@ -101,6 +101,7 @@ assuming that because something is *referenced* in the code, it must *exist*.
 46. Third-Party Pseudonymisation (F-27)
 47. Transcript as Source (F-28)
 48. Own Room, Call and Resilience (F-38 to F-41, F-43)
+49. Marked Moments and the Session Panel (F-42)
 
 ## Building a single PDF from these files
 
