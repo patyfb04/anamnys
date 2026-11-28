@@ -30,7 +30,8 @@ public sealed record RoomSettingsRequest(bool? OfferOwnRoom);
 
 // GET /api/public/room/{token}: nothing about the patient before the date of birth is verified. With this link's room
 // cookie (a verified pass, room not ended) it also carries roomId (a reload skips the date-of-birth step) and
-// recordingConsentPending; without one both are absent from the JSON, not null.
+// recordingConsentPending; without one both are absent from the JSON, not null. Returning is true only on top of that when
+// the room's patient was already admitted (fast rejoin); otherwise it is absent too.
 public sealed record PublicRoomView(string State, DateTimeOffset? OpensAt, string ProviderName)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -38,6 +39,9 @@ public sealed record PublicRoomView(string State, DateTimeOffset? OpensAt, strin
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? RecordingConsentPending { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Returning { get; init; }
 }
 
 public sealed record RoomVerifyRequest(DateOnly? BirthDate);

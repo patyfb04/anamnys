@@ -10,7 +10,8 @@ import {
   type RoomIce,
   type RoomState,
 } from "@anamnys/shared/api/ownRoom";
-import { stopStream, type LocalMedia } from "@anamnys/shared/lib/ownRoomMedia";
+import { acquireRememberedMedia, stopStream, type LocalMedia } from "@anamnys/shared/lib/ownRoomMedia";
+import { recallDevices } from "@/lib/roomDevices";
 import { fieldClass, isDeadLink } from "@/components/consent/consentHelpers";
 import GuidanceStep from "@/components/room/GuidanceStep";
 import PrejoinCheck from "@/components/room/PrejoinCheck";
@@ -31,6 +32,7 @@ type Step =
   | { kind: "error" }
   | { kind: "closed"; state: ClosedState; opensAt: string | null }
   | { kind: "verify" }
+  | { kind: "rejoin" }
   | { kind: "check" }
   | { kind: "guidance" }
   | { kind: "room" };
@@ -48,6 +50,9 @@ function RoomPage() {
   const [ice, setIce] = useState<RoomIce | null>(null);
   const [media, setMedia] = useState<LocalMedia | null>(null);
   const mediaRef = useRef<LocalMedia | null>(null);
+  // A returning patient (fast rejoin, or "Verificar câmera e microfone" during a reconnection) already saw the guidance:
+  // the check leads straight back into the room.
+  const [skipGuidance, setSkipGuidance] = useState(false);
 
   // The page owns the devices: a new set replaces (and releases) the old one, and leaving the page releases them.
   const replaceMedia = useCallback((next: LocalMedia | null) => {
@@ -86,13 +91,15 @@ function RoomPage() {
           setStep({ kind: "verify" });
           return;
         }
-        // This link's room cookie is still valid (a reload): no birth date again, straight to the check.
+        // This link's room cookie is still valid (a reload): no birth date again, straight to the check, or, for a
+        // patient already admitted (returning), straight back into the call with the remembered devices.
         setRoomId(v.roomId);
         try {
           const loaded = await publicRoomApi.ice(token);
           if (!active) return;
           setIce(loaded);
-          setStep({ kind: "check" });
+          setSkipGuidance(v.returning === true);
+          setStep({ kind: v.returning ? "rejoin" : "check" });
         } catch (e) {
           if (!active) return;
           if (e instanceof ApiError && e.status === 401) setStep({ kind: "verify" });
@@ -118,7 +125,15 @@ function RoomPage() {
     replaceMedia(null);
     setRoomId(null);
     setIce(null);
+    setSkipGuidance(false);
     setLoad((n) => n + 1);
+  }, [replaceMedia]);
+
+  // Back to the full check from the rejoin or a reconnecting call, then straight into the room.
+  const checkDevices = useCallback(() => {
+    replaceMedia(null);
+    setSkipGuidance(true);
+    setStep({ kind: "check" });
   }, [replaceMedia]);
 
   const onVerified = async (id: string): Promise<void> => {
@@ -174,10 +189,33 @@ function RoomPage() {
           <BirthDateForm token={token} onVerified={onVerified} onFailure={handleFailure} />
         </RoomShell>
       );
+    case "rejoin":
+      return (
+        <RoomShell title={t("ownRoom.rejoin.title")} subtitle={subtitle}>
+          {roomId && (
+            <RejoinStep
+              roomId={roomId}
+              onMedia={(m) => {
+                replaceMedia(m);
+                setStep({ kind: "room" });
+              }}
+              onCheck={checkDevices}
+            />
+          )}
+        </RoomShell>
+      );
     case "check":
       return (
         <RoomShell title={t("ownRoom.check.title")} subtitle={subtitle}>
-          {ice && <PrejoinCheck ice={ice} media={media} onMedia={replaceMedia} onContinue={() => setStep({ kind: "guidance" })} />}
+          {ice && roomId && (
+            <PrejoinCheck
+              roomId={roomId}
+              ice={ice}
+              media={media}
+              onMedia={replaceMedia}
+              onContinue={() => setStep({ kind: skipGuidance ? "room" : "guidance" })}
+            />
+          )}
         </RoomShell>
       );
     case "guidance":
@@ -201,9 +239,54 @@ function RoomPage() {
             replaceMedia(null);
             setStep({ kind: "check" });
           }}
+          onCheckDevices={checkDevices}
         />
       );
   }
+}
+
+// The fast rejoin (spec 2026-11-26 §2): the devices remembered for this room, no check and no guidance. Nothing
+// remembered, or the devices cannot be opened (permission revoked, device gone): the full check instead.
+function RejoinStep({ roomId, onMedia, onCheck }: { roomId: string; onMedia: (media: LocalMedia) => void; onCheck: () => void }) {
+  const { t } = useTranslation();
+  const onMediaRef = useRef(onMedia);
+  const onCheckRef = useRef(onCheck);
+
+  useEffect(() => {
+    onMediaRef.current = onMedia;
+    onCheckRef.current = onCheck;
+  }, [onMedia, onCheck]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const remembered = recallDevices(roomId);
+    if (!remembered) {
+      onCheckRef.current();
+      return;
+    }
+    void acquireRememberedMedia(remembered).then((m) => {
+      if (cancelled) {
+        stopStream(m?.stream);
+        return;
+      }
+      if (m) onMediaRef.current(m);
+      else onCheckRef.current();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [roomId]);
+
+  return (
+    <div className="mt-3 flex flex-col gap-4">
+      <p role="status" aria-live="polite" className="text-body-md text-onSurfaceVariant">{t("ownRoom.loading")}</p>
+      <div>
+        <button type="button" onClick={onCheck} className="text-label-lg text-primary underline underline-offset-2">
+          {t("ownRoom.rejoin.check")}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function ClosedNotice({

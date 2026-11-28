@@ -1,11 +1,12 @@
-# Chapter 48: Own Room, Basic Call (F-38, F-39, F-40)
+# Chapter 48: Own Room, Call and Resilience (F-38 to F-41, F-43)
 
 How an optional, self-hosted video room works: a 1:1 WebRTC call between the provider and the patient, signalled over our
 own SignalR hub, relayed (when it has to be) only by our own coturn, with a pre-join check on both sides and recording
 from the room through the existing live-session pipeline (new source `room`). Last checked against the code on
-2026-11-23 (branch `feature/own-room`, not yet merged into `develop`, nothing committed). Design:
-`design/specs/2026-11-21-own-room-call-design.md`. First of three Group H2 deliveries (H2-1); H2-2 (F-41, F-43) and H2-3
-(F-42) are not built. Depends on chapter 45 (recording sources, mixer), chapter 44 (consent gate) and the appointment
+2026-11-26 (H2-1 was merged into `develop`; H2-2 is on branch `feature/own-room-resilience`, not merged, nothing
+committed). Designs: `design/specs/2026-11-21-own-room-call-design.md` (H2-1: F-38, F-39, F-40) and
+`design/specs/2026-11-26-own-room-resilience-design.md` (H2-2: F-41, F-43; sections 14 to 18 here). H2-3 (F-42) is not
+built. Depends on chapter 45 (recording sources, mixer), chapter 44 (consent gate) and the appointment
 confirmation and reminder e-mails.
 
 What a future change has to respect: the room is OPTIONAL and off by default, and nothing else may depend on it
@@ -14,7 +15,9 @@ patient's SDP and ICE are never relayed before admission, and SDP, ICE, tokens a
 (sections 6 and 9); a link is one per appointment and only its hash and a Data Protection copy are stored (section 3);
 `OfferOwnRoom` is read and written with SQL and is deliberately **not** mapped on the `Provider` entity (section 10); the
 secret and at least one `turns:` URL are required outside Development (section 11); audit values carry ids and codes,
-never names or tokens (section 9).
+never names or tokens (section 9); the hub's `Offer` always takes both arguments, `(sdp, restart)`, because SignalR binds
+by argument count (section 14); the patient is only told "external tool" after the provider's switch really took effect
+(section 17).
 
 ---
 
@@ -26,8 +29,11 @@ consultas online", default **off**); only then does an online appointment get a 
 who keeps using Meet, Zoom or the phone loses nothing. Web only: provider on a desktop browser, patient on a mobile or
 desktop browser.
 
-Out of scope (section 13): fast rejoin to the same recording, full ICE restart, audio-only degradation by quality, Wake
-Lock, the external-tool fallback (H2-2), instrumentation (F-42, H2-3), chat and screen share.
+H2-2 (sections 14 to 18) adds F-41 (fast rejoin, ICE restart, audio-only degradation, Wake Lock) and F-43 (the
+external-tool fallback), plus a microphone mute that reaches the recording, a sticky call video and a hint under "Iniciar
+gravação".
+
+Out of scope (section 13): instrumentation (F-42, H2-3), chat and screen share.
 
 ---
 
@@ -110,7 +116,7 @@ All routes answer `Cache-Control: no-store`.
 
 | Route | Result |
 |---|---|
-| `GET {token}` | `200 { state, opensAt, providerName }`; no patient data before verification; unknown or malformed token 410 |
+| `GET {token}` | `200 { state, opensAt, providerName }`; with this link's room cookie also `roomId`, and `returning: true` when the patient was already admitted and the room is not ended (absent otherwise); no patient data before verification; unknown or malformed token 410 |
 | `POST {token}/verify { birthDate }` | `200 { roomId }` + cookie; 400 `birthdate_required` or `birthdate_mismatch` with `remainingAttempts`; 409 `{ code, state, opensAt }` (`blocked`, `not_yet_open`, `expired`); 410 |
 | `GET {token}/ice` | `200 { iceServers, iceTransportPolicy }` with the room cookie; 401 without it; 409 not open |
 
@@ -133,13 +139,17 @@ a provider). Otherwise negotiate answers 401. Every client method returns `{ sta
 | `Leave()` | both | `ok`, `not_joined` |
 | `Admit()`, `End()` | provider | same rules and audit as the REST routes |
 | `SetRecording(bool)` | provider | the provider's recorder state; the admitted patient gets `Recording(bool)` |
-| `Offer(sdp)`, `Answer(sdp)`, `IceCandidate(c)` | both | relayed to the other seat only after admission (`not_admitted`, `no_peer` otherwise) |
+| `Offer(sdp, restart)`, `Answer(sdp)`, `IceCandidate(c)` | both | relayed to the other seat only after admission (`not_admitted`, `no_peer` otherwise); `restart` is required, `false` for a first offer (section 14) |
+| `SetVideoPaused(paused, automatic)` | both | only when paired, otherwise `not_joined` or `not_admitted`; relayed as `VideoPaused(paused, automatic)` to the other seat only (section 15) |
+| `MoveToExternal(external)` | provider | `ok`, `not_joined`, `not_admitted`, `forbidden` (the patient); relayed to the patient as `MovedToExternal(external)` (section 17) |
 | `ReportRelay(bool)` | both | `true` sets `RelayUsed` (sticky) |
 
 Server events: `PatientWaiting`, `Admitted`, `PeerJoined(role)`, `PeerLeft(role)`, `Recording(bool)`, `Replaced`,
-`Ended("ended"|"revoked")`, `Offer`, `Answer`, `IceCandidate`. After an accepted `Join` the server sends the events that
+`Ended("ended"|"revoked")`, `Offer(sdp, restart)`, `Answer`, `IceCandidate`, `VideoPaused(paused, automatic)`,
+`MovedToExternal(external)`. After an accepted `Join` the server sends the events that
 describe the room's state at that moment. `PeerJoined` during a call means the other side has a new connection: close the
-old `RTCPeerConnection` and negotiate again. Presence (the seats) is **in memory** (`RoomPresence`).
+old `RTCPeerConnection` and negotiate again (a connection that only lost its network is recovered by an ICE restart
+instead, section 14). Presence (the seats) is **in memory** (`RoomPresence`).
 
 Data written: `PatientJoinedAt` (first accepted patient `Join` with the current link), `AdmittedAt`, `StartedAt` (first
 time both are connected), `EndedAt`, `RejoinCount` (+1 per accepted `Join` after `StartedAt`), `RelayUsed`. A new link
@@ -156,11 +166,14 @@ clears `AdmittedAt` and `PatientJoinedAt`.
   plus the patient's remote audio track as a non-owning source; the recorder never stops the remote track. If the remote
   track ends while recording (patient left, new peer, room ended), the mic keeps recording and a notice says the patient's
   audio is not arriving; a new remote stream is mixed again. Pause, resume, stop and the G2 audio destruction are unchanged.
+  The call's microphone button also mutes the provider's microphone in this recording (section 18).
   Starting needs the room open and `appointmentId` (the room needs a linked appointment).
 - **No speaker method beside the room (ruling M2).** The room's call opens the microphone with echo cancellation on; the
   speaker method needs it off on the same device, and a device still open keeps its processing. So while the room's call is
   open "Pelo viva-voz" is not offered (`effectiveMethod`, `switchTargets`), and the room offers no switch to it. The cost:
-  a provider who wants the speaker method must leave the room's call first.
+  a provider who wants the speaker method must leave the room's call first. **Exception (H2-2):** while the provider has
+  moved to an external tool (section 17) M2 is suspended: the speaker method can be chosen with the room still open and is
+  not switched back to the room.
 - **A speaker recording begun before the room opened** (`mustLeaveSpeaker` in `lib/audioCapture.ts`). Once the room's call
   is open and the patient's stream is live, a running recording on the speaker method switches to `room` automatically
   through the usual switch (once per open room; a paused recording switches right after it is resumed), with the toast "A
@@ -191,7 +204,8 @@ Actions (`AuditEntries_subject_ck`), field `own_room`, ids and codes only: `room
 `"{roomId} email"`), `room_patient_joined` (`"{roomId}"`, actor null), `room_patient_admitted`, `room_ended`
 (`"{roomId} provider"`), and `room_settings_changed` (field `offer_own_room`, previous and new value `on`/`off`, actor the
 provider). SDP, ICE, stats, tokens, birth dates and names are never stored or logged (SignalR log level Warning on both
-clients).
+clients). H2-2 adds no audit action and no migration; the server only logs the events `room_moved_external` (room id and the flag) and
+`room_video_paused` (room id and the two flags) (section 17).
 
 Link tokens in request paths (the room, consent, revocation, confirmation and invitation links, on the public APIs and on
 the patient app's deep links in published builds) are redacted from the server's traces: `Sharing/PublicTokenPaths.Redact`
@@ -263,7 +277,18 @@ patient SDP not relayed before admission, third connection refused, takeover, re
 `room` (consent gate, switch, destruction row); e-mail link only with the setting on; migration and chains; AppHost model
 (coturn and `turn-secret`); the trace redaction of link tokens (`PublicTokenPathsTests`); the production ICE list split
 (`TurnCredentialsTests`); a throwing recording listener during a sweep (`AudioDestructionTests`). Front: `npm run build`
-and `npm run lint` in both apps; the state machines are pure but the apps have no unit-test framework.
+and `npm run lint` in both apps; the state machines are pure but the apps have no unit-test framework. H2-2 added Vitest
+to `packages/shared` (`npx vitest run` or `npm test` there): 56 tests in `ownRoomRecovery`, `ownRoomQuality`,
+`ownRoomDevices` and `ownRoomMedia`. H2-2 server tests (written, not yet run when this was written, because a running
+Aspire holds the fixture): `returning` in the public view (only with this link's cookie, only when admitted, absent when
+ended), `Offer` relaying `restart`, `SetVideoPaused` relayed only when paired, `MoveToExternal` provider only and relayed
+with its flag.
+
+Manual for H2-2 (not done yet): close the patient tab and reopen the link and time it (target under 10 seconds);
+DevTools offline and online, and network throttling, on each side for the ICE restart and the audio-only pause;
+`OwnRoom:ForceRelay=true`; F-43 while recording from the room (the timer does not reset, the transcript has both parts,
+two `recording_source_switched` rows); mute while recording; the speaker method with the room still open (does the
+patient's voice reach the transcript?).
 
 Manual (not done by the implementers): two browsers on the same machine (or a normal and a private window), provider in
 one and patient in the other; `OwnRoom:ForceRelay=true` to force TURN and see "via TURN"; camera blocked and microphone
@@ -282,22 +307,128 @@ listed in the gaps file.
 |---|---|
 | Migration | `design/migrations/2026-11-21-own-room.sql` |
 | Server | `anamnys-aspire.Server/OwnRoom/`, `LiveSession/RecordingBuffers.cs` (`room`), `Notifications/` (e-mail link), `anamnys-aspire.AppHost/AppHost.cs` (coturn) |
-| Shared modules | `packages/shared/src/lib/ownRoom*.ts`, `src/api/ownRoom.ts`; copy under `ownRoom.*` in `locales/pt.json` |
-| Patient app | `apps/patient/src/routes/sala.$token.tsx`, `src/components/room/` |
+| Shared modules | `packages/shared/src/lib/ownRoom*.ts` (H2-2: `ownRoomRecovery`, `ownRoomQuality`, `ownRoomDevices`, `ownRoomMedia`, `wakeLock`, with `*.test.ts`), `src/api/ownRoom.ts`; copy under `ownRoom.*` in `locales/pt.json` |
+| Patient app | `apps/patient/src/routes/sala.$token.tsx`, `src/components/room/`, `src/lib/roomDevices.ts` |
 | Provider app | `apps/provider/src/components/live-session/room/`, `components/settings/RoomSettingsSection.tsx`, `lib/audioCapture.ts`, `hooks/useLiveRecorder.ts` |
 | Tests | `anamnys-aspire.Tests/OwnRoom/`, `Data/OwnRoomMigrationTests.cs` |
 
 Limits and known gaps (full list in `design/gaps/2026-10-03-patient-flows-gaps.md`, section "Sala própria"):
 
-- Not in H2-1: fast rejoin to the same recording, full ICE restart, audio-only degradation by quality, Wake Lock, the
-  external-tool fallback (H2-2), F-42 (H2-3), chat and screen share. Production TURN over TLS 443 is untestable locally.
+- Not built: F-42 (H2-3), chat and screen share. Production TURN over TLS 443 is untestable locally.
 - Cancelling the appointment or turning the setting off does not push anything to a connected patient.
-- Mute does not mute the recording: the recorder opens its own microphone (choice pending).
 - "Entrar na sala" shows only on the appointment's day.
 - A camera turned off mid-call sends black frames; the other side does not show "sem vídeo".
-- The speaker method is unavailable while the room's call is open (section 7): the provider must leave the call to use it.
+- The speaker method is unavailable while the room's call is open (section 7): the provider must leave the call to use it,
+  or first move to an external tool (section 17). With the room still open that method may lose the patient's voice to
+  the room microphone's echo cancellation: a manual test is pending.
+- Moving to an external tool with a switch that only half-joined (the tab picker answered but the announce is pending)
+  does not tell the patient; the provider can choose it again after resuming.
+- The remembered-devices key (`anamnys.room.<roomId>.devices`) stays in `localStorage` if the patient closes the page at
+  the moment the room ends (opaque ids only).
+- The sticky call column is not height-capped: on a very short window the controls can sit below the fold while stuck.
+- The real iPhone lock-screen test of F-41 needs HTTPS (same gap as phone testing).
 - Phone testing needs HTTPS (section 12); the dev coturn refuses a relay-to-relay call over a LAN address (private peer
   ranges denied, loopback only allowed), so `ForceRelay` is tested with both browsers on this machine.
 - Presence is in memory: more than one server would need a SignalR backplane.
+- H2-2 was built and checked only by build, lint and the shared unit tests: no browser or device test yet.
 - Not exercised in a browser or on real devices by the implementers; the migration is not applied to the dev database and
   the `turn-secret` must be set; the Confluence page is updated separately.
+
+---
+
+## 14. Fast rejoin and ICE restart (F-41)
+
+H2-2, branch `feature/own-room-resilience`. Target: locking the patient's phone screen and reopening the link resumes
+the session in under 10 seconds with the recording intact (measured manually, not yet).
+
+- **Fast rejoin.** `GET /api/public/room/{token}` with this link's cookie adds `returning: true` when the room has an
+  `AdmittedAt` and is not ended. The patient page (`routes/sala.$token.tsx`) then shows the step `rejoin` ("Voltando para a
+  consulta…"): it asks for the camera and microphone with the device ids remembered for this room
+  (`acquireRememberedMedia` in `ownRoomMedia.ts`; a device that is gone is retried once without its id) and joins at
+  once, with no check and no guidance. If media cannot be had, or nothing is remembered, it falls back to the full check
+  and then goes straight to the room. "Verificar câmera e microfone" is offered during the rejoin and in the
+  reconnecting overlay. The hub already re-admits a returning patient; the provider's side needs nothing new: on
+  `PeerJoined("patient")` it re-offers and the recorder mixes the new remote audio track into the same recording (no new
+  consent).
+- **Remembered devices.** After a pre-join check the patient page stores `{ audioInputId, videoInputId, audioOnly }`
+  under `anamnys.room.<roomId>.devices` (`ownRoomDevices.ts`, `apps/patient/src/lib/roomDevices.ts`); only opaque ids.
+  Cleared when the room ends or the link is revoked.
+- **ICE restart.** A pure policy (`ownRoomRecovery.ts`): `disconnected` for 3 s, `failed`, or the browser `online` event
+  while not connected gives `restart_ice`; up to 3 restarts, waiting 0, 2 and 5 s; a restart that does not reach
+  `connected` in 10 s counts as failed; after the third, `new_peer` (a fresh connection and a plain offer); if that fails
+  too, `give_up`. On the provider, `give_up` only dispatches media state `failed`, which is already how the screen reads
+  (the overlay keeps "Conexão perdida — reconectando…" with the "Tentar de novo" button); nothing reconnects by itself
+  any more, and only that button (or the patient rejoining) starts a new attempt. `connected` resets everything. The provider
+  (offerer) calls `RoomPeer.restartIce()` and sends `Offer(sdp, true)`; the patient (answerer) applies a restart offer
+  on its live connection (offers and candidates are serialised in `ownRoomPeer`; candidates for the new ICE credentials
+  wait until the new description is set). A restart offer with no live peer is treated as a new connection. The call
+  phase stays `reconnecting` during restarts.
+- **`Offer(sdp, restart)`.** `restart` has no default value: SignalR binds hub arguments by count and a missing one
+  fails, so clients always send it (`false` for a first offer). Server and apps ship together.
+- **Wake Lock.** The patient page holds the Screen Wake Lock in the waiting room and during the call, re-requests it when
+  the page becomes visible again, and releases it on leave. `packages/shared/src/lib/wakeLock.ts` is the helper the
+  provider recorder's wake lock moved into (re-exported from `audioCapture.ts`). Unsupported or refused: silently
+  nothing. The guidance step gains "Se a tela bloquear ou a página fechar, abra o link de novo — você volta direto para a
+  consulta."
+
+## 15. Audio-only degradation (F-41)
+
+- **Quality (pure `ownRoomQuality.ts`).** Both sides sample `getStats` every 2 s on their outgoing video
+  (`RoomPeer.stats()`; `sampleFrom`). A sample is poor when loss is above 10 %, RTT above 600 ms, available bitrate
+  under 150 kbps, or the limitation reason is `bandwidth` with frames stalled. Poor for 8 s pauses the video; after an
+  automatic pause, good for 20 s resumes it. While the video is not being sent (automatic pause, manual "Só áudio",
+  camera off) the sample reads loss and RTT from the audio stream and ignores the bitrate estimate (audio-only traffic cannot lift it
+  above 150 kbps), so a paused video does not look stalled or bandwidth-starved forever and can resume.
+- **Effect.** `RoomPeer.setVideoSending(false)` is `sender.replaceTrack(null)`: no renegotiation, the local preview
+  stays on. Audio is never paused by this logic.
+- **Manual "Só áudio"** is a pill button beside the microphone and camera buttons (only with a camera). It pauses video
+  the same way and never resumes by itself. The camera button stays independent; camera off blocks the automatic resume.
+- **Telling the other side.** `SetVideoPaused(paused, automatic)`, relayed as `VideoPaused`, not stored. The sender sees
+  "Conexão fraca — vídeo pausado para manter o áudio" (automatic only); the receiver sees a name tile over the video
+  with "Vídeo de {nome} pausado pela conexão" or "{nome} está só com áudio" (manual). Cleared when the peer joins or
+  leaves; re-told after each reconnection. The patient's older "no camera" notice key is now `ownRoom.call.noCamera`.
+
+## 16. Server changes (H2-2)
+
+`PublicRoomView.Returning` (set in `RoomService.ViewAsync` from `AdmittedAt`, no extra query), the hub methods and events
+of section 6, and `ILogger<RoomHub>` in the hub. Relays still happen only when the pair is admitted, and the sender never
+gets an echo. No migration, no audit action, no new data.
+
+## 17. External-tool fallback (F-43)
+
+Goal: switching from the own room to an external tool mid-session keeps everything already captured.
+
+- **Provider.** In the room call panel, once the patient is in the call, the link-button "Com dificuldade? Continue na sua
+  ferramenta de sempre" opens a dialog: "Capturar a aba da chamada" (only where the browser can capture a tab) or "Pelo
+  viva-voz". Choosing one is the confirmation (it keeps the click's user activation for the tab picker).
+  - **Recording running:** `switchMethod(target)`, the existing path: same recording, same consent, the partial
+    transcript kept, `recording_source_switched` audited. The external state is set only if the switch fully took effect
+    (`switchMethod` now resolves `true` or `false`); on failure or a cancelled picker nothing changes and the patient is
+    not told.
+  - **No recording:** only the method selection changes.
+  - The room stays open. The panel then says "Sessão continuando em ferramenta externa" with "Voltar para a sala"
+    (`switchMethod("room")` when recording, and `MoveToExternal(false)`). The provider may also "Sair da sala".
+  - While external, ruling M2 is suspended (section 7) and the room's mic button mutes only the call, not the recording.
+- **Hub.** `MoveToExternal(external)` (provider only) is relayed to the patient as `MovedToExternal(external)`. The
+  provider's hook re-sends the current flag after every accepted `Join` once it was ever used, and re-sends `true` on
+  every `PeerJoined("patient")`, so a patient who reopened the page gets the notice back.
+- **Patient.** `true` shows "{profissional} vai continuar a consulta por outra ferramenta — aguarde o contato. Você pode
+  deixar esta página aberta." in the call and in the waiting view; `false` clears it at once; it also clears when a new
+  provider connection reaches connected without a new `true`.
+- **Log only.** `room_moved_external` with the room id and the flag; no audit action, because the switch itself is already
+  audited. The server also logs `room_video_paused` (room id and the `paused`/`automatic` flags) when a side reports a
+  video pause (section 15). The client logs nothing.
+
+## 18. Mute, sticky video and hint
+
+- **Mute.** `AudioMixer.setGain(id, value)` (chapter 45) and `useLiveRecorder.setMicrophoneMuted(muted)` set the
+  microphone source's gain to 0 or 1; the choice is kept in a ref and re-applied after every microphone add (start,
+  resume, share again, method switch), so it survives a switch. The remote source is untouched: the patient's voice keeps
+  being recorded. The call's mic button drives both the call track and this, but the recording is muted only when it is
+  the room's recording (source `room`, or planned as `room`) and not while external; a dictation or an external-tool
+  recording keeps the microphone. While muted and recording the recording card says "Seu microfone está mudo — a voz do
+  paciente continua sendo gravada" and the "Você" meter reads zero. The room panel's own note reads "Microfone desligado:
+  o paciente não ouve você pela sala."
+- **Sticky call video.** The room column in Sessão ao vivo is `sticky` at the top on wide screens (below the red online
+  banner when it shows) and in flow on narrow screens.
+- **Hint.** Under "Iniciar gravação" with the room as the source: "Grava sua voz e o áudio do paciente pela sala."

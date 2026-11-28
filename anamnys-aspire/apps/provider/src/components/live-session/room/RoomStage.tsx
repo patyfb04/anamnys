@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Video } from "lucide-react";
 import type { RoomIce } from "@anamnys/shared/api/ownRoom";
 import { stopStream, type LocalMedia } from "@anamnys/shared/lib/ownRoomMedia";
-import RoomCallPanel from "./RoomCallPanel";
+import RoomCallPanel, { type ExternalTarget } from "./RoomCallPanel";
 import RoomPrejoin from "./RoomPrejoin";
 
 interface Props {
@@ -18,12 +18,19 @@ interface Props {
   onSoundBlockedChange: (blocked: boolean) => void;
   onEnded: () => void;
   onClose: () => void;
+  // F-43 and the mute (see RoomCallPanel).
+  external: boolean;
+  canCaptureTab: boolean;
+  onMoveExternal: (target: ExternalTarget) => void;
+  onBackToRoom: () => void;
+  onMicMutedChange: (muted: boolean) => void;
 }
 
 // The left side of Sessão ao vivo while "Sala Anamnys" is open: the pre-join check, then the call. Owns the local
 // camera and microphone and stops them when it goes away (leave, end, closing the panel, leaving the page).
 export default function RoomStage(props: Props) {
   const { appointmentId, roomId, ice, patientName, recording, onRemoteChange, onActiveChange, onSoundBlockedChange, onEnded, onClose } = props;
+  const { external, canCaptureTab, onMoveExternal, onBackToRoom, onMicMutedChange } = props;
   const { t } = useTranslation();
   const [step, setStep] = useState<"check" | "call">("check");
   const [media, setMedia] = useState<LocalMedia | null>(null);
@@ -59,6 +66,11 @@ export default function RoomStage(props: Props) {
         onSoundBlockedChange={onSoundBlockedChange}
         onEnded={onEnded}
         onClose={onClose}
+        external={external}
+        canCaptureTab={canCaptureTab}
+        onMoveExternal={onMoveExternal}
+        onBackToRoom={onBackToRoom}
+        onMicMutedChange={onMicMutedChange}
       />
     );
   }

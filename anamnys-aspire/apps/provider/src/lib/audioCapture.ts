@@ -435,6 +435,13 @@ export class AudioMixer {
     entry.source.stop();
   }
 
+  // Sets one source's gain on the bus (0 mutes it, 1 is its normal level); the chain and the other sources are untouched.
+  // No-op for a source not in the mixer: the caller re-applies it when that source is added.
+  setGain(id: string, value: number): void {
+    const entry = this.entries.get(id);
+    if (entry) entry.gain.gain.value = value;
+  }
+
   has(id: string): boolean {
     return this.entries.has(id);
   }
@@ -460,37 +467,4 @@ export class AudioMixer {
 // ---------------------------------------------------------------------------------------------------------------
 // Screen Wake Lock
 
-// Keeps the screen awake while recording where the browser supports it; re-acquire after the page is visible
-// again (the browser releases it when the page is hidden).
-export function createWakeLock() {
-  let sentinel: WakeLockSentinel | null = null;
-  // One request at a time: overlapping acquire() calls share it, so no sentinel is left unreleased.
-  let pending: Promise<void> | null = null;
-  let wanted = false;
-  return {
-    acquire: (): Promise<void> => {
-      wanted = true;
-      if (sentinel && !sentinel.released) return Promise.resolve();
-      if (pending) return pending;
-      if (!("wakeLock" in navigator) || document.visibilityState !== "visible") return Promise.resolve();
-      pending = (async () => {
-        try {
-          const s = await navigator.wakeLock.request("screen");
-          if (!wanted) void s.release().catch(() => undefined);
-          else sentinel = s;
-        } catch {
-          // Denied (battery saver, permissions policy): recording goes on without it.
-        } finally {
-          pending = null;
-        }
-      })();
-      return pending;
-    },
-    release: (): void => {
-      wanted = false;
-      const s = sentinel;
-      sentinel = null;
-      if (s && !s.released) void s.release().catch(() => undefined);
-    },
-  };
-}
+export { createWakeLock } from "@anamnys/shared/lib/wakeLock";

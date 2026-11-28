@@ -247,7 +247,11 @@ constraints), connects it through its own `GainNode`; `remove(id)` disconnects a
 level per kind (`AnalyserNode` per source); `close()` removes everything. A closed flag makes a late `add` stop its
 source and throw, so no track outlives the chain. The `AudioContext` and the worklet are never restarted.
 `onEnded` fires once when the track ends on its own, never after `stop()`, and fires at once if the track had already
-ended.
+ended. `setGain(id, value)` (H2-2) sets the gain of one source's own `GainNode` and does nothing for an unknown id;
+the recorder uses it to mute the microphone (`useLiveRecorder.setMicrophoneMuted`: gain 0 or 1, kept in a ref and
+re-applied after every microphone add, so a mute survives resume, share again and method switch), while the call source,
+the worklet and the chunking stay as they are. The mute applies only to a recording from the own room (chapter 48,
+section 18).
 
 **How Group H2's own-room remote track plugs in:** H2 adds one more factory, `remoteTrackSource(track)`, that wraps the
 remote participant's `MediaStreamTrack` in a `streamSource` (kind `call`) and gives it its own id; the hook then calls

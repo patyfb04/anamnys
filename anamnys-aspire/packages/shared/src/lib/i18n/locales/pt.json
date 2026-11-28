@@ -1563,7 +1563,12 @@
       "tab": "Mantenha esta aba aberta e a tela ligada durante toda a consulta.",
       "headphones": "Use fones de ouvido, se puder: evitam eco e protegem a sua privacidade.",
       "place": "Escolha um lugar reservado e silencioso.",
+      "reopen": "Se a tela bloquear ou a página fechar, abra o link de novo — você volta direto para a consulta.",
       "enter": "Entrar na sala de espera"
+    },
+    "rejoin": {
+      "title": "Voltando para a consulta…",
+      "check": "Verificar câmera e microfone"
     },
     "waiting": {
       "title": "Sala de espera",
@@ -1579,7 +1584,12 @@
       "selfView": "Sua imagem",
       "you": "Você",
       "noVideo": "{{provider}} está sem vídeo",
-      "audioOnly": "Você está só com áudio.",
+      "noCamera": "Você está só com áudio.",
+      "audioOnly": "Só áudio",
+      "videoPausedAuto": "Conexão fraca — vídeo pausado para manter o áudio",
+      "remoteVideoPausedAuto": "Vídeo de {{name}} pausado pela conexão",
+      "remoteAudioOnly": "{{name}} está só com áudio",
+      "movedExternal": "{{provider}} vai continuar a consulta por outra ferramenta — aguarde o contato. Você pode deixar esta página aberta.",
       "micOff": "Desligar microfone",
       "micOn": "Ligar microfone",
       "cameraOff": "Desligar câmera",
@@ -1640,7 +1650,19 @@
       "notOpen": "A sala desta consulta não está aberta agora.",
       "failed": "Não foi possível entrar na sala desta consulta.",
       "audioOnly": "Você está só com áudio, sem câmera.",
-      "micMutedNote": "O microfone desligado vale para a chamada: o paciente não ouve você. Se a gravação estiver ativa, ela continua captando o seu microfone.",
+      "micMutedNote": "Microfone desligado: o paciente não ouve você pela sala.",
+      "mutedRecording": "Seu microfone está mudo — a voz do paciente continua sendo gravada",
+      "recordHint": "Grava sua voz e o áudio do paciente pela sala.",
+      "remoteVideoPausedAuto": "Vídeo de {{name}} pausado pela conexão",
+      "remoteAudioOnly": "{{name}} está só com áudio",
+      "external": {
+        "open": "Com dificuldade? Continue na sua ferramenta de sempre",
+        "body": "Abra sua ferramenta e chame o paciente.",
+        "capture": "Capturar a aba da chamada",
+        "speaker": "Pelo viva-voz",
+        "active": "Sessão continuando em ferramenta externa",
+        "back": "Voltar para a sala"
+      },
       "patientSeesRecording": "O paciente vê \"Gravando para transcrição\"",
       "remoteLost": "O áudio do paciente não está chegando (ele saiu ou a conexão caiu). A gravação continua só com o seu microfone e volta a incluir o paciente quando ele reconectar.",
       "startNeedsRoom": "Abra a sala para gravar pela Sala Anamnys.",

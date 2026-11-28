@@ -121,6 +121,8 @@ export function useLiveRecorder() {
   const roomRemote = useRef<MediaStream | null>(null);
   // The remote audio track mixed by setRoomRemote (only to skip re-mixing the same track).
   const roomTrackId = useRef<string | null>(null);
+  // The own room's mic button: the provider's microphone is silent in the recording (gain 0); the call audio is not.
+  const micMuted = useRef(false);
 
   const go = useCallback((s: LiveState) => {
     stateRef.current = s;
@@ -287,6 +289,8 @@ export function useLiveRecorder() {
   const mix = useCallback(async (mixer: AudioMixer, mic: AudioSource | null, call: AudioSource | null) => {
     if (mic) {
       await mixer.add(mic);
+      // A microphone added later (resume, share again, method switch) keeps the mute.
+      mixer.setGain(MIC, micMuted.current ? 0 : 1);
       micLost.current = false;
       mic.onEnded(microphoneEnded);
     }
@@ -479,6 +483,13 @@ export function useLiveRecorder() {
     syncRoomRemote();
   }, [syncRoomRemote]);
 
+  // The own room's mic button (spec 2026-11-26 §7): the microphone source's gain goes to 0 or 1; the worklet, the
+  // chunking and the call source are untouched. Kept for a microphone added later and for the next recording.
+  const setMicrophoneMuted = useCallback((muted: boolean) => {
+    micMuted.current = muted;
+    audio.current?.mixer.setGain(MIC, muted ? 0 : 1);
+  }, []);
+
   // "Retomar" after a manual pause and "Retomar?" after the browser suspended the recording.
   const resume = useCallback(async () => {
     const a = audio.current;
@@ -569,12 +580,14 @@ export function useLiveRecorder() {
   }, [announcePending, mix, step, setSwitching]);
 
   // "Trocar método": pause, swap the call source and the microphone constraints, tell the server, continue the
-  // same recording.
-  const switchMethod = useCallback(async (target: RecordingSource) => {
+  // same recording. Resolves true only when the new method took effect (in the mixer and told to the server); false
+  // when it did not start (busy, same method, not a session) or failed and the recording stays on (or recovers to) the
+  // previous method, or only part of the new method joined (pending until Retomar / Compartilhar de novo).
+  const switchMethod = useCallback(async (target: RecordingSource): Promise<boolean> => {
     const from = currentSource.current;
     const a = audio.current;
-    if (!a || switching.current || stopping.current || target === from || !isOnlineSource(target) || opts.current?.mode !== "session") return;
-    if (!isCaptureState(stateRef.current)) return;
+    if (!a || switching.current || stopping.current || target === from || !isOnlineSource(target) || opts.current?.mode !== "session") return false;
+    if (!isCaptureState(stateRef.current)) return false;
     const g = generation.current;
     // Stopped, restarted or torn down meanwhile: the new media is dropped and the held audio left alone.
     const gone = () => generation.current !== g || audio.current !== a || stopping.current;
@@ -592,9 +605,9 @@ export function useLiveRecorder() {
           call = await displayAudioSource();
         } catch (e) {
           if (!gone()) setSourceError(shareErrorCode(e));
-          return;
+          return false;
         }
-        if (gone()) { drop(); return; }
+        if (gone()) { drop(); return false; }
       }
       // The own room's call audio, when the call is up; without it the room records the microphone alone.
       if (target === "room") {
@@ -605,7 +618,7 @@ export function useLiveRecorder() {
       a.node.port.postMessage("pause");
       if (a.ctx.state !== "running") {
         await a.ctx.resume().catch(() => undefined);
-        if (gone()) { drop(); return; }
+        if (gone()) { drop(); return false; }
       }
       // Release the old microphone before opening the new one: a device still open keeps its processing
       // (echo cancellation) for the next request.
@@ -614,7 +627,7 @@ export function useLiveRecorder() {
         mic = await openMicrophone(target);
       } catch (e) {
         drop();
-        if (gone()) return;
+        if (gone()) return false;
         setSourceError(microphoneErrorCode(e));
         // Stay on the previous method with its own microphone.
         let previous: AudioSource | null = null;
@@ -623,14 +636,14 @@ export function useLiveRecorder() {
         } catch {
           previous = null;
         }
-        if (gone()) { previous?.stop(); return; }
+        if (gone()) { previous?.stop(); return false; }
         if (previous) {
           try { await mix(a.mixer, previous, null); } catch { previous = null; }
         }
         if (!previous && !gone()) { micLost.current = true; suspendAfter = true; }
-        return;
+        return false;
       }
-      if (gone()) { drop(); return; }
+      if (gone()) { drop(); return false; }
       a.mixer.remove(CALL);
       const m = mic, c = call;
       mic = null;
@@ -638,7 +651,7 @@ export function useLiveRecorder() {
       try {
         await mix(a.mixer, m, c);
       } catch {
-        if (gone()) return;
+        if (gone()) return false;
         const micIn = a.mixer.has(MIC);
         const callIn = a.mixer.has(CALL);
         if (!micIn && !callIn) {
@@ -646,7 +659,7 @@ export function useLiveRecorder() {
           micLost.current = true;
           if (from === "online_capture") shareLostAfter = true;
           else suspendAfter = true;
-          return;
+          return false;
         }
         // Part of the new method joined. It is announced to the server only when recording continues
         // (Retomar / Compartilhar de novo), and never microphone-only for the capture method.
@@ -658,13 +671,13 @@ export function useLiveRecorder() {
           suspendAfter = true;
         }
         if (target === "online_capture" && !callIn) shareLostAfter = true;
-        return;
+        return false;
       }
-      if (gone()) return;
+      if (gone()) return false;
       // Only now, with the new media in the mixer, does the server hear about the switch.
       const told = await announce(target, gone);
-      if (told === "gone") return;
-      if (told === "forbidden") { fail("forbidden"); return; }
+      if (told === "gone") return false;
+      if (told === "forbidden") { fail("forbidden"); return false; }
       if (told === "invalid") {
         // The server refused: drop the new media and fall back to the previous method's recovery paths.
         a.mixer.remove(MIC);
@@ -673,7 +686,7 @@ export function useLiveRecorder() {
         setSourceError("switch_failed");
         if (from === "online_capture") shareLostAfter = true;
         else suspendAfter = true;
-        return;
+        return false;
       }
       noteSource(target);
       pendingAnnounce.current = false;
@@ -681,6 +694,7 @@ export function useLiveRecorder() {
       setSwitching(false);
       step("switched");
       void pump();
+      return true;
     } finally {
       if (switching.current) {
         setSwitching(false);
@@ -763,7 +777,8 @@ export function useLiveRecorder() {
     }
     const id = setInterval(() => {
       const l = audio.current?.mixer.levels() ?? {};
-      setLevels({ mic: l.microphone ?? 0, call: l.call ?? null });
+      // A muted microphone reads as silent: it is not reaching the recording.
+      setLevels({ mic: micMuted.current ? 0 : l.microphone ?? 0, call: l.call ?? null });
     }, LEVEL_POLL_MS);
     return () => clearInterval(id);
   }, [state]);
@@ -810,6 +825,6 @@ export function useLiveRecorder() {
 
   return {
     state, connection, elapsedMs, level, levels, source, sourceError, error, noteId, busy, remoteLost,
-    start, pause, resume, stop, reset, reshare, switchMethod, setRoomRemote,
+    start, pause, resume, stop, reset, reshare, switchMethod, setRoomRemote, setMicrophoneMuted,
   };
 }

@@ -1065,6 +1065,7 @@ POST {{Server_HostAddress}}/api/phi/appointments/00000000-0000-0000-0000-0000000
 ### 200 { state, opensAt, providerName } — nothing about the patient before the date of birth is verified. With this link's room
 ### cookie (verified through this link, room not ended) also { roomId, recordingConsentPending } (a reload skips the date-of-birth
 ### step; pending = a session recording would be refused by the consent gate). Without such a pass both fields are absent.
+### With such a pass and the patient already admitted (room not ended) also returning: true (fast rejoin); otherwise absent.
 GET {{Server_HostAddress}}/api/public/room/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 
 ###
@@ -1085,4 +1086,8 @@ GET {{Server_HostAddress}}/api/public/room/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 ### Signalling hub /hubs/room (SignalR; not callable from this file). Provider: provider session cookie. Patient: the room cookie and
 ### ?role=patient. Without a matching credential the negotiate answers 401. The admitted patient gets Recording(bool) (provider's
 ### SetRecording, or a session recording of the appointment open on the server). Contract: .superpowers/sdd/2026-11-21-own-room-call/task-2-report.md.
+### H2-2: Offer(sdp, restart) relays Offer(sdp, restart) (restart is required: pass false for a first offer; SignalR binds by argument count); SetVideoPaused(paused, automatic) (either role, only during a call:
+### ok | not_joined | not_admitted) relays VideoPaused(paused, automatic) to the other seat; MoveToExternal(external) (provider only:
+### ok | not_joined | not_admitted | forbidden; true = moved to an external tool, false = back in the room) relays
+### MovedToExternal(external) to the patient.
 POST {{Server_HostAddress}}/hubs/room/negotiate?negotiateVersion=1&role=patient

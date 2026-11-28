@@ -324,6 +324,87 @@ public class PublicRoomEndpointsTests(SharedAppHostFixture fixture)
     }
 
     [Fact]
+    public async Task GetRoom_CookieAndAdmitted_ReturnsReturningTrue()
+    {
+        // Arrange
+        await using var s = await RoomScene.CreateAsync(fixture, Ct);
+        var (token, cookie) = await VerifiedAsync(s);
+        await s.Db.ExecuteAsync("""UPDATE "RoomSessions" SET "AdmittedAt" = @at WHERE "AppointmentId" = @a""", Ct,
+            ("a", s.Appointment), ("at", InWindow.ToUniversalTime()));
+        await using var db = s.CreateDbContext();
+
+        // Act
+        var view = await ExecuteAsync(http => PublicRoomEndpoints.ViewAsync(http, db, Options, token, InWindow, Ct, s.DataProtection), cookie);
+
+        // Assert
+        view.Json.GetProperty("returning").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task GetRoom_CookieNotAdmitted_OmitsReturning()
+    {
+        // Arrange
+        await using var s = await RoomScene.CreateAsync(fixture, Ct);
+        var (token, cookie) = await VerifiedAsync(s);
+        await using var db = s.CreateDbContext();
+
+        // Act
+        var view = await ExecuteAsync(http => PublicRoomEndpoints.ViewAsync(http, db, Options, token, InWindow, Ct, s.DataProtection), cookie);
+
+        // Assert
+        view.Json.TryGetProperty("roomId", out _).Should().BeTrue();
+        view.Json.TryGetProperty("returning", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task GetRoom_RoomEnded_OmitsReturning()
+    {
+        // Arrange
+        await using var s = await RoomScene.CreateAsync(fixture, Ct);
+        var (token, cookie) = await VerifiedAsync(s);
+        await s.Db.ExecuteAsync("""UPDATE "RoomSessions" SET "AdmittedAt" = @at WHERE "AppointmentId" = @a""", Ct,
+            ("a", s.Appointment), ("at", InWindow.ToUniversalTime()));
+        await using var db = s.CreateDbContext();
+        Task<Answer> View() =>
+            ExecuteAsync(http => PublicRoomEndpoints.ViewAsync(http, db, Options, token, InWindow, Ct, s.DataProtection), cookie);
+        var beforeEnd = await View();
+        await s.Db.ExecuteAsync("""UPDATE "RoomSessions" SET "EndedAt" = @at WHERE "AppointmentId" = @a""", Ct,
+            ("a", s.Appointment), ("at", InWindow.ToUniversalTime()));
+
+        // Act
+        var afterEnd = await View();
+
+        // Assert: the same cookie gave returning before the end, so the cookie path was exercised and only the end removes it.
+        beforeEnd.Json.GetProperty("returning").GetBoolean().Should().BeTrue();
+        afterEnd.Json.TryGetProperty("returning", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task GetRoom_NoCookie_OmitsReturning()
+    {
+        // Arrange
+        await using var s = await RoomScene.CreateAsync(fixture, Ct);
+        var (token, _) = await VerifiedAsync(s);
+        await s.Db.ExecuteAsync("""UPDATE "RoomSessions" SET "AdmittedAt" = @at WHERE "AppointmentId" = @a""", Ct,
+            ("a", s.Appointment), ("at", InWindow.ToUniversalTime()));
+        await using var db = s.CreateDbContext();
+
+        // Act
+        var view = await ExecuteAsync(http => PublicRoomEndpoints.ViewAsync(http, db, Options, token, InWindow, Ct, s.DataProtection));
+
+        // Assert
+        view.Json.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("state", "opensAt", "providerName");
+    }
+
+    private static async Task<(string Token, string Cookie)> VerifiedAsync(RoomScene s)
+    {
+        var token = await s.IssueLinkAsync(Ct);
+        await using var db = s.CreateDbContext();
+        var verified = await ExecuteAsync(http => PublicRoomEndpoints.VerifyAsync(http, db, Options, s.DataProtection, token, new(Birth), InWindow, Ct));
+        return (token, CookieValue(verified));
+    }
+
+    [Fact]
     public async Task Verify_AfterTheWindowCloses_Is409Expired()
     {
         // Arrange

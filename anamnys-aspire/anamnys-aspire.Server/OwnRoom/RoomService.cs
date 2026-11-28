@@ -340,7 +340,12 @@ public static class RoomService
         var view = new PublicRoomView(RoomRules.ApiState(evaluation.State), evaluation.OpensAt, row.ProviderName);
         if (pass is not null && room.EndedAt is null && PassMatches(room, pass))
         {
-            view = view with { RoomId = room.Id, RecordingConsentPending = await ConsentPendingAsync(db, row, now, ct) };
+            view = view with
+            {
+                RoomId = room.Id,
+                RecordingConsentPending = await ConsentPendingAsync(db, row, now, ct),
+                Returning = room.AdmittedAt is not null ? true : null,
+            };
         }
         return new PublicRoomResult(PublicRoomOutcome.Ok, evaluation, View: view);
     }

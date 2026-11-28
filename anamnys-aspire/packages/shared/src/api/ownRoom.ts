@@ -32,6 +32,8 @@ export interface PublicRoomView {
   providerName: string;
   roomId?: string;
   recordingConsentPending?: boolean;
+  // true when the patient already joined this room before (a reload or a return after leaving).
+  returning?: boolean;
 }
 
 export interface RoomVerified {

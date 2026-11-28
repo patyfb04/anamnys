@@ -69,7 +69,7 @@ function LiveSessionPage() {
   const { t } = useTranslation();
   const { patientId, appointmentId: searchAppointmentId, method: searchMethod } = Route.useSearch();
   const recorder = useLiveRecorder();
-  const { setRoomRemote: recorderRoomRemote, switchMethod: recorderSwitchMethod } = recorder;
+  const { setRoomRemote: recorderRoomRemote, switchMethod: recorderSwitchMethod, setMicrophoneMuted: recorderMicMuted } = recorder;
   const [patient, setPatient] = useState<PickedPatient | null>(null);
   const [appointmentId, setAppointmentId] = useState("");
   const [format, setFormat] = useState<LiveNoteFormat>("DAP");
@@ -100,7 +100,16 @@ function LiveSessionPage() {
   const [roomSoundBlocked, setRoomSoundBlocked] = useState(false);
   // The mode of the recording in progress: only a session recording shows "Gravando para transcrição" to the patient.
   const [recordingMode, setRecordingMode] = useState<LiveMode>("session");
-  const chosenMethod = effectiveMethod(method, support, roomOffered && place === "online", !!openRoom);
+  // F-43: the session goes on in the provider's usual tool; the room stays open beside as a backup.
+  const [roomExternal, setRoomExternal] = useState(false);
+  // The room's mic button is off: the recording mutes the provider's microphone too (not while external: the room's
+  // mute then only keeps the patient from hearing the provider twice).
+  const [roomMicMuted, setRoomMicMuted] = useState(false);
+  // A switch to the external tool is running (roomExternal is set only once it took effect).
+  const [externalPending, setExternalPending] = useState(false);
+  // The room's call carries the session: the speaker method gives way to it (ruling M2). Not while external.
+  const roomCarriesCall = !!openRoom && !roomExternal && !externalPending;
+  const chosenMethod = effectiveMethod(method, support, roomOffered && place === "online", roomCarriesCall);
   const source = sourceFor(mode, place, chosenMethod);
   const roomNeedsCall = source === "room" && !openRoom;
   // Recording from the room needs the call open (its audio is the patient's side).
@@ -190,6 +199,9 @@ function LiveSessionPage() {
     setRoomRemoteLive(false);
     setRoomActive(false);
     setRoomSoundBlocked(false);
+    setRoomExternal(false);
+    setExternalPending(false);
+    setRoomMicMuted(false);
   }, [openRoom, refreshRoomView]);
   const roomEnded = useCallback(() => {
     if (openRoom) refreshRoomView(openRoom.appointmentId);
@@ -224,7 +236,7 @@ function LiveSessionPage() {
   // A speaker-method recording begun before the room opened (ruling M2: never speaker plus room on the same microphone).
   // Once the patient's stream is live and the recording runs (also right after a resume), it switches to the room through
   // the usual switch, once per open room. Until then, or if that switch fails, the panel warns and offers the switch.
-  const speakerWithRoom = mustLeaveSpeaker(recorder.source, !!openRoom);
+  const speakerWithRoom = mustLeaveSpeaker(recorder.source, roomCarriesCall);
   const autoSwitchTried = useRef(false);
   const autoSwitching = useRef(false);
   useEffect(() => {
@@ -247,6 +259,61 @@ function LiveSessionPage() {
       autoSwitching.current = false;
     }
   }, [recorder.source, openRoom, t]);
+
+  // F-43 (spec 2026-11-26 §6): a running recording switches through the usual switch (same recording, same consent, the
+  // partial transcript kept, audited by the server); without one only the method selection changes. The room is
+  // neither left nor ended. Called from the dialog's click, so the tab-share picker keeps its activation.
+  // Only a switch that took effect changes the state (and so what the patient is told): a cancelled share picker, a
+  // microphone error, a busy recorder or a refusal leave the recording, the panel and the patient as they were (the
+  // recording panel shows the error). A dictation has nothing to switch: only the notice changes.
+  const recordingSwitchable = capturing && recordingMode === "session";
+  const moveRoomExternal = useCallback((target: "online_capture" | "online_speaker") => {
+    if (!recordingSwitchable) {
+      if (!capturing) setMethod(target === "online_capture" ? "capture" : "speaker");
+      setRoomExternal(true);
+      return;
+    }
+    if (recorder.source === target) {
+      setRoomExternal(true);
+      return;
+    }
+    // While the switch runs the room no longer "carries" the call, so the M2 auto-switch cannot pull a just-switched
+    // speaker recording back to the room before roomExternal is set.
+    setExternalPending(true);
+    // A rejection counts as a failed switch: no state change.
+    void recorderSwitchMethod(target)
+      .then((ok) => {
+        if (ok) {
+          setMethod(target === "online_capture" ? "capture" : "speaker");
+          setRoomExternal(true);
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => setExternalPending(false));
+  }, [capturing, recordingSwitchable, recorder.source, recorderSwitchMethod]);
+  const backToRoom = useCallback(() => {
+    if (!recordingSwitchable || recorder.source === "room") {
+      if (!capturing) setMethod("room");
+      setRoomExternal(false);
+      return;
+    }
+    void recorderSwitchMethod("room")
+      .then((ok) => {
+        if (ok) {
+          setMethod("room");
+          setRoomExternal(false);
+        }
+      })
+      .catch(() => undefined);
+  }, [capturing, recordingSwitchable, recorder.source, recorderSwitchMethod]);
+
+  // The room's mic button also mutes the provider's microphone in the recording (the patient's audio goes on), when the
+  // recording is the room's (the one running, or the one "Iniciar gravação" would start). A dictation, or a recording
+  // from an external tool, keeps the microphone: the room's mute is then only the call's.
+  const recordingMuted = roomMicMuted && !roomExternal && (capturing ? recorder.source === "room" : source === "room");
+  useEffect(() => {
+    recorderMicMuted(recordingMuted);
+  }, [recordingMuted, recorderMicMuted]);
 
   // In-app navigation asks through a modal; closing or reloading the tab gets the browser's own prompt. A live room
   // call asks too (leaving the page leaves the call); its end screens do not.
@@ -302,7 +369,7 @@ function LiveSessionPage() {
           onMethodChange={setMethod}
           support={support}
           roomAvailable={roomOffered}
-          roomOpen={!!openRoom}
+          roomOpen={roomCarriesCall}
           roomDetail={roomEntry}
           locked={locked}
         />
@@ -321,12 +388,23 @@ function LiveSessionPage() {
         busy={recorder.busy}
         support={support}
         roomAvailable={!!openRoom && roomRemoteLive}
-        roomOpen={!!openRoom}
+        roomOpen={roomCarriesCall}
         remoteLost={recorder.remoteLost}
         remoteSilent={!!openRoom && roomSoundBlocked}
         speakerWithRoom={speakerWithRoom}
         onReshare={() => void recorder.reshare()}
-        onSwitch={(target) => void recorder.switchMethod(target)}
+        onSwitch={(target) => {
+          // Back to the room from here is "Voltar para a sala" too (the patient's notice clears), once it took effect.
+          void recorder
+            .switchMethod(target)
+            .then((ok) => {
+              if (ok && target === "room") {
+                setMethod("room");
+                setRoomExternal(false);
+              }
+            })
+            .catch(() => undefined);
+        }}
         onResume={() => void recorder.resume()}
         onEnd={() => void recorder.stop()}
       />
@@ -336,6 +414,12 @@ function LiveSessionPage() {
         elapsedMs={recorder.elapsedMs}
         level={recorder.level}
         canStart={canStart}
+        startNote={source === "room" ? t("ownRoom.provider.recordHint") : undefined}
+        notice={
+          recordingMuted && capturing ? (
+            <p role="status" className="mt-3 text-body-sm text-error">{t("ownRoom.provider.mutedRecording")}</p>
+          ) : undefined
+        }
         startHint={
           patient && !canStart
             ? t(canStartMode && roomNeedsCall ? "ownRoom.provider.startNeedsRoom" : "recordingConsent.session.confirmRequired")
@@ -416,8 +500,15 @@ function LiveSessionPage() {
           split ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : "lg:grid-cols-3"
         }`}
       >
+        {/* Sticky on wide screens: the call stays in view while the provider scrolls the note (below the online
+            banner when it shows); in flow on narrow screens. */}
         {split && openRoom && patient && (
-          <div key="room" className="flex flex-col gap-6 lg:row-span-2">
+          <div
+            key="room"
+            className={`flex flex-col gap-6 lg:sticky lg:z-10 lg:row-span-2 lg:self-start ${
+              capturing && recorder.source && isOnlineSource(recorder.source) ? "lg:top-16" : "lg:top-0"
+            }`}
+          >
             <RoomStage
               key={openRoom.roomId}
               appointmentId={openRoom.appointmentId}
@@ -430,6 +521,11 @@ function LiveSessionPage() {
               onSoundBlockedChange={setRoomSoundBlocked}
               onEnded={roomEnded}
               onClose={closeRoom}
+              external={roomExternal}
+              canCaptureTab={support.tab}
+              onMoveExternal={moveRoomExternal}
+              onBackToRoom={backToRoom}
+              onMicMutedChange={setRoomMicMuted}
             />
           </div>
         )}

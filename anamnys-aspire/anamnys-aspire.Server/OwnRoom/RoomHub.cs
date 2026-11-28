@@ -22,7 +22,8 @@ public sealed record RoomAck(string Status);
 // A participant coming back on a new connection (same provider; a patient with the same link) takes its own seat over.
 [Authorize(AuthenticationSchemes = $"{AuthSchemes.ProviderCookie},{RoomPassHandler.SchemeName}")]
 public sealed class RoomHub(
-    AnamnysDbContext db, OwnRoomOptions options, TurnCredentials turn, RoomPresence presence, RoomSignals signals, TimeProvider clock) : Hub
+    AnamnysDbContext db, OwnRoomOptions options, TurnCredentials turn, RoomPresence presence, RoomSignals signals, TimeProvider clock,
+    ILogger<RoomHub> logger) : Hub
 {
     public const string Ok = "ok";
     public const string NotFound = "not_found";
@@ -177,12 +178,53 @@ public sealed class RoomHub(
         return new RoomAck(Ok);
     }
 
-    // Relayed to the other seat: ok | not_joined | not_admitted (nothing crosses before admission) | no_peer.
-    public Task<RoomAck> Offer(string sdp) => RelayAsync(RoomEvents.Offer, sdp);
+    // Relayed to the other seat: ok | not_joined | not_admitted (nothing crosses before admission) | no_peer. The offer
+    // carries whether it is an ICE restart on the live connection (the patient then renegotiates instead of starting over).
+    // SignalR binds arguments by count, so a default value does not make the flag optional: clients always send both.
+    public Task<RoomAck> Offer(string sdp, bool restart) => RelayAsync(RoomEvents.Offer, sdp, restart);
 
     public Task<RoomAck> Answer(string sdp) => RelayAsync(RoomEvents.Answer, sdp);
 
     public Task<RoomAck> IceCandidate(RoomIceCandidate candidate) => RelayAsync(RoomEvents.IceCandidate, candidate);
+
+    // Either side says it paused or resumed its outgoing video (automatic: because of the connection; otherwise by choice).
+    // Relayed to the other seat only, only during a call: ok | not_joined | not_admitted. Not stored.
+    public async Task<RoomAck> SetVideoPaused(bool paused, bool automatic)
+    {
+        if (presence.Find(Context.ConnectionId) is not { } here)
+        {
+            return new RoomAck(NotJoined);
+        }
+        if (!here.Room.Pair || here.Room.PeerOf(here.Self.Role) is not { } peer)
+        {
+            return new RoomAck(NotAdmitted);
+        }
+        await Clients.Client(peer.ConnectionId).SendAsync(RoomEvents.VideoPaused, paused, automatic, Ct);
+        logger.LogInformation("room_video_paused {RoomId} paused={Paused} automatic={Automatic}", here.Room.RoomId, paused, automatic);
+        return new RoomAck(Ok);
+    }
+
+    // Provider only: external = true, the provider carries on in an external tool (the room stays open and the patient gets
+    // a notice); external = false, the provider is back in the room (the patient's notice clears). Relayed as
+    // MovedToExternal(external). Nothing is stored: ok | not_joined | not_admitted | forbidden.
+    public async Task<RoomAck> MoveToExternal(bool external)
+    {
+        if (Role != RoomRole.Provider)
+        {
+            return new RoomAck(Forbidden);
+        }
+        if (presence.Find(Context.ConnectionId) is not { } here)
+        {
+            return new RoomAck(NotJoined);
+        }
+        if (!here.Room.Pair || here.Room.Patient is not { } patient)
+        {
+            return new RoomAck(NotAdmitted);
+        }
+        await Clients.Client(patient.ConnectionId).SendAsync(RoomEvents.MovedToExternal, external, Ct);
+        logger.LogInformation("room_moved_external {RoomId} external={External}", here.Room.RoomId, external);
+        return new RoomAck(Ok);
+    }
 
     // Either side reports that its selected candidate pair goes through the TURN relay; the room keeps RelayUsed = true.
     // Only during a call: ok | not_joined | not_admitted (no call: the provider and an admitted patient are not both here).
@@ -205,7 +247,7 @@ public sealed class RoomHub(
         return new RoomAck(Ok);
     }
 
-    private async Task<RoomAck> RelayAsync(string name, object payload)
+    private async Task<RoomAck> RelayAsync(string name, params object[] args)
     {
         if (presence.Find(Context.ConnectionId) is not { } here)
         {
@@ -219,7 +261,7 @@ public sealed class RoomHub(
         {
             return new RoomAck(NoPeer);
         }
-        await Clients.Client(peer.ConnectionId).SendAsync(name, payload, Ct);
+        await Clients.Client(peer.ConnectionId).SendCoreAsync(name, args, Ct);
         return new RoomAck(Ok);
     }
 

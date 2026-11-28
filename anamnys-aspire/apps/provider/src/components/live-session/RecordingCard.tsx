@@ -13,6 +13,10 @@ interface Props {
   canStart: boolean;
   // Why the start button is off, when it is not simply "no patient yet".
   startHint?: string;
+  // What "Iniciar gravação" will record (e.g. the own room's), shown under it before the recording starts.
+  startNote?: string;
+  // A notice about the recording in progress (e.g. the provider's microphone muted by the room).
+  notice?: ReactNode;
   onStart: () => void;
   onPause: () => void;
   onResume: () => void;
@@ -31,7 +35,7 @@ function clock(ms: number): string {
 
 // The recording panel: status pill, large timer, a rolling level meter and the controls.
 export default function RecordingCard(props: Props) {
-  const { state, connection, elapsedMs, level, canStart, startHint, onStart, onPause, onResume, onStop, processing } = props;
+  const { state, connection, elapsedMs, level, canStart, startHint, startNote, notice, onStart, onPause, onResume, onStop, processing } = props;
   const { t } = useTranslation();
   // suspended (by the browser) and share_lost (the call's share stopped) are pauses too; CaptureStatusPanel explains them.
   const live = state === "recording" || state === "paused" || state === "suspended" || state === "share_lost";
@@ -83,6 +87,7 @@ export default function RecordingCard(props: Props) {
         <p className="mt-3 text-body-sm text-error">{t("liveSession.connecting")}</p>
       )}
       {elapsedMs >= WARN_AT_MS && live && <p className="mt-3 text-body-sm text-error">{t("liveSession.warnLimit")}</p>}
+      {live && notice}
 
       <div className="mt-5">
         {processing ?? (
@@ -133,6 +138,7 @@ export default function RecordingCard(props: Props) {
             )}
           </div>
         )}
+        {!processing && !live && startNote && <p className="mt-2 text-body-sm text-onSurfaceVariant">{startNote}</p>}
       </div>
 
       <p className="mt-5 flex items-start gap-2 text-body-sm text-onSurfaceVariant">

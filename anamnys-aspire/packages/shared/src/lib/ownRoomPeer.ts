@@ -22,15 +22,24 @@ export interface RoomPeer {
   readonly connection: RTCPeerConnection;
   readonly closed: boolean;
   // Offerer (provider). Asks to receive audio and video even when this side sends neither (audio-only, no camera).
-  // Call it once per peer: the other side treats a second offer as a new connection (see RoomHubHandlers).
+  // Call it once per peer: a plain offer (restart=false) means a new connection to the other side (see RoomHubHandlers).
   makeOffer: () => Promise<void>;
-  // Answerer (patient).
+  // Offerer (provider): an ICE restart on this same connection. Hands the new offer to onLocalDescription; the caller
+  // sends it with restart=true.
+  restartIce: () => Promise<void>;
+  // Answerer (patient). Safe to call again on the same connection (an ICE restart offer): calls are serialised, so two
+  // never overlap.
   acceptOffer: (sdp: string) => Promise<void>;
   acceptAnswer: (sdp: string) => Promise<void>;
   // Queued until the remote description is set; a candidate the browser rejects is dropped silently.
   addRemoteCandidate: (candidate: RoomIceCandidateDto) => Promise<void>;
   // Whether the selected candidate pair goes through TURN (report it with the hub's ReportRelay); null when unknown.
   usesRelay: () => Promise<boolean | null>;
+  // Sends the local video (on) or stops sending it (off: replaceTrack(null)) without renegotiating. No-op when this
+  // peer has no local video.
+  setVideoSending: (on: boolean) => Promise<void>;
+  // The raw stats entries (never log them); [] when closed or when the browser fails.
+  stats: () => Promise<StatsLike[]>;
   close: () => void;
 }
 
@@ -44,7 +53,20 @@ export function createRoomPeer(options: RoomPeerOptions): RoomPeer {
   let fallbackRemote: MediaStream | null = null;
 
   const local = options.localStream;
-  if (local) local.getTracks().forEach((track) => pc.addTrack(track, local));
+  let videoSender: RTCRtpSender | null = null;
+  let videoTrack: MediaStreamTrack | null = null;
+  if (local) {
+    local.getTracks().forEach((track) => {
+      const sender = pc.addTrack(track, local);
+      if (track.kind === "video") {
+        videoSender = sender;
+        videoTrack = track;
+      }
+    });
+  }
+  let answerChain: Promise<unknown> = Promise.resolve();
+  // acceptOffer calls queued or running whose remote description is not set yet (answerer side only).
+  let accepting = 0;
 
   pc.onicecandidate = (e) => {
     if (closed || !e.candidate || !e.candidate.candidate) return;
@@ -93,12 +115,38 @@ export function createRoomPeer(options: RoomPeerOptions): RoomPeer {
       await pc.setLocalDescription(offer);
       if (!closed && pc.localDescription) options.onLocalDescription("offer", pc.localDescription.sdp);
     },
-    acceptOffer: async (sdp) => {
-      await pc.setRemoteDescription({ type: "offer", sdp });
-      await flush();
-      const answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
-      if (!closed && pc.localDescription) options.onLocalDescription("answer", pc.localDescription.sdp);
+    restartIce: async () => {
+      if (closed) return;
+      pc.restartIce();
+      const offer = await pc.createOffer({ iceRestart: true });
+      await pc.setLocalDescription(offer);
+      if (!closed && pc.localDescription) options.onLocalDescription("offer", pc.localDescription.sdp);
+    },
+    acceptOffer: (sdp) => {
+      // Held synchronously, so candidates for this offer (an ICE restart's new ufrag) that arrive before its remote
+      // description is set wait in `pending` instead of being applied to the old description and dropped.
+      accepting++;
+      let held = true;
+      const release = () => {
+        if (!held) return;
+        held = false;
+        accepting--;
+      };
+      const run = answerChain.then(async () => {
+        try {
+          if (closed) return;
+          await pc.setRemoteDescription({ type: "offer", sdp });
+          release();
+          await flush();
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          if (!closed && pc.localDescription) options.onLocalDescription("answer", pc.localDescription.sdp);
+        } finally {
+          release();
+        }
+      });
+      answerChain = run.catch(() => undefined);
+      return run;
     },
     acceptAnswer: async (sdp) => {
       await pc.setRemoteDescription({ type: "answer", sdp });
@@ -112,7 +160,7 @@ export function createRoomPeer(options: RoomPeerOptions): RoomPeer {
         sdpMLineIndex: candidate.sdpMLineIndex ?? null,
         usernameFragment: candidate.usernameFragment ?? null,
       };
-      if (!pc.remoteDescription) {
+      if (!pc.remoteDescription || accepting > 0) {
         pending.push(init);
         return;
       }
@@ -125,6 +173,19 @@ export function createRoomPeer(options: RoomPeerOptions): RoomPeer {
         return selectedPairUsesRelay(Array.from(report.values()) as StatsLike[]);
       } catch {
         return null;
+      }
+    },
+    setVideoSending: async (on) => {
+      if (closed || !videoSender || !videoTrack) return;
+      await videoSender.replaceTrack(on ? videoTrack : null);
+    },
+    stats: async () => {
+      if (closed) return [];
+      try {
+        const report = await pc.getStats();
+        return Array.from(report.values()) as StatsLike[];
+      } catch {
+        return [];
       }
     },
     close: () => {
