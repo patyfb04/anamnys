@@ -681,14 +681,14 @@
     "marks": {
       "button": "Marcar este momento",
       "shortcut": "Atalho: M",
-      "label": "Rótulo (opcional)",
-      "saveLabel": "Salvar rótulo",
+      "label": "Anotação (opcional)",
+      "saveLabel": "Salvar anotação",
       "marked": "Momento marcado em {{time}}",
       "failed": "Não foi possível marcar — tente de novo",
       "limit": "Limite de 50 marcas nesta gravação",
-      "labelSaved": "Rótulo salvo",
-      "labelFailed": "Não foi possível salvar o rótulo",
-      "invalidLabel": "O rótulo pode ter até 80 caracteres."
+      "labelSaved": "Anotação salva",
+      "labelFailed": "Não foi possível salvar a anotação",
+      "invalidLabel": "A anotação pode ter até 80 caracteres."
     },
     "consent": "A transcrição registra o que você dita. Se o paciente estiver audível na gravação, é necessário o consentimento dele.",
     "patient": "Paciente",
@@ -2273,16 +2273,16 @@
       "noSpeech": "sem fala registrada neste momento",
       "purged": "transcrição removida pela regra de guarda",
       "open": "Ver trecho na transcrição",
-      "edit": "Editar rótulo",
+      "edit": "Editar anotação",
       "remove": "Remover",
-      "label": "Rótulo (opcional)",
+      "label": "Anotação (opcional)",
       "removeTitle": "Remover este momento marcado?",
       "removeDescription": "O momento sai da nota; a transcrição não muda.",
       "loadFailed": "Não foi possível carregar os momentos marcados.",
       "passageFailed": "Não foi possível abrir o trecho.",
       "errors": {
         "note_signed": "A nota já foi assinada; os momentos não podem mais ser alterados.",
-        "invalid_label": "O rótulo pode ter até 80 caracteres.",
+        "invalid_label": "A anotação pode ter até 80 caracteres.",
         "generic": "Não foi possível salvar. Tente de novo."
       }
     },

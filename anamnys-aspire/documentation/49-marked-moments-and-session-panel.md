@@ -27,6 +27,7 @@ F-42, the third and last delivery of group H2. Decisions agreed with the user (2
 | Structuring during the session | **Deferred** until a GPU: Whisper and Qwen 7B run on the CPU after the recording, and running structuring live would compete with the recording. |
 | Where marking works | Every session recording in Sessão ao vivo (room, tab capture, speaker method, in person). Not dictation. |
 | Mark to follow-up | Not built (a possible extra later). |
+| Name of the mark's text | "Anotação" in the UI (user, 2026-11-28; it was "Rótulo"): a short free note (≤ 80 characters) the provider writes about the moment. Code, API and audit keep the name `label` (`RelabelMark`, `session_mark_relabelled`). It is shown only on the recording panel and the note's "Momentos marcados"; it does not reach structuring, the note PDF, the dossier, protected sharing or the account export. |
 
 "Pronto quando" was adapted accordingly: during a call the provider marks moments and, once the note is ready, each
 marked moment opens the exact transcript passage with its time; the panel shows open follow-ups and plan objectives
@@ -130,7 +131,7 @@ meanwhile gives `409` or `404`, never an exception. They write `session_mark_rel
   only, never the label). Disabled while paused, suspended, finalizing, and at 50 marks ("Limite de 50 marcas nesta
   gravação"). `useMarkMoment` holds the state; `formatMarkTime` (`packages/shared/src/lib/markTime.ts`) formats `mm:ss`,
   or `hh:mm:ss` from one hour.
-- **Label field** "Rótulo (opcional)" for 10 seconds after a mark (the timer waits while it has focus), saved through
+- **Label field** "Anotação (opcional)" for 10 seconds after a mark (the timer waits while it has focus), saved through
   `RelabelMark`; Enter saves, Esc closes, 80 characters. A label still typed when Stop (or "end the call") is clicked is
   saved through `RelabelMark` first, while the server still holds the marks.
 - **Own room:** the same button sits in the call control bar (`extraControls` slot of `RoomStage`), sharing one state with

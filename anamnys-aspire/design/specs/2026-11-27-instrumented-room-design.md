@@ -66,7 +66,7 @@ Migration `design/migrations/2026-11-27-session-marks.sql` (idempotent, one tran
 ## 4. Marked moments — provider UI
 
 - **Recording panel** (Sessão ao vivo, session modes): button "Marcar este momento" (shortcut M while the page has
-  focus and no input is focused) and an optional label field that appears for 10 s after a mark ("Rótulo (opcional)",
+  focus and no input is focused) and an optional label field that appears for 10 s after a mark ("Anotação (opcional)",
   saved with `RelabelMark`, as built). A toast "Momento marcado em mm:ss". Disabled when not recording or at 50 marks. In the own room it
   sits next to the call controls too.
 - **Note page:** new section "Momentos marcados" above the transcript: each row `mm:ss · label · "quote"`; clicking opens
