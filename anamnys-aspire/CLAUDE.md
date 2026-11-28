@@ -100,6 +100,7 @@ planned package without adding the reference first.
 - Zustand (client state — UI and session, never tokens)
 - i18next / react-i18next
 - `@microsoft/signalr` for the progress and transcription hubs
+- Vitest, only in `packages/shared` (unit tests of the pure own-room modules)
 
 ### Frontend — migrating away from
 
@@ -247,6 +248,7 @@ for all workspaces at once)
 npm run dev     # vite (per app)
 npm run build   # tsc -b && vite build — root runs this across all workspaces
 npm run lint    # eslint — root runs this across all workspaces
+npx vitest run  # in packages/shared only (or npm test there): the shared unit tests
 ```
 
 ## Architecture

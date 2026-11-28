@@ -114,16 +114,16 @@ public class RoomHubTests(SharedAppHostFixture fixture)
         var providerJoin = await provider.AckAsync("Join", Ct, roomId);
         var patientJoin = await patient.AckAsync("Join", Ct, roomId);
         await provider.WaitAsync("PatientWaiting", Ct);
-        var earlyOffer = await patient.AckAsync("Offer", Ct, PatientOffer);
+        var earlyOffer = await patient.AckAsync("Offer", Ct, PatientOffer, false);
         var earlyIce = await patient.AckAsync("IceCandidate", Ct, new RoomIceCandidate("candidate:1 1 udp 1 192.0.2.1 5000 typ host", "0", 0, null));
-        var providerEarly = await provider.AckAsync("Offer", Ct, "v=0 provider-early");
+        var providerEarly = await provider.AckAsync("Offer", Ct, "v=0 provider-early", false);
         var afterAdmitClock = InWindow.AddMinutes(1);
         host.Clock.SetUtcNow(afterAdmitClock);
         var admit = await provider.AckAsync("Admit", Ct);
         await patient.WaitAsync("Admitted", Ct);
         var providerSawPatient = await provider.WaitAsync("PeerJoined", Ct);
         var patientSawProvider = await patient.WaitAsync("PeerJoined", Ct);
-        var offer = await provider.AckAsync("Offer", Ct, "v=0 provider-offer");
+        var offer = await provider.AckAsync("Offer", Ct, "v=0 provider-offer", false);
         var answer = await patient.AckAsync("Answer", Ct, "v=0 patient-answer");
         var ice = await patient.AckAsync("IceCandidate", Ct, new RoomIceCandidate("candidate:2 1 udp 1 192.0.2.2 5001 typ relay", "0", 0, "frag"));
         var relay = await patient.AckAsync("ReportRelay", Ct, true);
@@ -183,8 +183,8 @@ public class RoomHubTests(SharedAppHostFixture fixture)
         var providerTakeover = await providerAgain.AckAsync("Join", Ct, roomId);
         await provider.WaitAsync("Replaced", Ct);
         var newPairForPatient = await patientAgain.WaitAsync("PeerJoined", Ct, occurrence: 2);
-        var offer = await providerAgain.AckAsync("Offer", Ct, "v=0 offer-after-takeover");
-        var oldProviderOffer = await provider.AckAsync("Offer", Ct, "v=0 stale");
+        var offer = await providerAgain.AckAsync("Offer", Ct, "v=0 offer-after-takeover", false);
+        var oldProviderOffer = await provider.AckAsync("Offer", Ct, "v=0 stale", false);
 
         // Assert
         patientTakeover.Should().Be("ok");
@@ -224,8 +224,8 @@ public class RoomHubTests(SharedAppHostFixture fixture)
         await using var stranger = await host.PatientAsync(newPass, Ct);
         var join = await stranger.AckAsync("Join", Ct, roomId);
         await provider.WaitAsync("PatientWaiting", Ct, occurrence: 2);
-        var offer = await stranger.AckAsync("Offer", Ct, PatientOffer);
-        var providerOffer = await provider.AckAsync("Offer", Ct, "v=0 provider");
+        var offer = await stranger.AckAsync("Offer", Ct, PatientOffer, false);
+        var providerOffer = await provider.AckAsync("Offer", Ct, "v=0 provider", false);
         var relay = await stranger.AckAsync("ReportRelay", Ct, true);
 
         // Assert
@@ -333,7 +333,7 @@ public class RoomHubTests(SharedAppHostFixture fixture)
         // Act
         var copy = await ExecuteAsync(http => RoomEndpoints.LinkAsync(http, db, Options, s.DataProtection, Portal, s.Provider, s.Appointment, false,
             InWindow, Ct, host.Signals));
-        var offer = await provider.AckAsync("Offer", Ct, "v=0 after-copy");
+        var offer = await provider.AckAsync("Offer", Ct, "v=0 after-copy", false);
 
         // Assert
         copy.Status.Should().Be(200);
@@ -437,7 +437,7 @@ public class RoomHubTests(SharedAppHostFixture fixture)
         await using var db = s.CreateDbContext();
         var copy = await ExecuteAsync(http => RoomEndpoints.LinkAsync(http, db, Options, s.DataProtection, Portal, s.Provider, s.Appointment, false,
             InWindow, Ct, host.Signals));
-        var copiedOffer = await patient.AckAsync("Offer", Ct, PatientOffer);
+        var copiedOffer = await patient.AckAsync("Offer", Ct, PatientOffer, false);
         var regenerated = await ExecuteAsync(http => RoomEndpoints.LinkAsync(http, db, Options, s.DataProtection, Portal, s.Provider, s.Appointment,
             true, InWindow, Ct, host.Signals));
         var reason = await patient.WaitAsync("Ended", Ct);
@@ -503,6 +503,165 @@ public class RoomHubTests(SharedAppHostFixture fixture)
         early.Should().Be("not_open");
         admit.Should().Be("not_joined");
         (await patient.Should().ThrowAsync<HttpRequestException>()).Which.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Offer_RestartTrue_RelaysRestartFlag()
+    {
+        // Arrange
+        await using var s = await RoomScene.CreateAsync(fixture, Ct);
+        var (roomId, pass) = await PassAsync(s);
+        await using var host = await RoomHubHost.StartAsync(s, InWindow, Ct);
+        await using var provider = await host.ProviderAsync(s.Provider, Ct);
+        await using var patient = await host.PatientAsync(pass, Ct);
+        await PairAsync(provider, patient, roomId);
+
+        // Act
+        var ack = await provider.AckAsync("Offer", Ct, "v=0 restart-offer", true);
+
+        // Assert
+        ack.Should().Be("ok");
+        (await patient.WaitAsync("Offer", Ct)).Should().Be("v=0 restart-offer");
+        (await patient.WaitAsync("OfferRestart", Ct)).Should().Be("true");
+    }
+
+    [Fact]
+    public async Task Offer_RestartFalse_RelaysRestartFalse()
+    {
+        // Arrange: a first offer, not a restart. (SignalR binds by argument count: a call with the SDP alone fails on the
+        // server, so the client sends the flag explicitly.)
+        await using var s = await RoomScene.CreateAsync(fixture, Ct);
+        var (roomId, pass) = await PassAsync(s);
+        await using var host = await RoomHubHost.StartAsync(s, InWindow, Ct);
+        await using var provider = await host.ProviderAsync(s.Provider, Ct);
+        await using var patient = await host.PatientAsync(pass, Ct);
+        await PairAsync(provider, patient, roomId);
+
+        // Act
+        var ack = await provider.AckAsync("Offer", Ct, "v=0 plain-offer", false);
+
+        // Assert
+        ack.Should().Be("ok");
+        (await patient.WaitAsync("Offer", Ct)).Should().Be("v=0 plain-offer");
+        (await patient.WaitAsync("OfferRestart", Ct)).Should().Be("false");
+    }
+
+    [Fact]
+    public async Task SetVideoPaused_Paired_RelaysToOtherSeat()
+    {
+        // Arrange
+        await using var s = await RoomScene.CreateAsync(fixture, Ct);
+        var (roomId, pass) = await PassAsync(s);
+        await using var host = await RoomHubHost.StartAsync(s, InWindow, Ct);
+        await using var provider = await host.ProviderAsync(s.Provider, Ct);
+        await using var patient = await host.PatientAsync(pass, Ct);
+        await PairAsync(provider, patient, roomId);
+
+        // Act
+        var fromPatient = await patient.AckAsync("SetVideoPaused", Ct, true, true);
+        var fromProvider = await provider.AckAsync("SetVideoPaused", Ct, true, false);
+
+        // Assert
+        (fromPatient, fromProvider).Should().Be(("ok", "ok"));
+        (await provider.WaitAsync("VideoPaused", Ct)).Should().Be("true,true");
+        (await patient.WaitAsync("VideoPaused", Ct)).Should().Be("true,false");
+        provider.Names.Count(n => n == "VideoPaused").Should().Be(1, "the sender gets no echo");
+        patient.Names.Count(n => n == "VideoPaused").Should().Be(1);
+    }
+
+    [Fact]
+    public async Task SetVideoPaused_PatientNotAdmitted_ReturnsNotAdmitted()
+    {
+        // Arrange
+        await using var s = await RoomScene.CreateAsync(fixture, Ct);
+        var (roomId, pass) = await PassAsync(s);
+        await using var host = await RoomHubHost.StartAsync(s, InWindow, Ct);
+        await using var provider = await host.ProviderAsync(s.Provider, Ct);
+        await using var patient = await host.PatientAsync(pass, Ct);
+        await provider.AckAsync("Join", Ct, roomId);
+        await patient.AckAsync("Join", Ct, roomId);
+        await provider.WaitAsync("PatientWaiting", Ct);
+
+        // Act
+        var fromPatient = await patient.AckAsync("SetVideoPaused", Ct, true, true);
+        var fromProvider = await provider.AckAsync("SetVideoPaused", Ct, true, false);
+
+        // Assert
+        (fromPatient, fromProvider).Should().Be(("not_admitted", "not_admitted"));
+        provider.Names.Should().NotContain("VideoPaused");
+        patient.Names.Should().NotContain("VideoPaused");
+    }
+
+    [Fact]
+    public async Task MoveToExternal_Provider_RelaysToPatient()
+    {
+        // Arrange
+        await using var s = await RoomScene.CreateAsync(fixture, Ct);
+        var (roomId, pass) = await PassAsync(s);
+        await using var host = await RoomHubHost.StartAsync(s, InWindow, Ct);
+        await using var provider = await host.ProviderAsync(s.Provider, Ct);
+        await using var patient = await host.PatientAsync(pass, Ct);
+        await PairAsync(provider, patient, roomId);
+
+        // Act
+        var ack = await provider.AckAsync("MoveToExternal", Ct, true);
+
+        // Assert
+        ack.Should().Be("ok");
+        (await patient.WaitAsync("MovedToExternal", Ct)).Should().Be("true");
+        provider.Names.Should().NotContain("MovedToExternal");
+    }
+
+    [Fact]
+    public async Task MoveToExternal_False_RelaysFalse()
+    {
+        // Arrange
+        await using var s = await RoomScene.CreateAsync(fixture, Ct);
+        var (roomId, pass) = await PassAsync(s);
+        await using var host = await RoomHubHost.StartAsync(s, InWindow, Ct);
+        await using var provider = await host.ProviderAsync(s.Provider, Ct);
+        await using var patient = await host.PatientAsync(pass, Ct);
+        await PairAsync(provider, patient, roomId);
+        await provider.AckAsync("MoveToExternal", Ct, true);
+        await patient.WaitAsync("MovedToExternal", Ct);
+
+        // Act
+        var ack = await provider.AckAsync("MoveToExternal", Ct, false);
+
+        // Assert
+        ack.Should().Be("ok");
+        (await patient.WaitAsync("MovedToExternal", Ct, occurrence: 2)).Should().Be("false");
+        provider.Names.Should().NotContain("MovedToExternal");
+    }
+
+    [Fact]
+    public async Task MoveToExternal_Patient_ReturnsForbidden()
+    {
+        // Arrange
+        await using var s = await RoomScene.CreateAsync(fixture, Ct);
+        var (roomId, pass) = await PassAsync(s);
+        await using var host = await RoomHubHost.StartAsync(s, InWindow, Ct);
+        await using var provider = await host.ProviderAsync(s.Provider, Ct);
+        await using var patient = await host.PatientAsync(pass, Ct);
+        await PairAsync(provider, patient, roomId);
+
+        // Act
+        var ack = await patient.AckAsync("MoveToExternal", Ct, true);
+
+        // Assert
+        ack.Should().Be("forbidden");
+        provider.Names.Should().NotContain("MovedToExternal");
+        patient.Names.Should().NotContain("MovedToExternal");
+    }
+
+    // Both sides joined and the patient admitted: the call has started (both got PeerJoined).
+    private static async Task PairAsync(RoomClient provider, RoomClient patient, Guid roomId)
+    {
+        await provider.AckAsync("Join", Ct, roomId);
+        await patient.AckAsync("Join", Ct, roomId);
+        await provider.AckAsync("Admit", Ct);
+        await provider.WaitAsync("PeerJoined", Ct);
+        await patient.WaitAsync("PeerJoined", Ct);
     }
 
     // A verified patient's pass for the scene's appointment (the room cookie's value), and the room id.

@@ -1,3 +1,4 @@
+import type { RememberedDevices } from "@anamnys/shared/lib/ownRoomDevices";
 import { classifyMediaError, type DeviceStatus } from "@anamnys/shared/lib/ownRoomPrejoin";
 
 // Own room: local media for the pre-join check and the call (design/specs/2026-11-21-own-room-call-design.md §1).
@@ -42,6 +43,50 @@ export async function acquireLocalMedia(getUserMedia: GetUserMedia = browserGetU
     const first = classifyMediaError(firstError);
     return { stream: null, mic, camera: mic === "denied" && first === "denied" ? "denied" : "pending" };
   }
+}
+
+// The fast rejoin (design/specs/2026-11-26-own-room-resilience-design.md §2): asks for the devices remembered for this
+// room, audio-only when the check ended audio-only. A remembered id that is gone (OverconstrainedError/NotFoundError)
+// is dropped and the default device asked for instead. Any other failure, or a stream missing a track it should have,
+// gives null: the caller falls back to the full pre-join check.
+export async function acquireRememberedMedia(
+  remembered: RememberedDevices,
+  getUserMedia: GetUserMedia = browserGetUserMedia,
+): Promise<LocalMedia | null> {
+  const withId = (base: MediaTrackConstraints, id: string | null, useIds: boolean): MediaTrackConstraints =>
+    useIds && id ? { ...base, deviceId: { exact: id } } : base;
+  const constraints = (useIds: boolean): MediaStreamConstraints => ({
+    audio: withId(ROOM_AUDIO, remembered.audioInputId, useIds),
+    ...(remembered.audioOnly ? {} : { video: withId(ROOM_VIDEO, remembered.videoInputId, useIds) }),
+  });
+  const hasIds = remembered.audioInputId !== null || (!remembered.audioOnly && remembered.videoInputId !== null);
+  let stream: MediaStream;
+  try {
+    stream = await getUserMedia(constraints(true));
+  } catch (e) {
+    if (!hasIds || classifyMediaError(e) !== "not_found") return null;
+    try {
+      stream = await getUserMedia(constraints(false));
+    } catch {
+      return null;
+    }
+  }
+  const hasVideo = stream.getVideoTracks().length > 0;
+  if (stream.getAudioTracks().length === 0 || (!remembered.audioOnly && !hasVideo)) {
+    stopStream(stream);
+    return null;
+  }
+  return { stream, mic: "ok", camera: hasVideo ? "ok" : "not_found" };
+}
+
+// The ids to remember from the stream the pre-join check ended with (null when a kind is missing or unknown).
+export function devicesOf(stream: MediaStream | null, audioOnly: boolean): RememberedDevices {
+  const idOf = (track: MediaStreamTrack | undefined) => track?.getSettings().deviceId || null;
+  return {
+    audioInputId: idOf(stream?.getAudioTracks()[0]),
+    videoInputId: audioOnly ? null : idOf(stream?.getVideoTracks()[0]),
+    audioOnly,
+  };
 }
 
 export function stopStream(stream: MediaStream | null | undefined): void {

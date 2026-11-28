@@ -108,10 +108,18 @@ internal sealed class RoomClient : IAsyncDisposable
         {
             connection.On(name, () => Add(name, null));
         }
-        foreach (var name in new[] { "PeerJoined", "PeerLeft", "Ended", "Offer", "Answer" })
+        foreach (var name in new[] { "PeerJoined", "PeerLeft", "Ended", "Answer" })
         {
             connection.On<string>(name, arg => Add(name, arg));
         }
+        // The offer's argument is its SDP; the restart flag is recorded as the "OfferRestart" event right after it.
+        connection.On<string, bool>("Offer", (sdp, restart) =>
+        {
+            Add("Offer", sdp);
+            Add("OfferRestart", restart ? "true" : "false");
+        });
+        connection.On<bool, bool>("VideoPaused", (paused, automatic) => Add("VideoPaused", $"{(paused ? "true" : "false")},{(automatic ? "true" : "false")}"));
+        connection.On<bool>("MovedToExternal", arg => Add("MovedToExternal", arg ? "true" : "false"));
         connection.On<JsonElement>("IceCandidate", arg => Add("IceCandidate", arg.GetRawText()));
         connection.On<bool>("Recording", arg => Add("Recording", arg ? "true" : "false"));
         connection.Closed += _ =>

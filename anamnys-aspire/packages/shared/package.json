@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "scripts": {
+    "test": "vitest run"
+  },
   "exports": {
     "./api/*": "./src/api/*.ts",
     "./api-mock/*": "./src/api-mock/*.ts",
@@ -27,5 +30,8 @@
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.6.0",
     "zustand": "^5.0.15"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
   }
 }

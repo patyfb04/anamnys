@@ -4,6 +4,7 @@ import { Mic, MicOff, PhoneOff, Video, VideoOff } from "lucide-react";
 import type { RoomIce } from "@anamnys/shared/api/ownRoom";
 import { callKeepsMedia } from "@anamnys/shared/lib/ownRoomCall";
 import { stopStream, type LocalMedia } from "@anamnys/shared/lib/ownRoomMedia";
+import { forgetDevices } from "@/lib/roomDevices";
 import RoomShell, { primaryButton, secondaryButton } from "./RoomShell";
 import StreamVideo from "./StreamVideo";
 import { useRoomCall } from "./useRoomCall";
@@ -21,12 +22,15 @@ interface Props {
   onRestart: () => void;
   // After leaving: back to the check, with new devices.
   onRejoin: () => void;
+  // "Verificar câmera e microfone" while reconnecting: back to the check, then straight into the room.
+  onCheckDevices: () => void;
 }
 
-// Waiting room, call and the end screens (spec §4, §5). Remote video large, self-view small; mic, camera, leave.
-export default function RoomCall({ token, roomId, ice, media, providerName, consentPending, onRestart, onRejoin }: Props) {
+// Waiting room, call and the end screens (spec §4, §5). Remote video large, self-view small; mic, camera, "Só áudio",
+// leave; the provider's notices (video paused, moved to an external tool).
+export default function RoomCall({ token, roomId, ice, media, providerName, consentPending, onRestart, onRejoin, onCheckDevices }: Props) {
   const { t } = useTranslation();
-  const { state, phase, remote, leave, retry } = useRoomCall({
+  const { state, phase, remote, leave, retry, audioOnly, setAudioOnly, setCameraOff, videoPausedAuto, remoteVideo, movedExternal } = useRoomCall({
     token,
     roomId,
     ice,
@@ -53,6 +57,11 @@ export default function RoomCall({ token, roomId, ice, media, providerName, cons
     if (!callKeepsMedia(phase)) stopStream(media.stream);
   }, [phase, media.stream]);
 
+  // The room is over for this link: nothing to rejoin, so the remembered devices go.
+  useEffect(() => {
+    if (phase === "ended" || phase === "revoked") forgetDevices(roomId);
+  }, [phase, roomId]);
+
   const toggleMic = () => {
     const next = !micOn;
     media.stream?.getAudioTracks().forEach((track) => (track.enabled = next));
@@ -62,7 +71,19 @@ export default function RoomCall({ token, roomId, ice, media, providerName, cons
     const next = !camOn;
     media.stream?.getVideoTracks().forEach((track) => (track.enabled = next));
     setCamOn(next);
+    setCameraOff(!next);
   };
+
+  const movedNotice = movedExternal && (
+    <p role="status" className="rounded-radii-md bg-secondaryContainer px-3 py-2 text-body-md text-onSecondaryContainer">
+      {t("ownRoom.call.movedExternal", { provider: providerName })}
+    </p>
+  );
+  const checkDevicesLink = (className: string) => (
+    <button type="button" onClick={onCheckDevices} className={className}>
+      {t("ownRoom.rejoin.check")}
+    </button>
+  );
 
   const title = t("ownRoom.title");
   const withProvider = t("ownRoom.withProvider", { provider: providerName });
@@ -146,18 +167,20 @@ export default function RoomCall({ token, roomId, ice, media, providerName, cons
           )}
           <p role="status" aria-live="polite" className={`text-body-lg ${problem ? "text-error" : "text-onSurface"}`}>{message}</p>
           {phase === "waiting" && <p className="text-body-md text-onSurfaceVariant">{t("ownRoom.waiting.hint")}</p>}
+          {movedNotice}
           {consentPending && (
             <p className="rounded-radii-md bg-secondaryContainer px-3 py-2 text-body-md text-onSecondaryContainer">
               {t("ownRoom.waiting.consentPending")}
             </p>
           )}
-          {!hasCamera && <p className="text-body-md text-onSurfaceVariant">{t("ownRoom.call.audioOnly")}</p>}
+          {!hasCamera && <p className="text-body-md text-onSurfaceVariant">{t("ownRoom.call.noCamera")}</p>}
           <div className="flex flex-col gap-3 sm:flex-row">
             {problem && (
               <button type="button" onClick={retry} className={primaryButton}>{t("ownRoom.retry")}</button>
             )}
             <button type="button" onClick={() => void leave()} className={secondaryButton}>{t("ownRoom.call.leave")}</button>
           </div>
+          {phase === "reconnecting" && <div>{checkDevicesLink("text-label-lg text-primary underline underline-offset-2")}</div>}
         </div>
       </RoomShell>
     );
@@ -176,10 +199,22 @@ export default function RoomCall({ token, roomId, ice, media, providerName, cons
           videoRef={remoteVideoRef}
           onBlocked={onSoundBlocked}
         />
-        {!remote?.hasVideo && (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <span className="text-title-md text-white/80">{t("ownRoom.call.noVideo", { provider: providerName })}</span>
+        {remoteVideo ? (
+          // Paused by the provider (connection or "Só áudio"): the frozen picture is covered by the name tile.
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-neutral-900 p-4 text-center">
+            <span className="text-title-md text-white">{providerName}</span>
+            <span role="status" className="text-body-md text-white/80">
+              {remoteVideo.automatic
+                ? t("ownRoom.call.remoteVideoPausedAuto", { name: providerName })
+                : t("ownRoom.call.remoteAudioOnly", { name: providerName })}
+            </span>
           </div>
+        ) : (
+          !remote?.hasVideo && (
+            <div className="absolute inset-0 flex items-center justify-center">
+              <span className="text-title-md text-white/80">{t("ownRoom.call.noVideo", { provider: providerName })}</span>
+            </div>
+          )
         )}
         {soundBlocked && (
           <div className="absolute inset-0 flex items-center justify-center bg-black/50">
@@ -205,6 +240,22 @@ export default function RoomCall({ token, roomId, ice, media, providerName, cons
             <button type="button" onClick={retry} className="rounded-radii-md bg-white px-4 py-2 text-label-lg text-black">
               {t("ownRoom.retry")}
             </button>
+            {checkDevicesLink("text-label-md text-white underline underline-offset-2")}
+          </div>
+        )}
+
+        {(movedExternal || videoPausedAuto) && phase !== "reconnecting" && (
+          <div className="absolute inset-x-3 top-14 mx-auto flex max-w-sm flex-col gap-2">
+            {movedExternal && (
+              <p role="status" className="rounded-radii-lg bg-black/80 p-3 text-center text-body-md">
+                {t("ownRoom.call.movedExternal", { provider: providerName })}
+              </p>
+            )}
+            {videoPausedAuto && (
+              <p role="status" className="rounded-radii-lg bg-black/80 p-3 text-center text-body-md">
+                {t("ownRoom.call.videoPausedAuto")}
+              </p>
+            )}
           </div>
         )}
 
@@ -217,7 +268,7 @@ export default function RoomCall({ token, roomId, ice, media, providerName, cons
         </div>
 
         {!hasCamera && (
-          <p className="absolute bottom-3 left-3 max-w-[55%] rounded-radii-md bg-black/60 px-3 py-1 text-body-sm">{t("ownRoom.call.audioOnly")}</p>
+          <p className="absolute bottom-3 left-3 max-w-[55%] rounded-radii-md bg-black/60 px-3 py-1 text-body-sm">{t("ownRoom.call.noCamera")}</p>
         )}
       </div>
 
@@ -235,6 +286,16 @@ export default function RoomCall({ token, roomId, ice, media, providerName, cons
         >
           {hasCamera && camOn ? <Video aria-hidden /> : <VideoOff aria-hidden />}
         </button>
+        {hasCamera && (
+          <button
+            type="button"
+            onClick={() => setAudioOnly(!audioOnly)}
+            aria-pressed={audioOnly}
+            className={`h-14 rounded-full px-4 text-label-lg ${audioOnly ? "bg-white text-black" : "bg-white/15 text-white"}`}
+          >
+            {t("ownRoom.call.audioOnly")}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => void leave()}

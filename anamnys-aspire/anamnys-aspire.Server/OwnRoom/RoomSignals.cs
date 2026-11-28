@@ -20,6 +20,8 @@ public static class RoomEvents
     public const string Offer = "Offer";
     public const string Answer = "Answer";
     public const string IceCandidate = "IceCandidate";
+    public const string VideoPaused = "VideoPaused";
+    public const string MovedToExternal = "MovedToExternal";
 
     public const string EndedReason = "ended";
     public const string RevokedReason = "revoked";

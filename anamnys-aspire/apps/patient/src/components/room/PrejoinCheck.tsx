@@ -10,6 +10,7 @@ import {
 import {
   acquireLocalMedia,
   createLevelMeter,
+  devicesOf,
   playTestTone,
   stopStream,
   type LevelMeter,
@@ -17,11 +18,13 @@ import {
 } from "@anamnys/shared/lib/ownRoomMedia";
 import { probeConnectivity, toRtcIceServers } from "@anamnys/shared/lib/ownRoomPeer";
 import { initialPrejoinState, prejoinReducer, prejoinVerdict, type DeviceStatus } from "@anamnys/shared/lib/ownRoomPrejoin";
+import { rememberDevices } from "@/lib/roomDevices";
 import PermissionHelpBox from "./PermissionHelpBox";
 import { primaryButton, secondaryButton } from "./RoomShell";
 import StreamVideo from "./StreamVideo";
 
 interface Props {
+  roomId: string;
   ice: RoomIce;
   media: LocalMedia | null;
   // The page owns the stream (it carries it into the call and stops it); this step only asks for it.
@@ -47,7 +50,7 @@ const MIC_TEXT: Record<DeviceStatus, string> = {
 
 // The pre-join check (spec §1): unsupported-browser notice, camera preview, microphone level, speaker test tone and the
 // connectivity test against our TURN. No microphone: cannot enter. Camera refused or broken: audio-only, with a notice.
-export default function PrejoinCheck({ ice, media, onMedia, onContinue }: Props) {
+export default function PrejoinCheck({ roomId, ice, media, onMedia, onContinue }: Props) {
   const { t } = useTranslation();
   const [support] = useState(() => checkRoomSupport(readRoomCapabilities()));
   const [state, dispatch] = useReducer(prejoinReducer, initialPrejoinState, (s) =>
@@ -121,6 +124,12 @@ export default function PrejoinCheck({ ice, media, onMedia, onContinue }: Props)
   }, [ice, support.supported]);
 
   const verdict = prejoinVerdict(state);
+
+  // The devices this check ends with are remembered for a fast rejoin to this room (spec 2026-11-26 §2).
+  const proceed = () => {
+    rememberDevices(roomId, devicesOf(stream, verdict.audioOnly));
+    onContinue();
+  };
 
   const testSpeaker = async () => {
     resumeMeter();
@@ -218,7 +227,7 @@ export default function PrejoinCheck({ ice, media, onMedia, onContinue }: Props)
       )}
 
       <div className="flex flex-col gap-3 sm:flex-row">
-        <button type="button" onClick={onContinue} disabled={!verdict.canEnter} className={primaryButton}>
+        <button type="button" onClick={proceed} disabled={!verdict.canEnter} className={primaryButton}>
           {verdict.audioOnly ? t("ownRoom.check.continueAudioOnly") : t("ownRoom.check.continue")}
         </button>
         {devicesNeedRetry && (
