@@ -2,7 +2,7 @@
 
 How the provider marks moments while a session is being recorded, how each mark becomes a quote with its time on the
 note once the transcript is ready, and the read-only "Contexto da sessão" panel next to the recording. Last checked
-against the code on 2026-11-28 (H2-3, branch `feature/instrumented-room`, not merged, nothing committed). Design:
+against the code on 2026-11-28 (H2-3, merged into `develop` as `e5d2760`). Design:
 `design/specs/2026-11-27-instrumented-room-design.md`. Depends on chapter 45 (recording buffers, finalize), chapter 46
 (pseudonymisation), chapter 25 (excerpt references), chapter 47 (transcript retention) and chapter 48 (the own room).
 
