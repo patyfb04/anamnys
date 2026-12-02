@@ -3,7 +3,7 @@
 How the provider turns signed notes of patients with a health plan into TISS SP/SADT guides, groups them in a batch per
 insurer and period, and downloads the XML (validated against the official ANS schema) and a filled PDF per guide to upload
 to the insurer's portal by hand. Last checked against the code on 2026-12-01 (delivery F-1 of group F, branch
-`feature/insurance-billing-codes`, not merged, nothing committed; the UI has not been exercised in a browser yet). Design:
+`feature/insurance-billing-codes`, merged into `develop` as `a2bf8ba`; the user checked the UI in the browser on 2026-12-01; no operator portal upload yet). Design:
 `design/specs/2026-11-28-tiss-guides-design.md`. TUSS check: `design/tuss/2026-11-28-tuss-check.md`. Depends on chapter 9
 and 10 (the data model, the billing tables that were schema only), chapter 22 (document signing with the council), chapter
 30 (discard) and chapter 38 (integrity chain; the council is part of what a sealed note carries).
