@@ -3,6 +3,7 @@ using Anamnys.Server.LiveSession;
 using Anamnys.Server.Patients;
 using Anamnys.Server.Pseudonymization;
 using Anamnys.Server.Storage;
+using Anamnys.Server.Tiss;
 using Microsoft.EntityFrameworkCore;
 
 namespace Anamnys.Server.Notes;
@@ -127,13 +128,13 @@ public static class NoteEndpoints
             };
         });
 
-        notes.MapPost("{noteId:guid}/sign", async (Guid noteId, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
+        notes.MapPost("{noteId:guid}/sign", async (Guid noteId, HttpContext http, AnamnysDbContext db, ILoggerFactory loggers, CancellationToken ct) =>
         {
             if (await PatientRecordEndpoints.ProviderIdAsync(http) is not { } providerId)
             {
                 return Results.Unauthorized();
             }
-            return await NoteEditing.SignAsync(db, providerId, noteId, DateTimeOffset.UtcNow, ct) switch
+            return await NoteEditing.SignAsync(db, providerId, noteId, DateTimeOffset.UtcNow, loggers.CreateLogger(typeof(GuideDrafts)), ct) switch
             {
                 SignOutcome.Signed => Results.Ok(),
                 SignOutcome.NotFound => Results.NotFound(),

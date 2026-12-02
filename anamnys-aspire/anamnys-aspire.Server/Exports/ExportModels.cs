@@ -1,6 +1,7 @@
 using Anamnys.Server.Data.Entities;
 using Anamnys.Server.Documents;
 using Anamnys.Server.Notes;
+using Anamnys.Server.Profile;
 
 namespace Anamnys.Server.Exports;
 
@@ -81,7 +82,7 @@ public static class ExportViews
     {
         var p = data.Provider;
         return new(
-            p.Name, p.Email, p.CrpNumber is null ? null : $"{p.CrpNumber}/{p.CrpRegion}", p.PracticeCity,
+            p.Name, p.Email, ProfessionalCouncil.Registration(p), p.PracticeCity,
             p.Specialty, p.PreferredNoteFormat, p.DocumentCheckMode, ExportFormat.Local(p.CreatedAt),
             ExportFormat.Local(generatedAt), data.Patients.Count);
     }

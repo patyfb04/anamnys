@@ -33,7 +33,7 @@ public static class NoteQueries
                               n.Id, n.PatientId, PatientName = p.FirstName + " " + p.LastName, n.Status, n.InputMode, n.Format,
                               n.RawTranscript, n.FailureReason, n.CreatedAt, n.StructureStatus, n.StructureFailure, n.SignedAt, n.SignedByCrp, n.ExportedAt, n.SessionId, n.IntakeId,
                               n.TranscriptPseudonymized, n.PseudonymizationFailedAt, n.TranscriptPurgedAt,
-                              ProviderHasCrp = db.Providers.Any(pr => pr.Id == n.ProviderId && pr.CrpNumber != null && pr.CrpRegion != null),
+                              ProviderHasCrp = db.Providers.Any(pr => pr.Id == n.ProviderId && pr.CouncilType != null && pr.CouncilNumber != null && pr.CouncilState != null),
                               SectionsByAi = db.AuditEntries
                                   .Where(a => a.NoteId == n.Id && (a.Action == "ai_generated" || a.Action == "sections_created"))
                                   .OrderByDescending(a => a.At).ThenByDescending(a => a.Action == "ai_generated")

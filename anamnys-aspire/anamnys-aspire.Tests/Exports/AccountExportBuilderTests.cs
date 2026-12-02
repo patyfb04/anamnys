@@ -40,7 +40,7 @@ public class AccountExportBuilderTests(SharedAppHostFixture fixture)
         var seed = await PatientSearchSeed.CreateAsync(fixture, Ct);
         var provider = seed.ProviderId;
         await seed.ExecuteSqlAsync(
-            """UPDATE "Providers" SET "CrpNumber" = '12345', "CrpRegion" = '06', "PracticeCity" = 'São Paulo' WHERE "Id" = @id""",
+            """UPDATE "Providers" SET "CouncilType" = 'CRP', "CouncilNumber" = '12345', "CouncilState" = '06', "PracticeCity" = 'São Paulo' WHERE "Id" = @id""",
             Ct, ("id", provider));
 
         await using var db = seed.CreateDbContext();

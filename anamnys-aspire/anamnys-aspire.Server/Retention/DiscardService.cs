@@ -191,7 +191,7 @@ public static class DiscardService
     }
 
     // Stored objects of the rows about to be deleted: note and document PDFs, external documents, dossiers, attached
-    // disclosure terms.
+    // disclosure terms, recording consents, TISS batch files.
     private static Task<List<string>> ObjectKeysAsync(AnamnysDbContext db, Guid providerId, Guid patientId, CancellationToken ct) =>
         db.Database.SqlQuery<string>($"""
             SELECT "PdfObjectKey" AS "Value" FROM "Notes" WHERE "PatientId" = {patientId} AND "ProviderId" = {providerId} AND "PdfObjectKey" IS NOT NULL
@@ -205,6 +205,12 @@ public static class DiscardService
             SELECT "TermObjectKey" FROM "DisclosureAuthorizations" WHERE "PatientId" = {patientId} AND "ProviderId" = {providerId} AND "TermObjectKey" IS NOT NULL
             UNION
             SELECT "DocumentObjectKey" FROM "RecordingConsents" WHERE "PatientId" = {patientId} AND "ProviderId" = {providerId} AND "DocumentObjectKey" IS NOT NULL
+            UNION
+            SELECT b."XmlObjectKey" FROM "TissBatches" b WHERE b."ProviderId" = {providerId} AND b."XmlObjectKey" IS NOT NULL
+               AND EXISTS (SELECT 1 FROM "TissGuides" g WHERE g."BatchId" = b."Id" AND g."PatientId" = {patientId})
+            UNION
+            SELECT b."PdfObjectKey" FROM "TissBatches" b WHERE b."ProviderId" = {providerId} AND b."PdfObjectKey" IS NOT NULL
+               AND EXISTS (SELECT 1 FROM "TissGuides" g WHERE g."BatchId" = b."Id" AND g."PatientId" = {patientId})
             """).ToListAsync(ct);
 
     // Children first, so no RESTRICT foreign key stops a parent; each count goes into the term. Rows that only
@@ -245,10 +251,26 @@ public static class DiscardService
                 OR "NoteId" IN (SELECT "Id" FROM "Notes" WHERE "PatientId" = {p} AND "ProviderId" = {v})
                 OR "ResolvedNoteId" IN (SELECT "Id" FROM "Notes" WHERE "PatientId" = {p} AND "ProviderId" = {v})
             """);
+        // F-19: a batch that also holds other patients keeps its row but loses its files (they name this patient; the keys
+        // were collected above) and is marked; a batch of only this patient goes, then the guides and the plans.
+        await Run("tissBatchFilesRemoved", $"""
+            UPDATE "TissBatches" b SET "XmlObjectKey" = NULL, "PdfObjectKey" = NULL, "FilesRemovedAt" = {now}
+             WHERE b."ProviderId" = {v} AND b."FilesRemovedAt" IS NULL
+               AND EXISTS (SELECT 1 FROM "TissGuides" g WHERE g."BatchId" = b."Id" AND g."PatientId" = {p})
+               AND EXISTS (SELECT 1 FROM "TissGuides" g WHERE g."BatchId" = b."Id" AND g."PatientId" <> {p})
+            """);
+        await Run("tissBatches", $"""
+            DELETE FROM "TissBatches" b
+             WHERE b."ProviderId" = {v}
+               AND EXISTS (SELECT 1 FROM "TissGuides" g WHERE g."BatchId" = b."Id" AND g."PatientId" = {p})
+               AND NOT EXISTS (SELECT 1 FROM "TissGuides" g WHERE g."BatchId" = b."Id" AND g."PatientId" <> {p})
+            """);
         await Run("tissGuides", $"""
-            DELETE FROM "TissGuides" WHERE "NoteId" IN (SELECT "Id" FROM "Notes" WHERE "PatientId" = {p} AND "ProviderId" = {v})
+            DELETE FROM "TissGuides" WHERE ("ProviderId" = {v} AND "PatientId" = {p})
+                OR "NoteId" IN (SELECT "Id" FROM "Notes" WHERE "PatientId" = {p} AND "ProviderId" = {v})
                 OR "SessionId" IN (SELECT "Id" FROM "Sessions" WHERE "PatientId" = {p} AND "ProviderId" = {v})
             """);
+        await Run("patientPlans", $"""DELETE FROM "PatientPlans" WHERE "PatientId" = {p} AND "ProviderId" = {v}""");
         // The per-note and per-document trail holds clinical text (edited sections, generated content) and its
         // RESTRICT keys would block the delete; the discard itself is audited below with ids and counts only.
         await Run("auditEntries", $"""

@@ -4,6 +4,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { useTranslation } from "react-i18next";
 import { ArrowLeft } from "lucide-react";
 import { portalApi } from "@anamnys/shared/api/portal";
+import { councilLabel } from "@anamnys/shared/lib/council";
 import { ApiError } from "@anamnys/shared/api/client";
 import Avatar from "@anamnys/shared/ui/Avatar";
 import { toast } from "@anamnys/shared/ui/Toaster";
@@ -64,7 +65,7 @@ function ProviderPage() {
         <Avatar name={provider?.name ?? "?"} size={56} />
         <div className="min-w-0">
           <h1 className="text-headline-md text-onSurface truncate">{provider?.name ?? ""}</h1>
-          {provider?.crp && <p className="text-label-md text-outline">CRP {provider.crp}</p>}
+          {provider?.crp && <p className="text-label-md text-outline">{councilLabel(provider.councilType)} {provider.crp}</p>}
         </div>
       </header>
 

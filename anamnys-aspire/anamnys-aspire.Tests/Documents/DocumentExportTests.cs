@@ -23,7 +23,7 @@ public class DocumentExportTests(SharedAppHostFixture fixture)
         var seed = await PatientSearchSeed.CreateAsync(fixture, Ct);
         await seed.ExecuteSqlAsync(
             """
-            UPDATE "Providers" SET "CrpNumber" = '12345', "CrpRegion" = '06', "PracticeCity" = 'São Paulo' WHERE "Id" = @id
+            UPDATE "Providers" SET "CouncilType" = 'CRP', "CouncilNumber" = '12345', "CouncilState" = '06', "PracticeCity" = 'São Paulo' WHERE "Id" = @id
             """,
             Ct, ("id", seed.ProviderId));
         var patientId = await seed.AddPatientAsync("Ana", "Souza", cancellationToken: Ct);

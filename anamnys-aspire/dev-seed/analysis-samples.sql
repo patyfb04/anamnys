@@ -50,7 +50,7 @@ BEGIN
     WHERE p.rn <= 2
       AND NOT EXISTS (SELECT 1 FROM "Notes" n WHERE n."PatientId" = p."Id" AND n."RawTranscript" LIKE marker || '%')
   LOOP
-    SELECT coalesce(nullif(concat_ws('/', pr."CrpNumber", pr."CrpRegion"), ''), '00000/00')
+    SELECT coalesce(nullif(concat_ws(' ', CASE WHEN pr."CouncilType" = 'CREFITO' THEN 'CREFITO' END, concat_ws('/', pr."CouncilNumber", pr."CouncilState")), ''), '00000/00')
       INTO crp FROM "Providers" pr WHERE pr."Id" = t.provider_id;
 
     FOR i IN 1..12 LOOP

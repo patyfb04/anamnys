@@ -28,7 +28,8 @@ public class ClinicalDocumentServiceTests(SharedAppHostFixture fixture)
         var seed = await PatientSearchSeed.CreateAsync(fixture, Ct);
         await seed.ExecuteSqlAsync(
             """
-            UPDATE "Providers" SET "CrpNumber" = CASE WHEN @crp THEN '12345' END, "CrpRegion" = CASE WHEN @crp THEN '06' END,
+            UPDATE "Providers" SET "CouncilType" = CASE WHEN @crp THEN 'CRP' END,
+                   "CouncilNumber" = CASE WHEN @crp THEN '12345' END, "CouncilState" = CASE WHEN @crp THEN '06' END,
                    "PracticeCity" = CASE WHEN @city THEN 'São Paulo' END, "DocumentCheckMode" = @mode
             WHERE "Id" = @id
             """,
@@ -314,7 +315,7 @@ public class ClinicalDocumentServiceTests(SharedAppHostFixture fixture)
         var id = await CreateDraftAsync(seed, patientId, "atestado", new() { ["finalidade"] = "x" }, AtestadoConfirmations);
         await using var db = seed.CreateDbContext();
         await ClinicalDocumentService.SignAsync(db, seed.ProviderId, id, true, Now, Ct);
-        await seed.ExecuteSqlAsync("""UPDATE "Providers" SET "CrpNumber" = NULL, "CrpRegion" = NULL WHERE "Id" = @id""", Ct, ("id", seed.ProviderId));
+        await seed.ExecuteSqlAsync("""UPDATE "Providers" SET "CouncilType" = NULL, "CouncilNumber" = NULL, "CouncilState" = NULL WHERE "Id" = @id""", Ct, ("id", seed.ProviderId));
 
         // Act
         var detail = await ClinicalDocumentService.GetAsync(db, seed.ProviderId, id, Ct);
@@ -526,7 +527,7 @@ public class ClinicalDocumentServiceTests(SharedAppHostFixture fixture)
 
         // Act
         await seed.ExecuteSqlAsync(
-            """UPDATE "Providers" SET "PracticeCity" = 'Curitiba', "Name" = 'Outro Nome', "CrpNumber" = '99999' WHERE "Id" = @id""",
+            """UPDATE "Providers" SET "PracticeCity" = 'Curitiba', "Name" = 'Outro Nome', "CouncilNumber" = '99999' WHERE "Id" = @id""",
             Ct, ("id", seed.ProviderId));
         await seed.ExecuteSqlAsync("""UPDATE "Patients" SET "FirstName" = 'Bia', "LastName" = 'Lima' WHERE "Id" = @id""", Ct, ("id", patientId));
         var detail = await ClinicalDocumentService.GetAsync(db, seed.ProviderId, id, Ct);

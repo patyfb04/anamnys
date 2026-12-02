@@ -29,15 +29,17 @@ internal sealed class RetentionScratch : IAsyncDisposable
     // A second connection, for tests that hold a transaction open while another one writes.
     public Task<NpgsqlConnection> OpenAsync(CancellationToken ct) => _scratch.OpenAsync(ct);
 
-    public async Task<Guid> AddProviderAsync(CancellationToken ct, bool withCrp = false, string checkMode = "blocking")
+    // withCrp: the provider has a complete council registration (123456/06) and a practice city; councilType picks
+    // the council (CRP for a psychologist, CREFITO for a physiotherapist).
+    public async Task<Guid> AddProviderAsync(CancellationToken ct, bool withCrp = false, string checkMode = "blocking", string councilType = "CRP")
     {
         var id = Guid.NewGuid();
         await ExecuteAsync(
             """
-            INSERT INTO "Providers" ("Id","Email","ExternalSubject","Name","CrpNumber","CrpRegion","PracticeCity","DocumentCheckMode")
-            VALUES (@id, @id::text || '@test.local', gen_random_uuid(), 'Dra. Teste',
+            INSERT INTO "Providers" ("Id","Email","ExternalSubject","Name","CouncilType","CouncilNumber","CouncilState","PracticeCity","DocumentCheckMode")
+            VALUES (@id, @id::text || '@test.local', gen_random_uuid(), 'Dra. Teste', CASE WHEN @crp THEN @type END,
                     CASE WHEN @crp THEN '123456' END, CASE WHEN @crp THEN '06' END, CASE WHEN @crp THEN 'São Paulo' END, @mode)
-            """, ct, ("id", id), ("crp", withCrp), ("mode", checkMode));
+            """, ct, ("id", id), ("crp", withCrp), ("mode", checkMode), ("type", councilType));
         return id;
     }
 

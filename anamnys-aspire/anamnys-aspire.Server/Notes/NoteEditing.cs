@@ -4,8 +4,12 @@ using Anamnys.Server.Data.Entities;
 using Anamnys.Server.Excerpts;
 using Anamnys.Server.Intakes;
 using Anamnys.Server.NoteStructuring;
+using Anamnys.Server.Profile;
 using Anamnys.Server.Retention;
+using Anamnys.Server.Tiss;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Anamnys.Server.Notes;
 
@@ -137,8 +141,11 @@ public static class NoteEditing
         NoteAudit.Add(db, note.Id, providerId, "sections_created", null, null, string.Join(",", keys), now);
     }
 
+    public static Task<SignOutcome> SignAsync(AnamnysDbContext db, Guid providerId, Guid noteId, DateTimeOffset now, CancellationToken ct) =>
+        SignAsync(db, providerId, noteId, now, NullLogger.Instance, ct);
+
     public static async Task<SignOutcome> SignAsync(
-        AnamnysDbContext db, Guid providerId, Guid noteId, DateTimeOffset now, CancellationToken ct)
+        AnamnysDbContext db, Guid providerId, Guid noteId, DateTimeOffset now, ILogger logger, CancellationToken ct)
     {
         var outcome = SignOutcome.NotFound;
         var strategy = db.Database.CreateExecutionStrategy();
@@ -183,9 +190,10 @@ public static class NoteEditing
             }
             var provider = await db.Providers.AsNoTracking()
                 .Where(p => p.Id == providerId)
-                .Select(p => new { p.CrpNumber, p.CrpRegion })
+                .Select(p => new { p.CouncilType, p.CouncilNumber, p.CouncilState })
                 .SingleOrDefaultAsync(ct);
-            if (provider?.CrpNumber is null || provider.CrpRegion is null)
+            var crp = provider is null ? null : ProfessionalCouncil.Registration(provider.CouncilType, provider.CouncilNumber, provider.CouncilState);
+            if (crp is null)
             {
                 outcome = SignOutcome.MissingCrp;
                 return;
@@ -198,7 +206,6 @@ public static class NoteEditing
                 return;
             }
 
-            var crp = $"{provider.CrpNumber}/{provider.CrpRegion}";
             note.Status = "Signed";
             note.SignedAt = now;
             note.SignedByCrp = crp;
@@ -216,6 +223,11 @@ public static class NoteEditing
             await tx.CommitAsync(ct);
             outcome = SignOutcome.Signed;
         });
+        // F-19: the draft TISS guide, after the commit and in its own transaction; it never fails or undoes the signing.
+        if (outcome == SignOutcome.Signed)
+        {
+            await GuideDrafts.CreateForNoteAsync(db, providerId, noteId, now, logger, CancellationToken.None);
+        }
         return outcome;
     }
 

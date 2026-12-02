@@ -65,6 +65,8 @@ Compare the `Provider` entity class against the actual `Providers` table columns
 |---|---|
 | `Id`, `ExternalSubject`, `Email`, `Name`, `Specialty`, `PreferredNoteFormat`, `CreatedAt`, `UpdatedAt` | `CrpNumber`, `CrpRegion`, `BillingSystem` |
 
+*(Update 2026-12-01: these columns were renamed `CouncilNumber` and `CouncilState` and mapped, with `CouncilType`, `CouncilUf` and `CboCode` added, by `design/migrations/2026-11-28-tiss-guides.sql`; the billing tables are partly built now. See chapter 50. The text below describes the code before that change.)*
+
 `CrpNumber` and `CrpRegion` are a provider's registration number and region with Brazil's
 Conselho Regional de Psicologia — the professional licensing body for psychologists there,
 which tells you something concrete about the product's target market (see Chapter 10's

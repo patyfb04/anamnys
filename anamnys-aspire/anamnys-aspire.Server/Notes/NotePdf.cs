@@ -1,4 +1,5 @@
 using System.Globalization;
+using Anamnys.Server.Profile;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 
@@ -19,7 +20,7 @@ public static class NotePdf
             page.Header().Column(col =>
             {
                 col.Item().Text(m.ProviderName).FontSize(14).SemiBold();
-                col.Item().Text($"CRP {m.Crp}");
+                col.Item().Text(ProfessionalCouncil.Display(m.Crp));
             });
 
             page.Content().PaddingVertical(12).Column(col =>
@@ -38,7 +39,7 @@ public static class NotePdf
                     col.Item().Text(string.IsNullOrWhiteSpace(section.Content) ? "Nada registrado" : section.Content);
                 }
                 col.Item().PaddingTop(16).Text(
-                    $"Assinado eletronicamente no Anamnys por {m.ProviderName}, CRP {m.Crp}, em {Local(m.SignedAt).ToString("dd/MM/yyyy HH:mm", PtBr)}.");
+                    $"Assinado eletronicamente no Anamnys por {m.ProviderName}, {ProfessionalCouncil.Display(m.Crp)}, em {Local(m.SignedAt).ToString("dd/MM/yyyy HH:mm", PtBr)}.");
             });
 
             page.Footer().Row(row =>

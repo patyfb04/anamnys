@@ -78,7 +78,7 @@ public class FirstLoginProvisionerTests
     }
 
     [Fact]
-    public async Task ProvisionAsync_WhenProviderRegisters_PersistsCrpNumberAndRegionFromClaims()
+    public async Task ProvisionAsync_WhenProviderRegisters_PersistsTheCrpCouncilAndThePsychologistCboFromClaims()
     {
         // Arrange
         await using var db = NewContext();
@@ -93,16 +93,18 @@ public class FirstLoginProvisionerTests
 
         // Assert
         var row = await db.Providers.SingleAsync(TestContext.Current.CancellationToken);
-        row.CrpNumber.Should().Be("123456");
-        row.CrpRegion.Should().Be("06");
+        row.CouncilType.Should().Be("CRP");
+        row.CouncilNumber.Should().Be("123456");
+        row.CouncilState.Should().Be("06");
+        row.CboCode.Should().Be("251510");
     }
 
     [Fact]
-    public async Task ProvisionAsync_WhenProviderTokenCarriesNoCrpClaims_LeavesBothNull()
+    public async Task ProvisionAsync_WhenProviderTokenCarriesNoCrpClaims_LeavesTheCouncilNull()
     {
         // Arrange — a provider that authenticated before self-registration shipped
         // (or logged in via a token that simply carries neither claim) must not throw;
-        // the Providers_Crp_ck constraint accepts both-null.
+        // the Providers_Council_ck constraint accepts all-null.
         await using var db = NewContext();
         var provisioner = new FirstLoginProvisioner(db, NullLogger<FirstLoginProvisioner>.Instance);
         var subject = Guid.NewGuid();
@@ -115,8 +117,9 @@ public class FirstLoginProvisionerTests
 
         // Assert
         var row = await db.Providers.SingleAsync(TestContext.Current.CancellationToken);
-        row.CrpNumber.Should().BeNull();
-        row.CrpRegion.Should().BeNull();
+        row.CouncilType.Should().BeNull();
+        row.CouncilNumber.Should().BeNull();
+        row.CouncilState.Should().BeNull();
     }
 
     [Fact]
@@ -165,7 +168,7 @@ public class FirstLoginProvisionerTests
     [Fact]
     public async Task ProvisionAsync_WhenPatientTokenCarriesNoNameClaims_LeavesNamesEmpty()
     {
-        // Arrange — mirrors ProvisionAsync_WhenProviderTokenCarriesNoCrpClaims_LeavesBothNull:
+        // Arrange — mirrors ProvisionAsync_WhenProviderTokenCarriesNoCrpClaims_LeavesTheCouncilNull:
         // a missing claim must not throw; it is a realm-config gap to notice later, not a
         // reason to fail the login.
         await using var db = NewContext();

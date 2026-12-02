@@ -1,5 +1,6 @@
 using System.Globalization;
 using Anamnys.Server.Data.Entities;
+using Anamnys.Server.Profile;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 
@@ -26,6 +27,9 @@ public sealed record DisposalTermPdfModel(
         ("medications", "Medicações"),
         ("treatmentPlans", "Planos terapêuticos"),
         ("planObjectives", "Objetivos terapêuticos"),
+        ("patientPlans", "Planos de saúde"),
+        ("tissGuides", "Guias de convênio"),
+        ("tissBatches", "Lotes de guias de convênio"),
     ];
 
     public string Code => DisposalTerms.CodeFor(TermId);
@@ -36,7 +40,7 @@ public sealed record DisposalTermPdfModel(
             term.Id,
             term.CreatedAt,
             provider.Name,
-            provider.CrpNumber is null ? "" : $"{provider.CrpNumber}/{provider.CrpRegion}",
+            ProfessionalCouncil.Registration(provider) ?? "",
             patientName.Trim(),
             term.PeriodFrom,
             term.PeriodTo,
@@ -57,7 +61,7 @@ public static class DisposalTermPdf
         Document.Create(container => container.Page(page =>
         {
             var created = TimeZoneInfo.ConvertTime(m.CreatedAt, Practice).DateTime;
-            var crp = m.Crp.Length > 0 ? $"CRP {m.Crp}" : "CRP não informado";
+            var crp = ProfessionalCouncil.Display(m.Crp);
             page.Size(PageSizes.A4);
             page.Margin(2, QuestPDF.Infrastructure.Unit.Centimetre);
             page.DefaultTextStyle(t => t.FontSize(11));

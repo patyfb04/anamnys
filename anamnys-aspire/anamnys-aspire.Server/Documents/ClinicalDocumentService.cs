@@ -1,6 +1,7 @@
 using Anamnys.Server.Integrity;
 using Anamnys.Server.Data;
 using Anamnys.Server.Data.Entities;
+using Anamnys.Server.Profile;
 using Anamnys.Server.Retention;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
@@ -247,7 +248,7 @@ public static class ClinicalDocumentService
             }
 
             var patient = await db.Patients.AsNoTracking().SingleAsync(p => p.Id == document.PatientId, ct);
-            document.SignedByCrp = $"{provider.CrpNumber}/{provider.CrpRegion}";
+            document.SignedByCrp = ProfessionalCouncil.Registration(provider);
             document.SignedByName = provider.Name;
             document.SignedPatientName = $"{patient.FirstName} {patient.LastName}".Trim();
             document.Body = DocumentBody.Assemble(
@@ -326,8 +327,7 @@ public static class ClinicalDocumentService
     private static string StatusOf(ClinicalDocument d) =>
         d.SupersededBy is not null ? "superseded" : d.SignedAt is not null ? "signed" : "draft";
 
-    private static bool HasCrp(Provider p) =>
-        !string.IsNullOrWhiteSpace(p.CrpNumber) && !string.IsNullOrWhiteSpace(p.CrpRegion);
+    private static bool HasCrp(Provider p) => ProfessionalCouncil.IsComplete(p);
 
     private static Task<ConformityRuleset?> LatestRulesetAsync(AnamnysDbContext db, string kind, CancellationToken ct) =>
         db.ConformityRulesets.AsNoTracking()

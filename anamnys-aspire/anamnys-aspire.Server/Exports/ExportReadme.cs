@@ -92,7 +92,8 @@ public static class ExportReadme
         conta/perfil.json
         -----------------
         nome, email                  Seu nome e e-mail de acesso.
-        crp                          Número/região do CRP.
+        crp                          Número/região do conselho profissional: do CRP, ou com o
+                                     prefixo CREFITO para fisioterapeutas.
         cidadeAtendimento            Cidade de atendimento usada nos documentos.
         especialidade                Especialidade cadastrada (MentalHealth = saúde mental).
         formatoNotaPreferido         Formato padrão das notas (DAP, SOAP, Biopsychosocial).

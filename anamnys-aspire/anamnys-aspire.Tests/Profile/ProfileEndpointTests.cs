@@ -54,7 +54,7 @@ public class ProfileEndpointTests
         using var response = await session.SendAsync(
             new HttpRequestMessage(HttpMethod.Put, "/api/phi/providers/me/profile")
             {
-                Content = JsonContent.Create(new { name = " ", crpNumber = (string?)null, crpRegion = (string?)null }),
+                Content = JsonContent.Create(new { name = " ", councilType = (string?)null, councilNumber = (string?)null, councilState = (string?)null }),
             },
             TestContext.Current.CancellationToken);
 
@@ -78,7 +78,11 @@ public class ProfileEndpointTests
             using var put = await session.SendAsync(
                 new HttpRequestMessage(HttpMethod.Put, "/api/phi/providers/me/profile")
                 {
-                    Content = JsonContent.Create(new { name = newName, crpNumber = "06/99999", crpRegion = "SP", practiceCity = "  Campinas  " }),
+                    Content = JsonContent.Create(new
+                    {
+                        name = newName, councilType = "CREFITO", councilNumber = "99999-F", councilState = "3", cboCode = "223605",
+                        practiceCity = "  Campinas  ",
+                    }),
                 },
                 TestContext.Current.CancellationToken);
             var saved = await GetProviderProfileAsync(session);
@@ -86,9 +90,13 @@ public class ProfileEndpointTests
             // Assert
             put.StatusCode.Should().Be(HttpStatusCode.NoContent);
             saved.GetProperty("name").GetString().Should().Be(newName);
-            saved.GetProperty("crpNumber").GetString().Should().Be("06/99999");
-            saved.GetProperty("crpRegion").GetString().Should().Be("SP");
+            saved.GetProperty("councilType").GetString().Should().Be("CREFITO");
+            saved.GetProperty("councilNumber").GetString().Should().Be("99999-F");
+            saved.GetProperty("councilState").GetString().Should().Be("3");
+            saved.GetProperty("cboCode").GetString().Should().Be("223605");
             saved.GetProperty("practiceCity").GetString().Should().Be("Campinas");
+            // A save without councilUf keeps the stored state (not set here, so dev.provider stays as it was).
+            saved.GetProperty("councilUf").GetString().Should().Be(original.GetProperty("councilUf").GetString());
             saved.GetProperty("email").GetString().Should().Be(original.GetProperty("email").GetString());
         }
         finally
@@ -100,8 +108,10 @@ public class ProfileEndpointTests
                     Content = JsonContent.Create(new
                     {
                         name = original.GetProperty("name").GetString(),
-                        crpNumber = original.GetProperty("crpNumber").GetString(),
-                        crpRegion = original.GetProperty("crpRegion").GetString(),
+                        councilType = original.GetProperty("councilType").GetString(),
+                        councilNumber = original.GetProperty("councilNumber").GetString(),
+                        councilState = original.GetProperty("councilState").GetString(),
+                        cboCode = original.GetProperty("cboCode").GetString(),
                         practiceCity = original.GetProperty("practiceCity").GetString(),
                     }),
                 },

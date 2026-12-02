@@ -21,7 +21,7 @@ name, bio, photo, languages, modalities, city/state — doing double duty as bot
 (professional credentials with a `RegistryRef` and `EvidenceObjectKey` — a verifiable
 credential, not a self-reported title).
 
-`Providers.CrpNumber` and `CrpRegion`, mentioned in Chapter 9, register a psychologist with
+*(Update 2026-12-01: renamed `CouncilNumber` and `CouncilState`, with a `CouncilType` of CRP or CREFITO; `Insurers`, `TissGuides` and new billing tables are built in F-19, see chapter 50.)* `Providers.CrpNumber` and `CrpRegion`, mentioned in Chapter 9, register a psychologist with
 Brazil's Conselho Regional de Psicologia. Keep that in mind as a throughline for the rest of
 this chapter.
 

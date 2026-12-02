@@ -14,6 +14,8 @@
     <Content Include="Data\Fixtures\*.sql" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\anamnys-db-script.sql" Link="anamnys-db-script.sql" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\design\migrations\*.sql" Link="Migrations\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\design\tuss\2026-11-28-tuss-check.md" Link="Tuss\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Tiss\Golden\*.xml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\dev-seed\sample-documents\*.pdf" Link="SampleDocuments\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

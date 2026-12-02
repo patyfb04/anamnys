@@ -76,7 +76,7 @@ unassigned in the Unicode version compiled into that .NET release, so a runtime 
 the bytes and raise a false `content_changed`. `IntegrityCanonicalTests` pins golden bytes for U+0378 and an emoji.
 
 - **Note:** `v`, `type`, `id`, `patientId`, `format`, `sections` (ordered by position, then key; each `key`,
-  `position`, `content`), `signedByCrp`, `signedAt`. Not included: the raw transcript, status, export and structure
+  `position`, `content`), `signedByCrp` (the council registration as printed; since 2026-12-01 it may be a CREFITO, chapter 50), `signedAt`. Not included: the raw transcript, status, export and structure
   fields.
 - **Document:** `v`, `type`, `id`, `patientId`, `noteId`, `kind`, `body`, `fields` (keys sorted ordinally),
   `confirmations`, `team`, `rulesetId`, `signedAt`, `signedByCrp`, `signedByName`, `signedCity`,

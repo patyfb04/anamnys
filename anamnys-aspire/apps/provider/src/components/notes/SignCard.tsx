@@ -8,6 +8,8 @@ import { ApiError } from "@anamnys/shared/api/client";
 import { notesApi } from "@anamnys/shared/api/notes";
 import type { NoteDetail } from "@anamnys/shared/lib/types";
 import { toast } from "@anamnys/shared/ui/Toaster";
+import { registrationDisplay } from "@anamnys/shared/lib/council";
+import NoteGuideAction from "@/components/billing/NoteGuideAction";
 import DetailCard from "@/components/patients/detail/DetailCard";
 import ConfirmDialog from "@/components/patients/ConfirmDialog";
 
@@ -60,7 +62,7 @@ export default function SignCard({ note, onSigned, afterSign }: Props) {
     return (
       <DetailCard title={t("noteView.signTitle")} icon={<PenLine size={20} />}>
         <p className="text-body-md text-onSurface">
-          {t("noteView.signedAt", { date: new Date(note.signedAt).toLocaleString("pt-BR"), crp: note.signedByCrp ?? "—" })}
+          {t("noteView.signedAt", { date: new Date(note.signedAt).toLocaleString("pt-BR"), crp: registrationDisplay(note.signedByCrp) })}
         </p>
         <div className="mt-1">
           <IntegrityBadge subject={{ type: "note", id: note.id }} version={note.signedAt} />
@@ -80,6 +82,7 @@ export default function SignCard({ note, onSigned, afterSign }: Props) {
           {note.exportedAt ? t("noteView.downloadPdf") : t("noteView.exportPdf")}
         </button>
         <p className="mt-2 text-body-sm text-onSurfaceVariant">{t("noteView.pdfLinkHint")}</p>
+        <NoteGuideAction noteId={note.id} patientId={note.patientId} />
       </DetailCard>
     );
   }

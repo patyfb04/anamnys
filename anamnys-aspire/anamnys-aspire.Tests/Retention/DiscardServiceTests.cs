@@ -397,6 +397,72 @@ public class DiscardServiceTests(SharedAppHostFixture fixture)
         store.DeleteAttempts.Should().Be(r.Keys.Length * DiscardService.DeleteAttempts);
     }
 
+    // F-19: the patient's plans and guides go; a batch of only that patient goes with its stored files; a batch shared with
+    // another patient keeps its row, loses its files (they name the discarded patient) and is marked.
+    [Fact]
+    public async Task DiscardAsync_BillingRows_DeletesPlansGuidesAndSinglePatientBatches_SharedBatchLosesItsFiles()
+    {
+        // Arrange
+        await using var s = await RetentionScratch.CreateAsync(fixture, Ct);
+        var store = new FakeNoteFileStore();
+        var r = await SeedExpiredAsync(s, store);
+        var other = await SeedExpiredAsync(s, store, r.Provider, "Bia");
+        var insurer = Guid.NewGuid();
+        var planA = Guid.NewGuid();
+        var planB = Guid.NewGuid();
+        var (single, shared, otherOnly) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        string[] Keys(Guid batch) => [$"tiss/{r.Provider}/{batch}.xml", $"tiss/{r.Provider}/{batch}.zip"];
+        await s.ExecuteAsync(
+            """
+            INSERT INTO "Insurers" ("Id","ProviderId","Name","AnsRegistry") VALUES (@i, @p, 'Operadora', '123456');
+            INSERT INTO "PatientPlans" ("Id","ProviderId","PatientId","InsurerId","CardNumber","IsPrimary") VALUES
+              (@pla, @p, @pa, @i, '0001', true), (@plb, @p, @pb, @i, '0002', true);
+            INSERT INTO "TissBatches" ("Id","ProviderId","InsurerId","BatchNumber","PeriodFrom","PeriodTo","TissVersion","XmlObjectKey","PdfObjectKey","Hash") VALUES
+              (@b1, @p, @i, 1, '2019-06-01', '2019-06-30', '4.03.00', @b1x, @b1p, 'h'),
+              (@b2, @p, @i, 2, '2019-06-01', '2019-06-30', '4.03.00', @b2x, @b2p, 'h'),
+              (@b3, @p, @i, 3, '2019-06-01', '2019-06-30', '4.03.00', @b3x, @b3p, 'h');
+            INSERT INTO "TissGuides" ("NoteId","InsurerId","ProviderId","PatientId","PatientPlanId","ServiceDate","GuideNumber","BatchId","Status") VALUES
+              (@na1, @i, @p, @pa, @pla, '2019-06-01', '1', @b2, 'ready'),
+              (@na2, @i, @p, @pa, @pla, '2019-07-01', '2', @b1, 'ready'),
+              (@nb1, @i, @p, @pb, @plb, '2019-06-01', '3', @b2, 'ready'),
+              (@nb2, @i, @p, @pb, @plb, '2019-07-01', '4', @b3, 'ready');
+            """, Ct, ("i", insurer), ("p", r.Provider), ("pa", r.Patient), ("pb", other.Patient), ("pla", planA), ("plb", planB),
+            ("b1", single), ("b2", shared), ("b3", otherOnly),
+            ("b1x", Keys(single)[0]), ("b1p", Keys(single)[1]), ("b2x", Keys(shared)[0]), ("b2p", Keys(shared)[1]),
+            ("b3x", Keys(otherOnly)[0]), ("b3p", Keys(otherOnly)[1]),
+            ("na1", r.Notes[0]), ("na2", r.Notes[1]), ("nb1", other.Notes[0]), ("nb2", other.Notes[1]));
+        foreach (var key in Keys(single).Concat(Keys(shared)).Concat(Keys(otherOnly)))
+        {
+            store.Objects[key] = [1];
+        }
+
+        // Act
+        var result = await DiscardAsync(s, store, r, "Ana Silva");
+
+        // Assert
+        result.Outcome.Should().Be(DiscardOutcome.Ok);
+        (await s.CountAsync("""SELECT count(*) FROM "PatientPlans" WHERE "PatientId" = @pa""", Ct, ("pa", r.Patient))).Should().Be(0);
+        (await s.CountAsync("""SELECT count(*) FROM "TissGuides" WHERE "PatientId" = @pa""", Ct, ("pa", r.Patient))).Should().Be(0);
+        (await s.CountAsync("""SELECT count(*) FROM "TissBatches" WHERE "Id" = @b""", Ct, ("b", single))).Should().Be(0);
+        (await s.CountAsync("""SELECT count(*) FROM "PatientPlans" WHERE "PatientId" = @pb""", Ct, ("pb", other.Patient))).Should().Be(1);
+        (await s.CountAsync("""SELECT count(*) FROM "TissGuides" WHERE "PatientId" = @pb AND "BatchId" IS NOT NULL""", Ct, ("pb", other.Patient))).Should().Be(2);
+        (await s.CountAsync(
+            """SELECT count(*) FROM "TissBatches" WHERE "Id" = @b AND "XmlObjectKey" IS NULL AND "PdfObjectKey" IS NULL AND "FilesRemovedAt" IS NOT NULL""",
+            Ct, ("b", shared))).Should().Be(1);
+        (await s.CountAsync(
+            """SELECT count(*) FROM "TissBatches" WHERE "Id" = @b AND "XmlObjectKey" IS NOT NULL AND "FilesRemovedAt" IS NULL""", Ct, ("b", otherOnly))).Should().Be(1);
+        store.Deleted.Should().Contain(Keys(single).Concat(Keys(shared)));
+        store.Deleted.Should().NotContain(Keys(otherOnly));
+        store.Objects.Keys.Should().Contain(Keys(otherOnly));
+        await using var db = s.CreateDbContext();
+        var term = await db.DisposalTerms.AsNoTracking().SingleAsync(t => t.PatientId == r.Patient, Ct);
+        term.Counts.Should().Contain(new Dictionary<string, int>
+        {
+            ["patientPlans"] = 1, ["tissGuides"] = 2, ["tissBatches"] = 1, ["tissBatchFilesRemoved"] = 1,
+        });
+        DisposalTermPdfModel.Kinds.Select(k => k.Key).Should().Contain(["patientPlans", "tissGuides", "tissBatches"]);
+    }
+
     [Fact]
     public async Task TermPdfLinkAsync_IsScopedToTheProvider()
     {

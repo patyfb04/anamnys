@@ -1,0 +1,326 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { ApiError } from "@anamnys/shared/api/client";
+import {
+  billingApi,
+  guidesKey,
+  missingFieldsOf,
+  plansKey,
+  pricesKey,
+  type GuideDetail,
+  type GuideInput,
+} from "@anamnys/shared/api/billing";
+import { brlInput, formatBrl, isValidCid10, normalizeCid10, parseBrl, priceOn } from "@anamnys/shared/lib/billingFormat";
+import { toast } from "@anamnys/shared/ui/Toaster";
+import FormField, { inputClass } from "@/components/patients/FormField";
+import MissingFieldsList from "@/components/billing/MissingFieldsList";
+import { billingErrorMessage } from "@/components/billing/errors";
+import { useProcedures } from "@/components/billing/useProcedures";
+
+export const Route = createFileRoute("/_app/convenios/$guideId")({ component: GuidePage });
+
+const guideKey = (id: string) => ["tiss-guide", id] as const;
+const today = () => new Date().toLocaleDateString("sv-SE");
+
+function GuidePage() {
+  const { t } = useTranslation();
+  const { guideId } = Route.useParams();
+  const guide = useQuery({ queryKey: guideKey(guideId), queryFn: () => billingApi.guide(guideId) });
+
+  return (
+    <div className="p-4 md:p-8 flex flex-col gap-6 max-w-3xl">
+      <Link to="/convenios" className="text-label-lg text-primary hover:underline">
+        {t("billing.guides.back")}
+      </Link>
+      {guide.isError ? (
+        <p className="text-body-md text-error">{t("billing.guides.loadFailed")}</p>
+      ) : guide.data ? (
+        <GuideForm key={`${guide.data.id}-${guide.data.status}`} guide={guide.data} />
+      ) : null}
+    </div>
+  );
+}
+
+function GuideForm({ guide }: { guide: GuideDetail }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const editable = guide.status === "draft";
+  const plans = useQuery({ queryKey: plansKey(guide.patientId), queryFn: () => billingApi.plans(guide.patientId) });
+  const { procedures, needsProfile } = useProcedures();
+
+  const [planId, setPlanId] = useState(guide.patientPlanId);
+  const [procedure, setProcedure] = useState(guide.procedureCode ?? "");
+  const [date, setDate] = useState(guide.serviceDate);
+  const [duration, setDuration] = useState(guide.durationMinutes?.toString() ?? "");
+  const [quantity, setQuantity] = useState(String(guide.quantity));
+  const [value, setValue] = useState(brlInput(guide.unitValue));
+  const [authNumber, setAuthNumber] = useState(guide.authorizationNumber ?? "");
+  const [authDate, setAuthDate] = useState(guide.authorizationDate ?? "");
+  const [cid, setCid] = useState(guide.cid10 ?? "");
+  const insurerId = (plans.data ?? []).find((p) => p.id === planId)?.insurerId ?? guide.insurerId;
+  const insurerName = (plans.data ?? []).find((p) => p.id === planId)?.insurerName ?? guide.insurerName;
+  const prices = useQuery({
+    queryKey: pricesKey(insurerId),
+    queryFn: () => billingApi.prices(insurerId),
+    enabled: editable,
+  });
+  const tablePrice = procedure && prices.data ? priceOn(prices.data, procedure, date)?.unitValue ?? null : null;
+  // True while the value on screen came from the price table, so a new procedure or date may replace it.
+  const autoFilled = useRef(false);
+  const [missing, setMissing] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  const qty = Number(quantity);
+  const dur = duration === "" ? null : Number(duration);
+  const unit = value.trim() === "" ? null : parseBrl(value);
+  const cidOk = cid.trim() === "" || isValidCid10(cid);
+  const authOk = (authNumber.trim() === "") === (authDate === "");
+  const valid =
+    Number.isInteger(qty) && qty >= 1 && qty <= 99 &&
+    (dur === null || (Number.isInteger(dur) && dur >= 1 && dur <= 1440)) &&
+    (value.trim() === "" || unit !== null) &&
+    date !== "" && date <= today() &&
+    cidOk && authOk && planId !== "";
+
+  const input = (): GuideInput => ({
+    patientPlanId: planId,
+    procedureCode: procedure || null,
+    serviceDate: date,
+    durationMinutes: dur,
+    quantity: qty,
+    unitValue: unit,
+    cid10: normalizeCid10(cid),
+    authorizationNumber: authNumber.trim() || null,
+    authorizationDate: authDate || null,
+  });
+
+  useEffect(() => {
+    if (!editable || tablePrice === null) return;
+    if (value.trim() === "" || autoFilled.current) {
+      setValue(brlInput(tablePrice));
+      autoFilled.current = true;
+    }
+    // Only a new table price (procedure, date, plan or loaded prices) may refill; typing must not.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tablePrice, editable]);
+
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: guideKey(guide.id) });
+    await queryClient.invalidateQueries({ queryKey: guidesKey });
+  };
+
+  const save = useMutation({
+    mutationFn: () => billingApi.saveGuide(guide.id, input()),
+    onSuccess: async () => {
+      setMissing([]);
+      toast.success(t("billing.guides.saved"));
+      await refresh();
+    },
+    onError: (e) => setError(billingErrorMessage(t, e)),
+  });
+
+  // Saves what is on screen first, so the server checks what the provider sees.
+  const ready = useMutation({
+    mutationFn: async () => {
+      await billingApi.saveGuide(guide.id, input());
+      return billingApi.markReady(guide.id);
+    },
+    onSuccess: async () => {
+      toast.success(t("billing.guides.markedReady"));
+      await refresh();
+    },
+    onError: async (e) => {
+      if (e instanceof ApiError && e.code === "missing_fields") setMissing(missingFieldsOf(e.body));
+      else setError(billingErrorMessage(t, e));
+      await refresh();
+    },
+  });
+
+  const draft = useMutation({
+    mutationFn: () => billingApi.backToDraft(guide.id),
+    onSuccess: async () => {
+      toast.success(t("billing.guides.backedToDraft"));
+      await refresh();
+    },
+    onError: (e) => setError(billingErrorMessage(t, e)),
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (valid) save.mutate();
+  };
+  const busy = save.isPending || ready.isPending || draft.isPending;
+  const total = unit !== null && Number.isInteger(qty) ? unit * qty : null;
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-4">
+      <div>
+        <h1 className="text-headline-sm text-onSurface">{t("billing.guides.editTitle")}</h1>
+        <p className="text-body-md text-onSurfaceVariant">
+          {guide.guideNumber ? t("billing.guides.number", { number: guide.guideNumber }) : t("billing.guides.noNumber")} ·{" "}
+          {t(`billing.guides.status.${guide.status}`)} · {t("billing.guides.patient")}: {guide.patientName} ·{" "}
+          {t("billing.guides.insurer")}: {guide.insurerName}
+        </p>
+        <Link to="/notes/$noteId" params={{ noteId: guide.noteId }} className="text-label-lg text-primary hover:underline">
+          {t("billing.guides.viewNote")}
+        </Link>
+      </div>
+      {!editable && (
+        <p className="text-body-md text-onSurfaceVariant">
+          {guide.status === "submitted" ? t("billing.guides.submittedReadOnly") : t("billing.guides.readOnly")}
+        </p>
+      )}
+      <MissingFieldsList codes={missing} patientId={guide.patientId} />
+      <fieldset disabled={!editable || busy} className="flex flex-col gap-4 border-0 p-0 m-0 min-w-0">
+        <label className="flex flex-col gap-1 text-label-md text-onSurfaceVariant">
+          {t("billing.guides.plan")}
+          <select className={inputClass} value={planId} onChange={(e) => setPlanId(e.target.value)}>
+            {!(plans.data ?? []).some((p) => p.id === planId) && (
+              <option value={planId}>{t("billing.guides.planLabel", { insurer: guide.insurerName, card: guide.plan.cardNumber })}</option>
+            )}
+            {(plans.data ?? []).map((p) => (
+              <option key={p.id} value={p.id} disabled={p.insurerArchived && p.id !== guide.patientPlanId}>
+                {t("billing.guides.planLabel", { insurer: p.insurerName, card: p.cardNumber })}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-label-md text-onSurfaceVariant">
+          {t("billing.guides.procedureField")}
+          {needsProfile && <span className="text-error">{t("billing.profileCouncilHint")}</span>}
+          <select className={inputClass} value={procedure} onChange={(e) => setProcedure(e.target.value)}>
+            <option value="">{t("billing.guides.pickProcedure")}</option>
+            {procedure && !procedures.some((p) => p.code === procedure) && <option value={procedure}>{procedure}</option>}
+            {procedures.map((p) => (
+              <option key={p.code} value={p.code}>
+                {p.code} · {p.description}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <FormField label={t("billing.guides.serviceDate")} type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
+          <FormField label={t("billing.guides.duration")} inputMode="numeric" value={duration} onChange={(e) => setDuration(e.target.value)} />
+          <FormField label={t("billing.guides.quantity")} inputMode="numeric" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+        </div>
+        <div className="flex flex-col gap-1">
+          <FormField
+            label={t("billing.guides.unitValue")}
+            inputMode="decimal"
+            value={value}
+            onChange={(e) => {
+              autoFilled.current = false;
+              setValue(e.target.value);
+            }}
+            error={value.trim() === "" || unit !== null ? undefined : [t("billing.guides.valueInvalid")]}
+          />
+          {editable && guide.suggestedUnitValue !== null && guide.suggestedUnitValue !== unit && (
+            <p className="text-body-sm text-onSurfaceVariant">
+              {t("billing.guides.suggestedValue", { value: formatBrl(guide.suggestedUnitValue) })}{" "}
+              <button type="button" className="text-primary hover:underline" onClick={() => setValue(brlInput(guide.suggestedUnitValue))}>
+                {t("billing.guides.useSuggested")}
+              </button>
+            </p>
+          )}
+          {editable && tablePrice !== null && tablePrice !== unit && (
+            <p className="text-body-sm text-onSurfaceVariant">
+              <button
+                type="button"
+                className="text-primary hover:underline"
+                onClick={() => {
+                  autoFilled.current = true;
+                  setValue(brlInput(tablePrice));
+                }}
+              >
+                {t("billing.guides.useTableValue")}
+              </button>
+            </p>
+          )}
+          {editable && procedure && prices.data && tablePrice === null && (
+            <p className="text-body-sm text-onSurfaceVariant">
+              {t("billing.guides.noTableValue", { code: procedure, insurer: insurerName, date: date.split("-").reverse().join("/") })}{" "}
+              <Link to="/settings" search={{ tab: "geral" }} className="text-primary hover:underline">
+                {t("billing.guides.noTableValueLink")}
+              </Link>
+            </p>
+          )}
+          {total !== null && <p className="text-body-sm text-onSurface">{t("billing.guides.totalValue", { value: formatBrl(total) })}</p>}
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField
+            label={t("billing.guides.authorizationNumber")}
+            maxLength={20}
+            value={authNumber}
+            onChange={(e) => setAuthNumber(e.target.value)}
+          />
+          <FormField
+            label={t("billing.guides.authorizationDate")}
+            type="date"
+            max={today()}
+            value={authDate}
+            onChange={(e) => setAuthDate(e.target.value)}
+            error={authOk ? undefined : [authNumber.trim() === "" ? t("billing.guides.authorizationNumberRequired") : t("billing.guides.authorizationDateRequired")]}
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <FormField
+            label={t("billing.guides.cid10")}
+            maxLength={6}
+            value={cid}
+            onChange={(e) => setCid(e.target.value)}
+            error={cidOk ? undefined : [t("billing.guides.cid10Invalid")]}
+          />
+          <p className="text-body-sm text-onSurfaceVariant">{t("billing.guides.cid10Note")}</p>
+        </div>
+      </fieldset>
+      {error && (
+        <p role="alert" className="text-body-md text-error">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {editable ? (
+          <>
+            <button
+              type="submit"
+              disabled={!valid || busy}
+              className="px-4 py-2 rounded-radii-md border border-outlineVariant text-label-lg text-onSurface disabled:opacity-50"
+            >
+              {t("billing.guides.save")}
+            </button>
+            <button
+              type="button"
+              disabled={!valid || busy}
+              onClick={() => {
+                setError(null);
+                setMissing([]);
+                ready.mutate();
+              }}
+              className="px-4 py-2 rounded-radii-md bg-primary text-label-lg text-onPrimary disabled:opacity-50"
+            >
+              {t("billing.guides.markReady")}
+            </button>
+          </>
+        ) : (
+          guide.status === "ready" &&
+          !guide.batchId && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setError(null);
+                draft.mutate();
+              }}
+              className="px-4 py-2 rounded-radii-md border border-outlineVariant text-label-lg text-onSurface disabled:opacity-50"
+            >
+              {t("billing.guides.backToDraft")}
+            </button>
+          )
+        )}
+      </div>
+    </form>
+  );
+}

@@ -1,4 +1,5 @@
 using System.Text;
+using Anamnys.Server.Profile;
 
 namespace Anamnys.Server.Exports;
 
@@ -56,7 +57,8 @@ public static class ExportHtml
         sb.Append("<h2>Conta</h2>\n<dl>\n");
         Row(sb, "Nome", profile.Nome);
         Row(sb, "E-mail", profile.Email);
-        Row(sb, "CRP", profile.Crp);
+        var (council, registration) = profile.Crp is { } crp ? ProfessionalCouncil.Split(crp) : (ProfessionalCouncil.Crp, null);
+        Row(sb, council, registration);
         Row(sb, "Cidade de atendimento", profile.CidadeAtendimento);
         Row(sb, "Pacientes", patients.Count.ToString(ExportFormat.PtBr));
         Row(sb, "Notas", data.Notes.Count.ToString(ExportFormat.PtBr));
@@ -188,7 +190,7 @@ public static class ExportHtml
             sb.Append("<div class=\"item\">\n")
                 .Append($"<h3>{E(ExportFormat.DisplayDay(n.Data))} · {E(n.Formato)} {badge}</h3>\n")
                 .Append($"<p class=\"muted\">Nota {E(n.Codigo)}")
-                .Append(n.AssinadaEm is { } signed ? $" · assinada em {E(ExportFormat.Display(signed))}, CRP {E(n.CrpAssinatura)}" : "")
+                .Append(n.AssinadaEm is { } signed ? $" · assinada em {E(ExportFormat.Display(signed))}, {E(ProfessionalCouncil.Display(n.CrpAssinatura ?? ""))}" : "")
                 .Append(n.Pdf is { } pdf ? $" · <a href=\"{E(pdf)}\">PDF</a>" : "")
                 .Append("</p>\n");
             if (n.Secoes.Count == 0)
@@ -227,7 +229,7 @@ public static class ExportHtml
                 .Append("</p>\n");
             if (d.Assinatura is { } a)
             {
-                sb.Append($"<p class=\"muted\">Assinado por {E(a.Nome)}, CRP {E(a.Crp)}, {E(a.Cidade)}.</p>\n");
+                sb.Append($"<p class=\"muted\">Assinado por {E(a.Nome)}, {E(ProfessionalCouncil.Display(a.Crp))}, {E(a.Cidade)}.</p>\n");
             }
             if (d.Campos.Count > 0)
             {

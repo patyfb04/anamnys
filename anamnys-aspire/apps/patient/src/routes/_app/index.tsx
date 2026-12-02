@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ChevronRight } from "lucide-react";
 import { portalApi } from "@anamnys/shared/api/portal";
+import { councilLabel } from "@anamnys/shared/lib/council";
 import { useAuthStore } from "@anamnys/shared/lib/store/authStore";
 import Avatar from "@anamnys/shared/ui/Avatar";
 import { sessionWhen } from "@/components/portal/sessionFormat";
@@ -41,7 +42,7 @@ function Home() {
                 <Avatar name={provider.name} size={44} />
                 <div className="flex-1 min-w-0">
                   <p className="text-label-lg text-onSurface truncate">{provider.name}</p>
-                  {provider.crp && <p className="text-label-md text-outline">CRP {provider.crp}</p>}
+                  {provider.crp && <p className="text-label-md text-outline">{councilLabel(provider.councilType)} {provider.crp}</p>}
                   <p className="text-body-md text-onSurfaceVariant mt-1">
                     {provider.nextSession
                       ? `${t("patientPortal.providers.next")}: ${sessionWhen(

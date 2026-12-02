@@ -1,4 +1,5 @@
 using System.Globalization;
+using Anamnys.Server.Profile;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -68,7 +69,7 @@ public static class DossierPdf
     public static byte[] Render(DossierPdfModel m) =>
         Document.Create(container => container.Page(page =>
         {
-            var crp = m.Crp.Length > 0 ? $"CRP {m.Crp}" : "CRP não informado";
+            var crp = ProfessionalCouncil.Display(m.Crp);
             page.Size(PageSizes.A4);
             page.Margin(2, Unit.Centimetre);
             page.DefaultTextStyle(t => t.FontSize(10));

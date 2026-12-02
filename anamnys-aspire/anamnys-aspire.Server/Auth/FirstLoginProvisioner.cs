@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Anamnys.Server.Data;
 using Anamnys.Server.Data.Entities;
+using Anamnys.Server.Profile;
 using Microsoft.EntityFrameworkCore;
 
 namespace Anamnys.Server.Auth;
@@ -53,9 +54,11 @@ public sealed class FirstLoginProvisioner(AnamnysDbContext db, ILogger<FirstLogi
         // Required fields on the providers realm's registration form (see the realm's
         // declarative user profile config), so present for every self-registered
         // provider. Null here only for a provider created before that shipped — the
-        // Providers_Crp_ck constraint accepts both-null as well as both-set.
+        // Providers_Council_ck constraint accepts all-null as well as all-set. The form asks
+        // for the CRP; a physiotherapist switches the council to CREFITO in the profile.
         var crpNumber = principal.FindFirstValue("crpNumber");
         var crpRegion = principal.FindFirstValue("crpRegion");
+        var hasCrp = crpNumber is not null && crpRegion is not null;
 
         var now = DateTimeOffset.UtcNow;
         var provider = new Provider
@@ -64,11 +67,13 @@ public sealed class FirstLoginProvisioner(AnamnysDbContext db, ILogger<FirstLogi
             ExternalSubject = subject,
             Email = email,
             Name = name,
-            CrpNumber = crpNumber,
-            CrpRegion = crpRegion,
+            CouncilType = hasCrp ? ProfessionalCouncil.Crp : null,
+            CouncilNumber = hasCrp ? crpNumber : null,
+            CouncilState = hasCrp ? crpRegion : null,
             CreatedAt = now,
             UpdatedAt = now,
         };
+        provider.CboCode = ProfessionalCouncil.DefaultCbo(provider.Specialty);
 
         db.Providers.Add(provider);
 

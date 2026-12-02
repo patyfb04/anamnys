@@ -297,7 +297,7 @@ The PDF (`DisposalTermPdf`, QuestPDF in the style of `DocumentPdf`: A4, 2 cm, 11
 label and value lines, a footer with provider, CRP and page X of Y) states:
 
 - the discard date and time;
-- provider name and CRP, and the patient's name;
+- provider name and council registration (CRP or CREFITO), and the patient's name; since 2026-12-01 the counts also include `tissBatchFilesRemoved`, `tissBatches`, `tissGuides` and `patientPlans` (chapter 50, section 13);
 - the period of the record (first to last record, over the same kinds as the clock) and the guard years
   with the end date (the term's stored `RetentionUntil`: the patient's own deadline as read before the
   discard cleared it) and the legal basis;

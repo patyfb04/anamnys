@@ -128,7 +128,7 @@ public class NoteStructuringTests(SharedAppHostFixture fixture)
         await using var seed = await PatientSearchSeed.CreateAsync(fixture, Ct);
         var noteId = await AddStructuredDapNoteAsync(seed);
         await seed.ExecuteSqlAsync(
-            """UPDATE "Providers" SET "CrpNumber" = '12345', "CrpRegion" = '06' WHERE "Id" = @id""", Ct, ("id", seed.ProviderId));
+            """UPDATE "Providers" SET "CouncilType" = 'CRP', "CouncilNumber" = '12345', "CouncilState" = '06' WHERE "Id" = @id""", Ct, ("id", seed.ProviderId));
         await using var db = seed.CreateDbContext();
         var job = await RequestRestructureAsync(db, seed, noteId, "SOAP");
         var structurer = new FakeNoteStructurer((_, _) => throw new InvalidOperationException("boom"));
