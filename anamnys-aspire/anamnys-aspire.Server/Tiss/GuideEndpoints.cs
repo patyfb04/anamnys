@@ -126,7 +126,15 @@ public static partial class GuideEndpoints
         HttpContext http, AnamnysDbContext db, Guid providerId, Guid id, GuideUpdateRequest? body, DateTimeOffset now, CancellationToken ct)
     {
         NoStore(http);
-        return await LockedAsync(db, providerId, id, guide => ApplyUpdateAsync(db, providerId, guide, body, now, ct), ct);
+        try
+        {
+            return await LockedAsync(db, providerId, id, guide => ApplyUpdateAsync(db, providerId, guide, body, now, ct), ct);
+        }
+        catch (Exception e) when (IsDeadlock(e))
+        {
+            db.ChangeTracker.Clear();
+            return ConcurrentChange();
+        }
     }
 
     // Runs the change with the guide's row locked (SELECT ... FOR UPDATE) in one transaction: a batch generated meanwhile (it locks
@@ -215,14 +223,42 @@ public static partial class GuideEndpoints
         {
             return BadRequest("invalid_cid10", "CID-10 no formato A00 ou A00.0.");
         }
-        var authorization = string.IsNullOrWhiteSpace(body.AuthorizationNumber) ? null : body.AuthorizationNumber.Trim();
+        // A guide linked to an authorization takes the senha and its date from it, whatever the body says. authorizationId absent
+        // keeps the current link (which must still fit the plan, code and date), null unlinks, a value links; the link needs the
+        // guide's plan and code, a service date inside the validity, and balance left (the guide's own session already counts when
+        // it stays linked). The authorization row is locked before it is read, so two guides cannot take the last session and a
+        // concurrent edit of the authorization is seen (lock order: guide, then authorization).
+        InsurerAuthorization? linked = null;
+        if ((body.AuthorizationId.IsSet ? body.AuthorizationId.Value : guide.AuthorizationId) is { } authorizationId)
+        {
+            await AuthorizationEndpoints.LockAsync(db, providerId, authorizationId, ct);
+            linked = await db.InsurerAuthorizations.AsNoTracking()
+                .SingleOrDefaultAsync(a => a.Id == authorizationId && a.ProviderId == providerId, ct);
+            if (linked is null || linked.PatientPlanId != plan.Id || linked.ProcedureCode != procedure)
+            {
+                return BadRequest("authorization_mismatch", "A autorização não é do plano e do procedimento da guia.");
+            }
+            if (!AuthorizationRules.Covers(linked, procedure, serviceDate))
+            {
+                return BadRequest("authorization_out_of_validity", "A data do atendimento está fora da validade da autorização.");
+            }
+            if (guide.AuthorizationId != linked.Id)
+            {
+                var performed = await AuthorizationEndpoints.PerformedAsync(db, providerId, linked.Id, ct);
+                if (AuthorizationRules.Balance(linked.SessionsAuthorized, performed) <= 0)
+                {
+                    return BadRequest("authorization_exhausted", "A autorização não tem mais sessões disponíveis.");
+                }
+            }
+        }
+        var authorization = linked?.Number ?? (string.IsNullOrWhiteSpace(body.AuthorizationNumber) ? null : body.AuthorizationNumber.Trim());
         if (authorization is { Length: > MaxAuthorizationLength })
         {
             return BadRequest("invalid_authorization_number", "A senha de autorização tem até 20 caracteres.");
         }
         // The date goes with the senha (TISS dataAutorizacao); without a senha it is not kept.
-        var authorizationDate = authorization is null ? null : body.AuthorizationDate;
-        if (authorizationDate is { } granted && granted > AvailabilityTime.LocalDate(now, AvailabilityTime.Provider))
+        var authorizationDate = authorization is null ? null : linked?.AuthorizationDate ?? body.AuthorizationDate;
+        if (linked is null && authorizationDate is { } granted && granted > AvailabilityTime.LocalDate(now, AvailabilityTime.Provider))
         {
             return BadRequest("invalid_authorization_date", "A data da autorização não pode ser futura.");
         }
@@ -244,6 +280,7 @@ public static partial class GuideEndpoints
         Set("quantity", guide.Quantity, quantity, v => guide.Quantity = v);
         Set("unitValue", guide.UnitValue, body.UnitValue, v => guide.UnitValue = v);
         Set("cid10", guide.Cid10, cid, v => guide.Cid10 = v);
+        Set("authorizationId", guide.AuthorizationId, linked?.Id, v => guide.AuthorizationId = v);
         Set("authorizationNumber", guide.AuthorizationNumber, authorization, v => guide.AuthorizationNumber = v);
         Set("authorizationDate", guide.AuthorizationDate, authorizationDate, v => guide.AuthorizationDate = v);
         if (changed.Count > 0)
@@ -382,11 +419,18 @@ public static partial class GuideEndpoints
             .ToListAsync(ct);
         var coherentPlan = row.plan.PatientId == guide.PatientId && row.plan.ProviderId == providerId ? row.plan : null;
         var coherentInsurer = coherentPlan?.InsurerId == guide.InsurerId && row.i.ProviderId == providerId ? row.i : null;
+        int? authorizationBalance = null;
+        if (guide.AuthorizationId is { } linkedId
+            && await db.InsurerAuthorizations.AsNoTracking().Where(a => a.Id == linkedId && a.ProviderId == providerId)
+                .Select(a => (int?)a.SessionsAuthorized).SingleOrDefaultAsync(ct) is { } authorized)
+        {
+            authorizationBalance = AuthorizationRules.Balance(authorized, await AuthorizationEndpoints.PerformedAsync(db, providerId, linkedId, ct));
+        }
         return new GuideDetail(
             guide.Id, guide.GuideNumber, guide.Status, guide.NoteId, guide.SessionId, guide.PatientId, row.PatientName, guide.PatientPlanId,
             new GuidePlanView(row.plan.Id, guide.Status == TissGuide.Draft ? row.plan.CardNumber : guide.CardNumber ?? row.plan.CardNumber, row.plan.PlanName, row.plan.ValidUntil), guide.InsurerId, row.i.Name,
             guide.ProcedureCode, row.Description, guide.ServiceDate, guide.DurationMinutes, guide.Quantity, guide.UnitValue, Total(guide), guide.Cid10,
-            guide.AuthorizationNumber, guide.AuthorizationDate, guide.BatchId, guide.ReadyAt, guide.SubmittedAt, guide.CreatedAt,
+            guide.AuthorizationNumber, guide.AuthorizationDate, guide.AuthorizationId, authorizationBalance, guide.BatchId, guide.ReadyAt, guide.SubmittedAt, guide.CreatedAt,
             GuideRules.PriceOn(prices, guide.ProcedureCode, guide.ServiceDate),
             GuideRules.MissingFields(guide, coherentPlan, coherentInsurer, provider, row.Profession));
     }

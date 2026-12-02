@@ -98,8 +98,16 @@ public static class ProviderNotifications
             where n.ProviderId == providerId && n.Channel == InApp && n.SubjectType == RecordingConsents.RecordingConsentService.SubjectType
                 && c.ProviderId == providerId && p.ProviderId == providerId && p.DiscardedAt == null
             select new Row { Id = n.Id, Kind = n.Kind, AppointmentId = null, PatientName = p.FirstName + " " + p.LastName, StartsAt = null, ExportId = null, CreatedAt = n.ScheduledFor, ReadAt = n.ReadAt, PatientId = p.Id, SeriesId = null, DedupeKey = null };
+        // An insurer authorization entered "alerta" or "encerrada" (F-21): it opens the patient page.
+        var authorizationItems =
+            from n in db.Notifications.AsNoTracking()
+            join a in db.InsurerAuthorizations.AsNoTracking() on n.SubjectId equals a.Id
+            join p in db.Patients.AsNoTracking() on a.PatientId equals p.Id
+            where n.ProviderId == providerId && n.Channel == InApp && n.SubjectType == Tiss.AuthorizationAlertJob.Subject
+                && a.ProviderId == providerId && p.ProviderId == providerId && p.DiscardedAt == null
+            select new Row { Id = n.Id, Kind = n.Kind, AppointmentId = null, PatientName = p.FirstName + " " + p.LastName, StartsAt = null, ExportId = null, CreatedAt = n.ScheduledFor, ReadAt = n.ReadAt, PatientId = p.Id, SeriesId = null, DedupeKey = null };
         var rows = await appointmentItems.Concat(exportItems).Concat(retentionItems).Concat(noteItems).Concat(integrityItems).Concat(dossierItems)
-            .Concat(seriesItems).Concat(consentItems)
+            .Concat(seriesItems).Concat(consentItems).Concat(authorizationItems)
             .OrderByDescending(i => i.CreatedAt).ThenBy(i => i.Id)
             .Skip((page - 1) * PageSize).Take(PageSize)
             .ToListAsync(ct);
@@ -112,7 +120,9 @@ public static class ProviderNotifications
                 r.StartsAt ?? SkippedStart(r, series), r.ExportId, r.CreatedAt, r.ReadAt, r.PatientId, r.SeriesId))
             .ToList();
         var unread = await db.Notifications.AsNoTracking()
-            .CountAsync(n => n.ProviderId == providerId && n.Channel == InApp && n.ReadAt == null, ct);
+            .CountAsync(n => n.ProviderId == providerId && n.Channel == InApp && n.ReadAt == null
+                && (n.SubjectType != Tiss.AuthorizationAlertJob.Subject
+                    || db.InsurerAuthorizations.Any(a => a.Id == n.SubjectId && a.ProviderId == providerId)), ct);
         return new NotificationsPage(items, unread, page, PageSize);
     }
 

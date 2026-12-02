@@ -464,6 +464,46 @@ public class DiscardServiceTests(SharedAppHostFixture fixture)
     }
 
     [Fact]
+    public async Task DiscardAsync_InsurerAuthorizations_AreDeletedCountedAndTheirNoticesGo()
+    {
+        // Arrange: the patient's authorization has a guide linked to it; another patient of the same provider has one too.
+        await using var s = await RetentionScratch.CreateAsync(fixture, Ct);
+        var store = new FakeNoteFileStore();
+        var r = await SeedExpiredAsync(s, store);
+        var other = await SeedExpiredAsync(s, store, r.Provider, "Bia");
+        var (insurer, planA, planB, authA, authB) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await s.ExecuteAsync(
+            """
+            INSERT INTO "Insurers" ("Id","ProviderId","Name","AnsRegistry") VALUES (@i, @p, 'Operadora', '123456');
+            INSERT INTO "PatientPlans" ("Id","ProviderId","PatientId","InsurerId","CardNumber","IsPrimary") VALUES
+              (@pla, @p, @pa, @i, '0001', true), (@plb, @p, @pb, @i, '0002', true);
+            INSERT INTO "InsurerAuthorizations" ("Id","ProviderId","PatientId","InsurerId","PatientPlanId","ProcedureCode","Number","AuthorizationDate",
+                                                 "SessionsAuthorized","ValidFrom","ValidUntil") VALUES
+              (@aa, @p, @pa, @i, @pla, '50000470', 'A', '2019-05-01', 12, '2019-05-01', '2019-12-31'),
+              (@ab, @p, @pb, @i, @plb, '50000470', 'B', '2019-05-01', 12, '2019-05-01', '2019-12-31');
+            INSERT INTO "TissGuides" ("NoteId","InsurerId","ProviderId","PatientId","PatientPlanId","ServiceDate","GuideNumber","AuthorizationId") VALUES
+              (@na1, @i, @p, @pa, @pla, '2019-06-01', '1', @aa);
+            INSERT INTO "Notifications" ("ProviderId","Kind","SubjectType","SubjectId","Channel","ScheduledFor","DeliveryStatus","DedupeKey") VALUES
+              (@p, 'authorization_low', 'insurer_authorization', @aa, 'in_app', now(), 'sent', 'a-low'),
+              (@p, 'authorization_low', 'insurer_authorization', @ab, 'in_app', now(), 'sent', 'b-low');
+            """, Ct, ("i", insurer), ("p", r.Provider), ("pa", r.Patient), ("pb", other.Patient), ("pla", planA), ("plb", planB),
+            ("aa", authA), ("ab", authB), ("na1", r.Notes[0]));
+
+        // Act
+        var result = await DiscardAsync(s, store, r, "Ana Silva");
+
+        // Assert
+        result.Outcome.Should().Be(DiscardOutcome.Ok);
+        (await s.CountAsync("""SELECT count(*) FROM "InsurerAuthorizations" WHERE "PatientId" = @pa""", Ct, ("pa", r.Patient))).Should().Be(0);
+        (await s.CountAsync("""SELECT count(*) FROM "InsurerAuthorizations" WHERE "PatientId" = @pb""", Ct, ("pb", other.Patient))).Should().Be(1);
+        (await s.CountAsync("""SELECT count(*) FROM "Notifications" WHERE "SubjectType" = 'insurer_authorization' AND "SubjectId" = @a""", Ct, ("a", authA))).Should().Be(0);
+        (await s.CountAsync("""SELECT count(*) FROM "Notifications" WHERE "SubjectType" = 'insurer_authorization' AND "SubjectId" = @a""", Ct, ("a", authB))).Should().Be(1);
+        await using var db = s.CreateDbContext();
+        var term = await db.DisposalTerms.AsNoTracking().SingleAsync(t => t.PatientId == r.Patient, Ct);
+        term.Counts.Should().Contain("insurerAuthorizations", 1);
+    }
+
+    [Fact]
     public async Task TermPdfLinkAsync_IsScopedToTheProvider()
     {
         // Arrange

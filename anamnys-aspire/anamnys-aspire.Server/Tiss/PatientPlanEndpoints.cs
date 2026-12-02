@@ -97,7 +97,8 @@ public static class PatientPlanEndpoints
         if (body!.InsurerId != plan.InsurerId)
         {
             // A guide's insurer is its plan's insurer: a plan in use keeps its insurer.
-            if (await db.TissGuides.AnyAsync(g => g.PatientPlanId == planId && g.ProviderId == providerId, ct))
+            if (await db.TissGuides.AnyAsync(g => g.PatientPlanId == planId && g.ProviderId == providerId, ct)
+                || await db.InsurerAuthorizations.AnyAsync(a => a.PatientPlanId == planId && a.ProviderId == providerId, ct))
             {
                 return PlanInUse();
             }
@@ -124,7 +125,8 @@ public static class PatientPlanEndpoints
         {
             return Results.NotFound();
         }
-        if (await db.TissGuides.AnyAsync(g => g.PatientPlanId == planId && g.ProviderId == providerId, ct))
+        if (await db.TissGuides.AnyAsync(g => g.PatientPlanId == planId && g.ProviderId == providerId, ct)
+            || await db.InsurerAuthorizations.AnyAsync(a => a.PatientPlanId == planId && a.ProviderId == providerId, ct))
         {
             return PlanInUse();
         }
@@ -234,5 +236,5 @@ public static class PatientPlanEndpoints
         plan.IsPrimary = body.IsPrimary;
     }
 
-    private static IResult PlanInUse() => Conflict("plan_in_use", "Há guias deste plano; ele não pode ser removido nem mudar de convênio.");
+    private static IResult PlanInUse() => Conflict("plan_in_use", "Há guias ou autorizações deste plano; ele não pode ser removido nem mudar de convênio.");
 }

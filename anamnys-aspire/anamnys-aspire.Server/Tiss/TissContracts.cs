@@ -23,7 +23,34 @@ public sealed record PlanView(
 
 public sealed record GuideUpdateRequest(
     Guid? PatientPlanId, string? ProcedureCode, DateOnly? ServiceDate, int? DurationMinutes, int? Quantity, decimal? UnitValue,
-    string? Cid10, string? AuthorizationNumber, DateOnly? AuthorizationDate = null);
+    string? Cid10, string? AuthorizationNumber, DateOnly? AuthorizationDate = null, OptionalGuid AuthorizationId = default);
+
+// A nullable id that tells "absent from the JSON" (IsSet false: keep what is stored) from an explicit null (clear it).
+[System.Text.Json.Serialization.JsonConverter(typeof(OptionalGuidConverter))]
+public readonly record struct OptionalGuid(bool IsSet, Guid? Value)
+{
+    public static implicit operator OptionalGuid(Guid? value) => new(true, value);
+}
+
+public sealed class OptionalGuidConverter : System.Text.Json.Serialization.JsonConverter<OptionalGuid>
+{
+    public override bool HandleNull => true;
+
+    public override OptionalGuid Read(ref System.Text.Json.Utf8JsonReader reader, Type typeToConvert, System.Text.Json.JsonSerializerOptions options) =>
+        reader.TokenType == System.Text.Json.JsonTokenType.Null ? new(true, null) : new(true, reader.GetGuid());
+
+    public override void Write(System.Text.Json.Utf8JsonWriter writer, OptionalGuid value, System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value.Value is { } id)
+        {
+            writer.WriteStringValue(id);
+        }
+        else
+        {
+            writer.WriteNullValue();
+        }
+    }
+}
 
 public sealed record GuideListItem(
     Guid Id, string? GuideNumber, string Status, Guid NoteId, Guid PatientId, string PatientName, Guid InsurerId, string InsurerName,
@@ -36,7 +63,8 @@ public sealed record GuideDetail(
     Guid Id, string? GuideNumber, string Status, Guid NoteId, Guid? SessionId, Guid PatientId, string PatientName, Guid PatientPlanId,
     GuidePlanView Plan, Guid InsurerId, string InsurerName, string? ProcedureCode, string? ProcedureDescription, DateOnly ServiceDate,
     int? DurationMinutes, int Quantity, decimal? UnitValue, decimal? TotalValue, string? Cid10, string? AuthorizationNumber,
-    DateOnly? AuthorizationDate, Guid? BatchId, DateTimeOffset? ReadyAt, DateTimeOffset? SubmittedAt, DateTimeOffset CreatedAt, decimal? SuggestedUnitValue,
+    DateOnly? AuthorizationDate, Guid? AuthorizationId, int? AuthorizationBalance, Guid? BatchId, DateTimeOffset? ReadyAt, DateTimeOffset? SubmittedAt,
+    DateTimeOffset CreatedAt, decimal? SuggestedUnitValue,
     IReadOnlyList<string> MissingFields);
 
 public sealed record BatchRequest(Guid? InsurerId, DateOnly? From, DateOnly? To);
@@ -48,3 +76,18 @@ public sealed record BatchView(
     int GuideCount, DateTimeOffset CreatedAt, DateTimeOffset? SentAt, DateTimeOffset? FilesRemovedAt);
 
 public sealed record BatchLink(Uri Url);
+
+// Insurer authorizations (design/specs/2026-12-02-insurer-authorizations-design.md §3). Performed = the guides linked to it (any
+// status); balance = sessionsAuthorized - performed; status = ativa | alerta | encerrada (AuthorizationRules).
+public sealed record AuthorizationRequest(
+    Guid? PatientPlanId, string? ProcedureCode, string? Number, DateOnly? AuthorizationDate, int? SessionsAuthorized, DateOnly? ValidFrom,
+    DateOnly? ValidUntil, string? Note);
+
+public sealed record AuthorizationView(
+    Guid Id, Guid PatientPlanId, string InsurerName, string ProcedureCode, string Number, DateOnly AuthorizationDate, int SessionsAuthorized,
+    int Performed, int Balance, DateOnly ValidFrom, DateOnly ValidUntil, string Status, string? Note, Guid PatientId, string PatientName,
+    string? PlanName, Guid InsurerId, string ProcedureDescription);
+
+public sealed record ForecastWarning(string Code, Guid AuthorizationId, Guid? AppointmentId, DateOnly? ValidUntil, int? Balance);
+
+public sealed record ForecastView(IReadOnlyList<ForecastWarning> Warnings);

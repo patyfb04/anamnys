@@ -7,6 +7,7 @@ import Modal from "@/components/patients/Modal";
 import FormField, { inputClass } from "@/components/patients/FormField";
 import { useAppointmentMutations, useSeriesMutations } from "@/hooks/useAppointments";
 import { PRACTICE_ZONE, formatDate, zonedParts, zonedToInstant } from "./calendarTime";
+import { addDays, warnAboutAuthorization } from "./authorizationWarning";
 import PatientPicker from "./PatientPicker";
 import { describeReason } from "./outsideReasons";
 import { patternText, seriesErrorMessage, skippedDates, weekdayOf, type Repeat, type SeriesEnd } from "./series";
@@ -37,6 +38,14 @@ function initialState(mode: FormMode) {
   const start = zonedParts(new Date(a.startsAt), PRACTICE_ZONE);
   const duration = (new Date(a.endsAt).getTime() - new Date(a.startsAt).getTime()) / 60000;
   return { patient: { id: a.patientId, name: a.patientName }, date: start.date, time: toTime(start.minutes), duration, modality: a.modality, ...repeatDefaults };
+}
+
+// Last day the forecast looks at for a new series: its end date, its count of occurrences, or about six months when open-ended.
+function seriesForecastEnd(s: { date: string; repeat: Repeat; end: SeriesEnd; endDate: string; count: number }) {
+  const step = s.repeat === "biweekly" ? 14 : 7;
+  if (s.end === "onDate" && s.endDate >= s.date) return s.endDate;
+  if (s.end === "afterCount") return addDays(s.date, step * Math.max(s.count - 1, 0));
+  return addDays(s.date, 182);
 }
 
 export default function AppointmentFormModal({ mode, onClose }: Props) {
@@ -91,6 +100,7 @@ export default function AppointmentFormModal({ mode, onClose }: Props) {
       acknowledgeOutsideAvailability,
     });
     toast.success(t("series.created", { count: result.generated }));
+    void warnAboutAuthorization(patientId, state.date, seriesForecastEnd(state), null, t);
     if (result.skipped.length > 0) setSkipped(result.skipped);
     else onClose();
   };
@@ -113,11 +123,13 @@ export default function AppointmentFormModal({ mode, onClose }: Props) {
           await saveSeries(state.patient.id, slot.startsAt, acknowledgeOutsideAvailability);
           return;
         }
-        await create.mutateAsync({ ...slot, patientId: state.patient.id });
+        const createdId = await create.mutateAsync({ ...slot, patientId: state.patient.id });
         toast.success(t("calendar.form.created"));
+        void warnAboutAuthorization(state.patient.id, state.date, state.date, typeof createdId === "string" ? createdId : null, t);
       } else {
         await update.mutateAsync({ id: mode.appointment.id, request: slot });
         toast.success(t("calendar.form.updated"));
+        void warnAboutAuthorization(mode.appointment.patientId, state.date, state.date, mode.appointment.id, t);
       }
       onClose();
     } catch (err) {

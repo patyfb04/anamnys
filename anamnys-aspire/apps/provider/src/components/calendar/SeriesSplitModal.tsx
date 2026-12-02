@@ -13,6 +13,7 @@ import { toast } from "@anamnys/shared/ui/Toaster";
 import Modal from "@/components/patients/Modal";
 import FormField, { inputClass } from "@/components/patients/FormField";
 import { useSeriesMutations } from "@/hooks/useAppointments";
+import { addDays, warnAboutAuthorization } from "./authorizationWarning";
 import { PRACTICE_ZONE, formatDate, minutesToTime, zonedParts } from "./calendarTime";
 import { describeReason } from "./outsideReasons";
 import { seriesErrorMessage, skippedDates, weekdayOf } from "./series";
@@ -81,6 +82,7 @@ export default function SeriesSplitModal({ appointment: a, onClose }: Props) {
     try {
       const result = await split.mutateAsync({ id: a.seriesId!, request: request(acknowledgeOutsideAvailability) });
       toast.success(t("series.split.done"));
+      void warnAboutAuthorization(a.patientId, start.date, addDays(start.date, 182), null, t);
       if (result.skipped.length > 0) setSkipped(result.skipped);
       else onClose();
     } catch (err) {

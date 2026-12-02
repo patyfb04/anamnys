@@ -69,6 +69,9 @@ export default function NotificationBell({ className }: { className?: string }) 
         when: n.startsAt ? whenFormat.format(new Date(n.startsAt)) : "",
       });
     }
+    if (n.kind === "authorization_low" || n.kind === "authorization_closed") {
+      return t(n.kind === "authorization_low" ? "notifications.authorizationLow" : "notifications.authorizationClosed", { patient: n.patientName ?? "" });
+    }
     if (n.kind === "account_export_ready") {
       return t("notifications.exportReady", { when: whenFormat.format(new Date(n.createdAt)) });
     }
@@ -139,6 +142,15 @@ export default function NotificationBell({ className }: { className?: string }) 
                     </Link>
                   ) : n.kind === "consent_signed" || n.kind === "consent_revoked" ? (
                     <span className={itemClass(n)}>{label(n)}</span>
+                  ) : (n.kind === "authorization_low" || n.kind === "authorization_closed") && n.patientId ? (
+                    <Link
+                      to="/patients/$patientId"
+                      params={{ patientId: n.patientId }}
+                      className={itemClass(n)}
+                      onClick={onItemClick(n)}
+                    >
+                      {label(n)}
+                    </Link>
                   ) : n.kind === "account_export_ready" ? (
                     <Link to="/settings" hash="exportar-dados" className={itemClass(n)} onClick={onItemClick(n)}>
                       {label(n)}

@@ -79,6 +79,7 @@ public class AnamnysDbContext(DbContextOptions<AnamnysDbContext> options) : DbCo
     public DbSet<InsurerPrice> InsurerPrices => Set<InsurerPrice>();
     public DbSet<TussProcedure> TussProcedures => Set<TussProcedure>();
     public DbSet<PatientPlan> PatientPlans => Set<PatientPlan>();
+    public DbSet<InsurerAuthorization> InsurerAuthorizations => Set<InsurerAuthorization>();
     public DbSet<TissGuide> TissGuides => Set<TissGuide>();
     public DbSet<TissBatch> TissBatches => Set<TissBatch>();
 
@@ -665,6 +666,18 @@ public class AnamnysDbContext(DbContextOptions<AnamnysDbContext> options) : DbCo
             e.HasOne<Insurer>().WithMany().HasForeignKey(x => x.InsurerId).OnDelete(DeleteBehavior.Restrict);
         });
 
+        modelBuilder.Entity<InsurerAuthorization>(e =>
+        {
+            e.ToTable("InsurerAuthorizations");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.ProviderId, x.PatientPlanId, x.Number }).IsUnique();
+            e.HasOne<Provider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<PatientPlan>().WithMany().HasForeignKey(x => x.PatientPlanId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Insurer>().WithMany().HasForeignKey(x => x.InsurerId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<TussProcedure>().WithMany().HasForeignKey(x => x.ProcedureCode).OnDelete(DeleteBehavior.Restrict);
+        });
+
         modelBuilder.Entity<TissBatch>(e =>
         {
             e.ToTable("TissBatches");
@@ -687,6 +700,7 @@ public class AnamnysDbContext(DbContextOptions<AnamnysDbContext> options) : DbCo
             e.HasOne<PatientPlan>().WithMany().HasForeignKey(x => x.PatientPlanId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Insurer>().WithMany().HasForeignKey(x => x.InsurerId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<TissBatch>().WithMany().HasForeignKey(x => x.BatchId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<InsurerAuthorization>().WithMany().HasForeignKey(x => x.AuthorizationId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<TussProcedure>().WithMany().HasForeignKey(x => x.ProcedureCode).OnDelete(DeleteBehavior.Restrict);
         });
     }

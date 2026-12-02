@@ -2,13 +2,16 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { HeartPulse, Pencil, Plus, Trash2 } from "lucide-react";
-import { billingApi, insurersKey, plansKey, type PatientPlan } from "@anamnys/shared/api/billing";
+import { billingApi, insurersKey, patientAuthorizationsKey, plansKey, type PatientPlan } from "@anamnys/shared/api/billing";
+import { pickActiveAuthorization, sessionsText } from "@anamnys/shared/lib/authorizationFormat";
 import { toast } from "@anamnys/shared/ui/Toaster";
 import DetailCard from "@/components/patients/detail/DetailCard";
 import FormField, { inputClass } from "@/components/patients/FormField";
 import Modal from "@/components/patients/Modal";
 import ConfirmDialog from "@/components/patients/ConfirmDialog";
 import { billingErrorMessage } from "./errors";
+import AuthorizationBadge from "./AuthorizationBadge";
+import AuthorizationsDialog from "./AuthorizationsDialog";
 
 const linkBtn = "inline-flex items-center gap-1 px-2 py-1 text-label-lg text-primary hover:underline disabled:opacity-50";
 const today = () => new Date().toLocaleDateString("sv-SE");
@@ -21,6 +24,8 @@ export default function PatientPlansCard({ patientId, readOnly }: { patientId: s
   const plans = useQuery({ queryKey: plansKey(patientId), queryFn: () => billingApi.plans(patientId) });
   const [editing, setEditing] = useState<PatientPlan | "new" | null>(null);
   const [removing, setRemoving] = useState<PatientPlan | null>(null);
+  const [managing, setManaging] = useState<PatientPlan | null>(null);
+  const authorizations = useQuery({ queryKey: patientAuthorizationsKey(patientId), queryFn: () => billingApi.patientAuthorizations(patientId) });
 
   const remove = useMutation({
     mutationFn: (p: PatientPlan) => billingApi.removePlan(patientId, p.id),
@@ -55,6 +60,7 @@ export default function PatientPlansCard({ patientId, readOnly }: { patientId: s
       ) : (
         <ul className="flex flex-col divide-y divide-outlineVariant">
           {(plans.data ?? []).map((p) => {
+            const active = pickActiveAuthorization(authorizations.data ?? [], p.id);
             const expired = p.validUntil !== null && p.validUntil < today();
             return (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
@@ -70,9 +76,23 @@ export default function PatientPlansCard({ patientId, readOnly }: { patientId: s
                     {p.validUntil ? ` · ${t("billing.plans.validUntilShort", { date: dayOf(p.validUntil) })}` : ""} ·{" "}
                     {t("billing.plans.guides", { count: p.guideCount })}
                   </p>
+                  {active && (
+                    <p className="text-body-sm text-onSurfaceVariant">
+                      {t("billing.authorizations.activeLine", {
+                        number: active.number,
+                        code: active.procedureCode,
+                        sessions: sessionsText(active.performed, active.sessionsAuthorized),
+                        date: dayOf(active.validUntil),
+                      })}{" "}
+                      <AuthorizationBadge status={active.status} />
+                    </p>
+                  )}
                 </div>
                 {!readOnly && (
                   <div className="flex items-center">
+                    <button type="button" onClick={() => setManaging(p)} className={linkBtn}>
+                      {t("billing.authorizations.manage")}
+                    </button>
                     <button type="button" onClick={() => setEditing(p)} className={linkBtn} aria-label={t("common.edit")}>
                       <Pencil size={16} />
                       {t("common.edit")}
@@ -88,6 +108,7 @@ export default function PatientPlansCard({ patientId, readOnly }: { patientId: s
           })}
         </ul>
       )}
+      {managing && <AuthorizationsDialog patientId={patientId} plan={managing} onClose={() => setManaging(null)} />}
       {editing && <PlanFormModal patientId={patientId} plan={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
       <ConfirmDialog
         open={removing !== null}

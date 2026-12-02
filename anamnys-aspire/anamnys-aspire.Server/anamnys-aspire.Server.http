@@ -1231,7 +1231,7 @@ GET {{Server_HostAddress}}/api/phi/tiss-guides?status=draft&from=2026-11-01&to=2
 ###
 ### Guide detail. 200 GuideDetail; 404. GuideDetail = { id, guideNumber, status, noteId, sessionId, patientId, patientName,
 ### patientPlanId, plan: { id, cardNumber, planName, validUntil }, insurerId, insurerName, procedureCode, procedureDescription,
-### serviceDate, durationMinutes, quantity, unitValue, totalValue, cid10, authorizationNumber, authorizationDate, batchId, readyAt, submittedAt,
+### serviceDate, durationMinutes, quantity, unitValue, totalValue, cid10, authorizationNumber, authorizationDate, authorizationId, authorizationBalance, batchId, readyAt, submittedAt,
 ### createdAt, suggestedUnitValue (the insurer's price for procedureCode valid on serviceDate | null), missingFields (what "ready"
 ### would refuse, see below; [] when complete) }.
 GET {{Server_HostAddress}}/api/phi/tiss-guides/00000000-0000-0000-0000-000000000000
@@ -1240,16 +1240,18 @@ GET {{Server_HostAddress}}/api/phi/tiss-guides/00000000-0000-0000-0000-000000000
 ### Edit a draft (full state; the insurer always becomes the plan's insurer). Body { patientPlanId (a plan of the guide's patient),
 ### procedureCode (active catalog code | null), serviceDate (not after today), durationMinutes (1..1440 | null), quantity (1..99),
 ### unitValue (money | null), cid10 ("F41" or "F41.1", upper-cased | null), authorizationNumber (<= 20 | null), authorizationDate
-### (yyyy-MM-dd, not after today | null; the date the senha was granted, kept only with an authorizationNumber) }. 200 GuideDetail;
+### (yyyy-MM-dd, not after today | null; the date the senha was granted, kept only with an authorizationNumber), authorizationId
+### (an authorization of the guide's plan and code | null to unlink | ABSENT to keep the current link; see the link rules after the authorization routes) }. 200 GuideDetail;
 ### 400 { code: "invalid_plan" | "invalid_procedure" | "invalid_service_date" | "invalid_duration" | "invalid_quantity" |
-### "invalid_value" | "invalid_cid10" | "invalid_authorization_number" | "invalid_authorization_date" }; 404;
+### "invalid_value" | "invalid_cid10" | "invalid_authorization_number" | "invalid_authorization_date" |
+### "authorization_mismatch" | "authorization_out_of_validity" | "authorization_exhausted" }; 404;
 ### 409 { code: "not_draft" | "insurer_archived" }.
 PUT {{Server_HostAddress}}/api/phi/tiss-guides/00000000-0000-0000-0000-000000000000
 Content-Type: application/json
 
 { "patientPlanId": "00000000-0000-0000-0000-000000000000", "procedureCode": "50000470", "serviceDate": "2026-11-09",
   "durationMinutes": 50, "quantity": 1, "unitValue": 150.00, "cid10": null, "authorizationNumber": null,
-  "authorizationDate": null }
+  "authorizationDate": null, "authorizationId": null }
 
 ###
 ### Mark ready ("Marcar como pronta"). 200 GuideDetail (status "ready", readyAt); 404; 409 { code: "not_draft" };
@@ -1272,6 +1274,81 @@ POST {{Server_HostAddress}}/api/phi/tiss-guides/00000000-0000-0000-0000-00000000
 ### insurer) | "exists", guideId }. Audited tiss_guide_changed (created).
 POST {{Server_HostAddress}}/api/phi/notes/00000000-0000-0000-0000-000000000000/tiss-guide
 
+###
+### ---- Insurer authorizations, F-2 (F-21, design/specs/2026-12-02-insurer-authorizations-design.md §1-§3). Every route: provider
+### session only (401 otherwise), provider-scoped (another provider's, unknown or discarded patient, or another's authorization,
+### is 404), Cache-Control: no-store. Errors are { message, code }. Dates are "yyyy-MM-dd". Audit authorization_changed (created |
+### updated | deleted; the authorization id only, never the number). ----
+###
+### AuthorizationView = { id, patientPlanId, insurerName, procedureCode, number, authorizationDate, sessionsAuthorized, performed,
+### balance, validFrom, validUntil, status, note, patientId, patientName, planName, insurerId, procedureDescription }.
+### performed = the guides linked to it (any status: draft, ready, submitted; the session happened); balance = sessionsAuthorized -
+### performed. Both are computed, never stored. status: "encerrada" when balance <= 0 or validUntil is before today (practice
+### calendar; validUntil's own day still counts); else "alerta" when balance <= 2 or validUntil is <= 15 days from today; else "ativa".
+###
+### A patient's authorizations. 200 [AuthorizationView] by validUntil desc, then number; 404.
+GET {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-000000000000/authorizations
+
+###
+### All the provider's authorizations (discarded patients excluded), both filters optional: status = ativa | alerta | encerrada
+### (applied to the computed status), insurerId. 200 [AuthorizationView]; 400 { code: "invalid_status" }.
+GET {{Server_HostAddress}}/api/phi/authorizations?status=alerta&insurerId=00000000-0000-0000-0000-000000000000
+
+###
+### Add an authorization. Body { patientPlanId (a plan of this patient), procedureCode (active TUSS catalog code of the provider's
+### profession), number (the insurer's senha, 1..20, trimmed), authorizationDate (not after today), sessionsAuthorized (1..999),
+### validFrom, validUntil (validUntil >= validFrom), note (<= 200 | null) }. The insurer is the plan's. A draft guide of the plan
+### with this code whose service date is inside the validity links to it by itself while it has balance (see the guide routes).
+### 201 AuthorizationView; 400 { code: "invalid_plan" | "invalid_procedure" | "invalid_number" | "invalid_authorization_date" |
+### "invalid_sessions" | "invalid_validity" | "invalid_note" }; 404; 409 { code: "duplicate_number" } (same number on this plan).
+POST {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-000000000000/authorizations
+Content-Type: application/json
+
+{ "patientPlanId": "00000000-0000-0000-0000-000000000000", "procedureCode": "50000470", "number": "123456789", "authorizationDate": "2026-11-20",
+  "sessionsAuthorized": 12, "validFrom": "2026-11-20", "validUntil": "2027-02-20", "note": null }
+
+###
+### Edit an authorization (same body, full state). 200 AuthorizationView; 400 as above, also { code: "invalid_sessions" } when
+### sessionsAuthorized < performed and { code: "invalid_validity" } when a linked guide's service date would fall outside the new
+### validity; 404; 409 { code: "duplicate_number" } | { code: "in_use" } (guides are linked and the plan or the procedure code changes).
+### A new number or authorization date reaches the linked draft guides (not a ready, batched or submitted one: it keeps what it carries).
+PUT {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-000000000000/authorizations/00000000-0000-0000-0000-000000000000
+Content-Type: application/json
+
+{ "patientPlanId": "00000000-0000-0000-0000-000000000000", "procedureCode": "50000470", "number": "123456789", "authorizationDate": "2026-11-20",
+  "sessionsAuthorized": 14, "validFrom": "2026-11-20", "validUntil": "2027-02-20", "note": "Renovação" }
+
+###
+### Remove an authorization. 204; 404; 409 { code: "in_use" } (guides are linked to it).
+DELETE {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-000000000000/authorizations/00000000-0000-0000-0000-000000000000
+
+###
+### Calendar forecast for the patient's upcoming appointments (status scheduled or confirmed, starting from now) whose practice-
+### calendar date is in [from, to] (both required, from <= to). Never blocks anything; the calendar only shows the warnings.
+### 200 { warnings: [ { code, authorizationId, appointmentId, validUntil, balance } ] } in appointment order (null where not
+### applicable): "after_validity" (no authorization of the patient covers the appointment's date, but one that has not ended yet
+### ends before it: authorizationId is the one ending last, validUntil its last day) and "over_balance" (every authorization covering
+### the date has fewer sessions left than the appointments upcoming within its validity up to and including this one: authorizationId
+### is the covering one ending last, balance its sessions left). 400 { code: "invalid_range" }; 404.
+GET {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-000000000000/authorizations/forecast?from=2026-11-01&to=2026-11-30
+
+###
+### Link between guides and authorizations (the guide routes above): when a draft guide is created (by the signing, or by POST
+### notes/{id}/tiss-guide) it links by itself to the plan's authorization with the same procedureCode whose validity holds the
+### serviceDate and that still has balance (the one ending first when several do), taking its number and authorizationDate (audit
+### tiss_guide_changed "edited" with the changed field names). This step can never fail the signing or lose the guide: a failure is
+### logged (ids and error type only) and leaves the guide unlinked. GuideDetail gains authorizationId (null when unlinked) and
+### authorizationBalance (sessions left of the linked authorization, counting this guide; null when unlinked), right after
+### authorizationDate. PUT tiss-guides/{id} gains authorizationId (a draft only; ABSENT from the body keeps the current link, which must still fit the
+### guide's plan, code and date; an explicit null unlinks; a value links): the
+### authorization must be a plan's authorization of this guide's plan with the guide's procedureCode (400 { code:
+### "authorization_mismatch" }), its validity must hold the serviceDate (400 { code: "authorization_out_of_validity" }) and it must
+### have balance left unless this guide already uses it (400 { code: "authorization_exhausted" }). When linked, authorizationNumber
+### and authorizationDate in the body are ignored: they come from the authorization. When unlinked, the body's values are kept.
+### Concurrency: the guide row and then the authorization row are locked (the authorization edit takes its linked draft guides first, in
+### Id order, then itself), so two guides cannot take the last session; a deadlock the database still breaks answers 409 { code:
+### "conflict" } (retry) on the guide PUT and on the authorization PUT, never 500.
+###
 ###
 ### ---- TISS batches (design/specs/2026-11-28-tiss-guides-design.md §3 "Batches"). Provider cookie; 401 without; another
 ### provider's batch is 404; Cache-Control: no-store. ----

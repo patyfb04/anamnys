@@ -102,6 +102,25 @@ internal sealed class TissScene : IAsyncDisposable
         return id;
     }
 
+    // An authorization of the plan, valid from 30 days before to 60 days after Today unless given.
+    public async Task<Guid> AddAuthorizationAsync(
+        Guid provider, Guid patient, Guid plan, Guid insurer, CancellationToken ct, string code = "50000470", string number = "SENHA1",
+        int sessions = 12, DateOnly? from = null, DateOnly? until = null, DateOnly? granted = null)
+    {
+        var id = Guid.NewGuid();
+        await Db.ExecuteAsync(
+            """
+            INSERT INTO "InsurerAuthorizations" ("Id","ProviderId","PatientId","InsurerId","PatientPlanId","ProcedureCode","Number","AuthorizationDate",
+                                                 "SessionsAuthorized","ValidFrom","ValidUntil")
+            VALUES (@id, @p, @pa, @i, @pl, @code, @num, @granted, @n, @from, @until)
+            """, ct, ("id", id), ("p", provider), ("pa", patient), ("i", insurer), ("pl", plan), ("code", code), ("num", number),
+            ("granted", granted ?? Today.AddDays(-31)), ("n", sessions), ("from", from ?? Today.AddDays(-30)), ("until", until ?? Today.AddDays(60)));
+        return id;
+    }
+
+    public Task LinkGuideAsync(Guid guide, Guid authorization, CancellationToken ct) =>
+        Db.ExecuteAsync("""UPDATE "TissGuides" SET "AuthorizationId" = @a WHERE "Id" = @g""", ct, ("a", authorization), ("g", guide));
+
     // A DAP note ready to sign, optionally linked to a session (start, minutes) of the scene's patient.
     public async Task<Guid> AddReadyNoteAsync(Guid patient, CancellationToken ct, DateTimeOffset? sessionStart = null, int? sessionMinutes = null)
     {

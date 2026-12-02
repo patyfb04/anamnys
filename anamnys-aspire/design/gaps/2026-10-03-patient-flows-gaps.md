@@ -869,3 +869,12 @@ Full account export (F-60; chapter `documentation/24-account-export.md`).
 - Editing a plan's card number does not change ready or sent guides (card snapshot), so a renewal needs the guide back in draft.
 - The provider's "valid until" of a plan is checked only when marking ready (`plan_expired`).
 - Minor UI: a council UF cannot be cleared once set while a council exists; `parseBrl("1.234")` is refused as three decimals; `routeTree.gen.ts` is gitignored on this branch although CLAUDE.md says it must stay committed (already listed in the Qualidade section).
+
+### F-2 insurer authorizations (2026-12-02, chapter 51)
+
+- **The renewal request itself is done in the insurer's portal**; the system only warns (bell, tab, calendar).
+- **Forecast warnings follow a single create, a single edit, a new series and a series split ("esta e as seguintes")**; there is no drag-move in the calendar, and patient self-booking does not warn.
+- **The first job run emits "closed" notices for every long-expired authorization** (no age cutoff).
+- **Notice dedupe is check-then-insert**, protected by the unique index per provider; the loser of a race is retried on the next daily run.
+- **Going back to draft keeps a stale authorization number** on the guide until the next save.
+- **The forecast may over-warn when two authorizations cover the same date** (appointments carry no procedure code).
