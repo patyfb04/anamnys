@@ -559,7 +559,9 @@ export type NotificationKind =
   | "dossier_ready"
   | "series_occurrence_skipped"
   | "consent_signed"
-  | "consent_revoked";
+  | "consent_revoked"
+  | "authorization_low"
+  | "authorization_closed";
 
 export interface ProviderNotification {
   id: string;

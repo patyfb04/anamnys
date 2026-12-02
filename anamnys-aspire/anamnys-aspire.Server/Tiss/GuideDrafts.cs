@@ -58,8 +58,60 @@ public static class GuideDrafts
         if (created is { } id)
         {
             logger.LogInformation("TISS draft guide {GuideId} created for note {NoteId}", id, noteId);
+            await TryAutoLinkAsync(db, providerId, id, now, logger, ct);
         }
         return created;
+    }
+
+    // Links the new draft to the plan's authorization with the same code whose validity holds the service date and that still has
+    // balance (design/specs/2026-12-02-insurer-authorizations-design.md §1), filling the guide's senha and its date from it. A step
+    // of its own after the guide committed: whatever fails here is logged (ids and the error type only) and leaves the guide
+    // unlinked for the provider to link by hand, so the draft step still never fails the signing nor loses the guide.
+    private static async Task TryAutoLinkAsync(
+        AnamnysDbContext db, Guid providerId, Guid guideId, DateTimeOffset now, ILogger logger, CancellationToken ct)
+    {
+        try
+        {
+            Guid? linkedTo = null;
+            var strategy = db.Database.CreateExecutionStrategy();
+            await strategy.ExecuteAsync(async () =>
+            {
+                linkedTo = null;
+                db.ChangeTracker.Clear();
+                await using var tx = await db.Database.BeginTransactionAsync(ct);
+                var guide = (await db.TissGuides
+                    .FromSql($"""SELECT * FROM "TissGuides" WHERE "Id" = {guideId} AND "ProviderId" = {providerId} FOR UPDATE""")
+                    .ToListAsync(ct)).SingleOrDefault();
+                if (guide is null || guide.Status != TissGuide.Draft || guide.BatchId is not null || guide.AuthorizationId is not null)
+                {
+                    return;
+                }
+                var authorization = await AuthorizationEndpoints.FindAutoLinkAsync(
+                    db, providerId, guide.PatientPlanId, guide.ProcedureCode, guide.ServiceDate, ct);
+                if (authorization is null)
+                {
+                    return;
+                }
+                guide.AuthorizationId = authorization.Id;
+                guide.AuthorizationNumber = authorization.Number;
+                guide.AuthorizationDate = authorization.AuthorizationDate;
+                TissAudit.Add(db, providerId, TissAudit.GuideChanged, "edited",
+                    $"{guide.Id} authorizationId,authorizationNumber,authorizationDate", now, guide.NoteId);
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+                linkedTo = authorization.Id;
+            });
+            if (linkedTo is { } authorizationId)
+            {
+                logger.LogInformation("TISS draft guide {GuideId} linked to authorization {AuthorizationId}", guideId, authorizationId);
+            }
+        }
+        catch (Exception e)
+        {
+            db.ChangeTracker.Clear();
+            logger.LogWarning("TISS draft guide {GuideId} not linked to an authorization: {ErrorType} {SqlState}",
+                guideId, e.GetType().Name, (e.InnerException as PostgresException ?? e as PostgresException)?.SqlState);
+        }
     }
 
     private static async Task<TissGuide?> BuildAsync(AnamnysDbContext db, Guid providerId, Guid noteId, DateTimeOffset now, CancellationToken ct)

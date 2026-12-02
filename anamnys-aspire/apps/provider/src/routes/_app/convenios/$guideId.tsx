@@ -5,14 +5,17 @@ import { useTranslation } from "react-i18next";
 import { ApiError } from "@anamnys/shared/api/client";
 import {
   billingApi,
+  authorizationsKey,
   guidesKey,
   missingFieldsOf,
+  patientAuthorizationsKey,
   plansKey,
   pricesKey,
   type GuideDetail,
   type GuideInput,
 } from "@anamnys/shared/api/billing";
 import { brlInput, formatBrl, isValidCid10, normalizeCid10, parseBrl, priceOn } from "@anamnys/shared/lib/billingFormat";
+import { balanceOfLinked } from "@anamnys/shared/lib/authorizationFormat";
 import { toast } from "@anamnys/shared/ui/Toaster";
 import FormField, { inputClass } from "@/components/patients/FormField";
 import MissingFieldsList from "@/components/billing/MissingFieldsList";
@@ -59,6 +62,22 @@ function GuideForm({ guide }: { guide: GuideDetail }) {
   const [authNumber, setAuthNumber] = useState(guide.authorizationNumber ?? "");
   const [authDate, setAuthDate] = useState(guide.authorizationDate ?? "");
   const [cid, setCid] = useState(guide.cid10 ?? "");
+  // The authorization link: authorizationId is sent only once the provider changed it (absent keeps the link, null unlinks).
+  const [authId, setAuthId] = useState<string | null>(guide.authorizationId);
+  const [linkChanged, setLinkChanged] = useState(false);
+  const [linkError, setLinkError] = useState(false);
+  const authorizations = useQuery({
+    queryKey: patientAuthorizationsKey(guide.patientId),
+    queryFn: () => billingApi.patientAuthorizations(guide.patientId),
+    enabled: editable || guide.authorizationId !== null,
+  });
+  const candidates = (authorizations.data ?? []).filter(
+    (a) =>
+      a.id === authId ||
+      (a.patientPlanId === planId && a.procedureCode === procedure && a.validFrom <= date && date <= a.validUntil && a.balance > 0),
+  );
+  const linked = (authorizations.data ?? []).find((a) => a.id === authId) ?? null;
+  const linkedBalance = authId === null ? null : !linkChanged ? guide.authorizationBalance : linked?.balance ?? null;
   const insurerId = (plans.data ?? []).find((p) => p.id === planId)?.insurerId ?? guide.insurerId;
   const insurerName = (plans.data ?? []).find((p) => p.id === planId)?.insurerName ?? guide.insurerName;
   const prices = useQuery({
@@ -94,7 +113,21 @@ function GuideForm({ guide }: { guide: GuideDetail }) {
     cid10: normalizeCid10(cid),
     authorizationNumber: authNumber.trim() || null,
     authorizationDate: authDate || null,
+    ...(linkChanged ? { authorizationId: authId } : {}),
   });
+
+  const chooseAuthorization = (id: string | null) => {
+    setLinkChanged(true);
+    setLinkError(false);
+    setError(null);
+    setAuthId(id);
+    if (id === null) toast.message(t("billing.guides.authorizationUnlinked"));
+    const a = id === null ? null : (authorizations.data ?? []).find((x) => x.id === id);
+    if (a) {
+      setAuthNumber(a.number);
+      setAuthDate(a.authorizationDate);
+    }
+  };
 
   useEffect(() => {
     if (!editable || tablePrice === null) return;
@@ -109,17 +142,25 @@ function GuideForm({ guide }: { guide: GuideDetail }) {
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: guideKey(guide.id) });
     await queryClient.invalidateQueries({ queryKey: guidesKey });
+    await queryClient.invalidateQueries({ queryKey: authorizationsKey });
+    await queryClient.invalidateQueries({ queryKey: plansKey(guide.patientId) });
   };
 
   const save = useMutation({
     mutationFn: () => billingApi.saveGuide(guide.id, input()),
     onSuccess: async () => {
       setMissing([]);
+      setLinkChanged(false);
       toast.success(t("billing.guides.saved"));
       await refresh();
     },
-    onError: (e) => setError(billingErrorMessage(t, e)),
+    onError: (e) => onSaveError(e),
   });
+
+  const onSaveError = (e: unknown) => {
+    setLinkError(e instanceof ApiError && (e.code === "authorization_out_of_validity" || e.code === "authorization_mismatch"));
+    setError(billingErrorMessage(t, e));
+  };
 
   // Saves what is on screen first, so the server checks what the provider sees.
   const ready = useMutation({
@@ -133,7 +174,7 @@ function GuideForm({ guide }: { guide: GuideDetail }) {
     },
     onError: async (e) => {
       if (e instanceof ApiError && e.code === "missing_fields") setMissing(missingFieldsOf(e.body));
-      else setError(billingErrorMessage(t, e));
+      else onSaveError(e);
       await refresh();
     },
   });
@@ -249,17 +290,44 @@ function GuideForm({ guide }: { guide: GuideDetail }) {
           )}
           {total !== null && <p className="text-body-sm text-onSurface">{t("billing.guides.totalValue", { value: formatBrl(total) })}</p>}
         </div>
+        {(editable ? candidates.length > 0 || authId !== null : authId !== null) && (
+          <div className="flex flex-col gap-1">
+            <label className="flex flex-col gap-1 text-label-md text-onSurfaceVariant">
+              {t("billing.guides.authorizationSelect")}
+              <select className={inputClass} value={authId ?? ""} onChange={(e) => chooseAuthorization(e.target.value || null)}>
+                <option value="">{t("billing.guides.authorizationNone")}</option>
+                {authId !== null && !candidates.some((a) => a.id === authId) && <option value={authId}>{linked ? `${linked.number} · ${linked.procedureCode} · ${linked.validFrom.split("-").reverse().join("/")} – ${linked.validUntil.split("-").reverse().join("/")}` : guide.authorizationNumber ?? ""}</option>}
+                {candidates.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {t("billing.guides.authorizationOption", { number: a.number, balance: balanceOfLinked(a.balance), date: a.validUntil.split("-").reverse().join("/") })}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {linkedBalance !== null && <p className="text-body-sm text-onSurface">{balanceOfLinked(linkedBalance)}</p>}
+            {authId !== null && editable && (
+              <p className="text-body-sm text-onSurfaceVariant">
+                {t("billing.guides.authorizationLinked")}{" "}
+                <button type="button" className="text-primary hover:underline" onClick={() => chooseAuthorization(null)}>
+                  {t("billing.guides.authorizationUnlink")}
+                </button>
+              </p>
+            )}
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <FormField
             label={t("billing.guides.authorizationNumber")}
             maxLength={20}
             value={authNumber}
+            readOnly={authId !== null}
             onChange={(e) => setAuthNumber(e.target.value)}
           />
           <FormField
             label={t("billing.guides.authorizationDate")}
             type="date"
             max={today()}
+            readOnly={authId !== null}
             value={authDate}
             onChange={(e) => setAuthDate(e.target.value)}
             error={authOk ? undefined : [authNumber.trim() === "" ? t("billing.guides.authorizationNumberRequired") : t("billing.guides.authorizationDateRequired")]}
@@ -279,6 +347,14 @@ function GuideForm({ guide }: { guide: GuideDetail }) {
       {error && (
         <p role="alert" className="text-body-md text-error">
           {error}
+          {linkError && authId !== null && (
+            <>
+              {" "}
+              <button type="button" className="text-primary hover:underline" onClick={() => chooseAuthorization(null)}>
+                {t("billing.guides.authorizationUnlink")}
+              </button>
+            </>
+          )}
         </p>
       )}
       <div className="flex flex-wrap gap-2">

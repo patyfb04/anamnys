@@ -53,7 +53,7 @@ public class GuideEndpointTests(SharedAppHostFixture fixture)
         detail.Json.EnumerateObject().Select(p => p.Name).Should().Equal(
             "id", "guideNumber", "status", "noteId", "sessionId", "patientId", "patientName", "patientPlanId", "plan", "insurerId",
             "insurerName", "procedureCode", "procedureDescription", "serviceDate", "durationMinutes", "quantity", "unitValue",
-            "totalValue", "cid10", "authorizationNumber", "authorizationDate", "batchId", "readyAt", "submittedAt", "createdAt", "suggestedUnitValue",
+            "totalValue", "cid10", "authorizationNumber", "authorizationDate", "authorizationId", "authorizationBalance", "batchId", "readyAt", "submittedAt", "createdAt", "suggestedUnitValue",
             "missingFields");
         detail.Json.GetProperty("patientName").GetString().Should().Be("Ana Silva");
         detail.Json.GetProperty("plan").GetProperty("cardNumber").GetString().Should().Be("0001234567890");

@@ -85,6 +85,8 @@ if (builder.Configuration.GetValue("Notifications:WorkerEnabled", true))
     builder.Services.AddHostedService<SeriesExtensionJob>();
     // F-28: the daily transcript purge at a fixed hour in the practice zone (design/specs/2026-11-19-transcript-source-design.md §3).
     builder.Services.AddHostedService<TranscriptPurgeJob>();
+    // F-21: the daily insurer authorization alerts (design/specs/2026-12-02-insurer-authorizations-design.md §3).
+    builder.Services.AddHostedService<Anamnys.Server.Tiss.AuthorizationAlertJob>();
 }
 
 // Public routes (/api/public/...) are anonymous: 30 requests per minute per client IP.
@@ -223,6 +225,7 @@ phi.MapRecordingConsentEndpoints();
 phi.MapRoomEndpoints();
 phi.MapInsurerEndpoints();
 phi.MapPatientPlanEndpoints();
+phi.MapAuthorizationEndpoints();
 phi.MapCatalogEndpoints();
 phi.MapGuideEndpoints();
 phi.MapBatchEndpoints();

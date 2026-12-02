@@ -232,6 +232,7 @@ public static class DiscardService
                 OR ("SubjectType" = 'appointment' AND "SubjectId" IN (SELECT "Id" FROM "Appointments" WHERE "PatientId" = {p} AND "ProviderId" = {v}))
                 OR ("SubjectType" = 'dossier' AND "SubjectId" IN (SELECT "Id" FROM "Dossiers" WHERE "PatientId" = {p}))
                 OR ("SubjectType" = 'appointment_series' AND "SubjectId" IN (SELECT "Id" FROM "AppointmentSeries" WHERE "PatientId" = {p} AND "ProviderId" = {v}))
+                OR ("SubjectType" = 'insurer_authorization' AND "SubjectId" IN (SELECT "Id" FROM "InsurerAuthorizations" WHERE "PatientId" = {p} AND "ProviderId" = {v}))
                 OR ("SubjectType" = 'recording_consent' AND "SubjectId" IN (SELECT "Id" FROM "RecordingConsents" WHERE "PatientId" = {p} AND "ProviderId" = {v})))
             """);
         await Run("excerptRefs", $"""
@@ -270,6 +271,8 @@ public static class DiscardService
                 OR "NoteId" IN (SELECT "Id" FROM "Notes" WHERE "PatientId" = {p} AND "ProviderId" = {v})
                 OR "SessionId" IN (SELECT "Id" FROM "Sessions" WHERE "PatientId" = {p} AND "ProviderId" = {v})
             """);
+        // F-21: the plans' authorizations first (their plan key is RESTRICT); the guides already went, so none is left to unlink.
+        await Run("insurerAuthorizations", $"""DELETE FROM "InsurerAuthorizations" WHERE "PatientId" = {p} AND "ProviderId" = {v}""");
         await Run("patientPlans", $"""DELETE FROM "PatientPlans" WHERE "PatientId" = {p} AND "ProviderId" = {v}""");
         // The per-note and per-document trail holds clinical text (edited sections, generated content) and its
         // RESTRICT keys would block the delete; the discard itself is audited below with ids and counts only.
@@ -320,7 +323,6 @@ public static class DiscardService
         await Run("recordingConsents", $"""DELETE FROM "RecordingConsents" WHERE "PatientId" = {p}""");
         await Run("treatmentPlans", $"""DELETE FROM "TreatmentPlans" WHERE "PatientId" = {p}""");
         await Run("dossiers", $"""DELETE FROM "Dossiers" WHERE "PatientId" = {p}""");
-        await Run("insurerAuthorizations", $"""DELETE FROM "InsurerAuthorizations" WHERE "PatientId" = {p}""");
         await Run("bookingHolds", $"""DELETE FROM "BookingHolds" WHERE "PatientId" = {p}""");
         await Run("appointments", $"""DELETE FROM "Appointments" WHERE "PatientId" = {p} AND "ProviderId" = {v}""");
         await Run("appointmentSeries", $"""DELETE FROM "AppointmentSeries" WHERE "PatientId" = {p} AND "ProviderId" = {v}""");

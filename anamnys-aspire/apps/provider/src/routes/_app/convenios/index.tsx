@@ -6,15 +6,20 @@ import { ApiError } from "@anamnys/shared/api/client";
 import {
   batchesKey,
   batchIssues,
+  authorizationsKey,
   billingApi,
   guidesKey,
   insurersKey,
+  type Authorization,
+  type AuthorizationStatus,
   type Batch,
   type BatchIssue,
   type GuideListItem,
   type GuideStatus,
 } from "@anamnys/shared/api/billing";
 import { formatBrl, tissPathLabel } from "@anamnys/shared/lib/billingFormat";
+import { sessionsText } from "@anamnys/shared/lib/authorizationFormat";
+import AuthorizationBadge from "@/components/billing/AuthorizationBadge";
 import { toast } from "@anamnys/shared/ui/Toaster";
 import FolderTabs from "@/components/FolderTabs";
 import FormField, { inputClass } from "@/components/patients/FormField";
@@ -22,8 +27,8 @@ import Modal from "@/components/patients/Modal";
 import ConfirmDialog from "@/components/patients/ConfirmDialog";
 import { billingErrorMessage } from "@/components/billing/errors";
 
-type Tab = "rascunhos" | "prontas" | "lotes";
-const TABS: Tab[] = ["rascunhos", "prontas", "lotes"];
+type Tab = "rascunhos" | "prontas" | "lotes" | "autorizacoes";
+const TABS: Tab[] = ["rascunhos", "prontas", "lotes", "autorizacoes"];
 
 export const Route = createFileRoute("/_app/convenios/")({
   validateSearch: (search: Record<string, unknown>): { tab?: Tab } => ({
@@ -59,7 +64,7 @@ function ConveniosPage() {
         onSelect={(id) => void navigate({ to: "/convenios", search: { tab: id } })}
         tabs={TABS.map((id) => ({ id, label: t(`billing.page.tabs.${id}`) }))}
       >
-        {tab === "lotes" ? <BatchList /> : <GuideList status={tab === "rascunhos" ? "draft" : "ready"} />}
+        {tab === "autorizacoes" ? <AuthorizationList /> : tab === "lotes" ? <BatchList /> : <GuideList status={tab === "rascunhos" ? "draft" : "ready"} />}
       </FolderTabs>
       {generating && <GenerateBatchModal onClose={() => setGenerating(false)} />}
     </div>
@@ -100,6 +105,64 @@ function GuideList({ status }: { status: GuideStatus }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+type AuthFilter = "default" | "all" | AuthorizationStatus;
+const AUTH_FILTERS: AuthFilter[] = ["default", "all", "ativa", "alerta", "encerrada"];
+
+// Every authorization of the provider; the default view shows the ones that matter (ativa and alerta).
+function AuthorizationList() {
+  const { t } = useTranslation();
+  const [filter, setFilter] = useState<AuthFilter>("default");
+  const list = useQuery({
+    queryKey: [...authorizationsKey, "list", filter],
+    queryFn: () => billingApi.authorizations(filter === "default" || filter === "all" ? {} : { status: filter }),
+  });
+  const items: Authorization[] = (list.data ?? []).filter((a) => filter !== "default" || a.status !== "encerrada");
+
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-body-md text-onSurfaceVariant">{t("billing.authorizations.tab.subtitle")}</p>
+      <label className="flex flex-col gap-1 text-label-md text-onSurfaceVariant w-full sm:w-64">
+        {t("billing.authorizations.tab.statusLabel")}
+        <select className={inputClass} value={filter} onChange={(e) => setFilter(e.target.value as AuthFilter)}>
+          {AUTH_FILTERS.map((f) => (
+            <option key={f} value={f}>
+              {f === "default" || f === "all" ? t(`billing.authorizations.tab.${f}`) : t(`billing.authorizations.status.${f}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {list.isError ? (
+        <p className="text-body-md text-error">{t("billing.authorizations.loadFailed")}</p>
+      ) : list.isPending ? null : items.length === 0 ? (
+        <p className="text-body-md text-onSurfaceVariant">{t("billing.authorizations.tab.empty")}</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-outlineVariant">
+          {items.map((a) => (
+            <li key={a.id}>
+              <Link
+                to="/patients/$patientId"
+                params={{ patientId: a.patientId }}
+                className="flex flex-wrap items-center justify-between gap-2 py-3 hover:bg-pastelLavender px-2 rounded-radii-md"
+              >
+                <div className="min-w-0">
+                  <p className="text-label-lg text-onSurface">
+                    {a.patientName} · {a.insurerName}
+                  </p>
+                  <p className="text-body-sm text-onSurfaceVariant">
+                    {a.procedureCode} {a.procedureDescription} · {t("billing.authorizations.tab.numberCol")} {a.number} ·{" "}
+                    {sessionsText(a.performed, a.sessionsAuthorized)} · {t("billing.authorizations.tab.validUntilCol")} {dayOf(a.validUntil)}
+                  </p>
+                </div>
+                <AuthorizationBadge status={a.status} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

@@ -13,6 +13,7 @@ public static class TissAudit
     public const string InsurerChanged = "insurer_changed";
     public const string PatientPlanChanged = "patient_plan_changed";
     public const string GuideChanged = "tiss_guide_changed";
+    public const string AuthorizationChanged = "authorization_changed";
 
     public static void Add(AnamnysDbContext db, Guid providerId, string action, string change, string subject, DateTimeOffset at, Guid? noteId = null) =>
         db.AuditEntries.Add(new AuditEntry
@@ -39,6 +40,22 @@ internal static class TissResults
 
     public static bool IsUniqueViolation(DbUpdateException e) =>
         e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
+
+    // A deadlock the database broke (40P01), raw or wrapped by EF (also once the retrying execution strategy gave up): answered as a
+    // retryable 409, never a 500.
+    public static bool IsDeadlock(Exception e)
+    {
+        for (var inner = e; inner is not null; inner = inner.InnerException)
+        {
+            if (inner is PostgresException { SqlState: PostgresErrorCodes.DeadlockDetected })
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static IResult ConcurrentChange() => Conflict("conflict", "Outra alteração aconteceu ao mesmo tempo; tente novamente.");
 
     public static bool IsForeignKeyViolation(DbUpdateException e) =>
         e.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation };

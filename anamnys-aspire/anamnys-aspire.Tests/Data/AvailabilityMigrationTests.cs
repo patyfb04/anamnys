@@ -45,6 +45,7 @@ public class AvailabilityMigrationTests(SharedAppHostFixture fixture)
             await RunMigrationAsync(db, "2026-11-21-own-room.sql"); // the bootstrap script already includes it
             await RunMigrationAsync(db, "2026-11-27-session-marks.sql"); // the bootstrap script already includes it
             await RunMigrationAsync(db, "2026-11-28-tiss-guides.sql"); // the bootstrap script already includes it
+            await RunMigrationAsync(db, "2026-12-02-insurer-authorizations.sql"); // the bootstrap script already includes it
         }
         await using var fresh = await ScratchDatabase.CreateAsync(fixture, Ct, "anamnys-db-script.sql");
         await using (var db = await fresh.OpenAsync(Ct))

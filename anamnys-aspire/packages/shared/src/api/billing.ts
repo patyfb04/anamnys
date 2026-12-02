@@ -77,6 +77,8 @@ export interface GuideDetail extends GuideListItem {
   cid10: string | null;
   authorizationNumber: string | null;
   authorizationDate: string | null;
+  authorizationId: string | null;
+  authorizationBalance: number | null;
   submittedAt: string | null;
   suggestedUnitValue: number | null;
   missingFields: string[];
@@ -91,6 +93,8 @@ export interface GuideInput {
   cid10: string | null;
   authorizationNumber: string | null;
   authorizationDate: string | null;
+  // Absent keeps the guide's link, null unlinks, an id links (400 authorization_exhausted | authorization_out_of_validity | authorization_mismatch).
+  authorizationId?: string | null;
 }
 export interface GuideFilter {
   status?: GuideStatus;
@@ -124,6 +128,47 @@ export interface BatchIssue {
 
 export const insurersKey = ["insurers"] as const;
 export const pricesKey = (insurerId: string) => ["insurer-prices", insurerId] as const;
+export type AuthorizationStatus = "ativa" | "alerta" | "encerrada";
+export interface Authorization {
+  id: string;
+  patientPlanId: string;
+  insurerId: string;
+  insurerName: string;
+  planName: string | null;
+  patientId: string;
+  patientName: string;
+  procedureCode: string;
+  procedureDescription: string;
+  number: string;
+  authorizationDate: string;
+  sessionsAuthorized: number;
+  performed: number;
+  balance: number;
+  validFrom: string;
+  validUntil: string;
+  status: AuthorizationStatus;
+  note: string | null;
+}
+export interface AuthorizationInput {
+  patientPlanId: string;
+  procedureCode: string;
+  number: string;
+  authorizationDate: string;
+  sessionsAuthorized: number;
+  validFrom: string;
+  validUntil: string;
+  note: string | null;
+}
+export interface ForecastWarning {
+  code: "after_validity" | "over_balance";
+  authorizationId: string;
+  appointmentId: string | null;
+  validUntil: string | null;
+  balance: number | null;
+}
+
+export const authorizationsKey = ["authorizations"] as const;
+export const patientAuthorizationsKey = (patientId: string) => ["authorizations", "patient", patientId] as const;
 export const plansKey = (patientId: string) => ["patient-plans", patientId] as const;
 export const guidesKey = ["tiss-guides"] as const;
 export const batchesKey = ["tiss-batches"] as const;
@@ -158,6 +203,22 @@ export const billingApi = {
   removePlan: async (patientId: string, id: string): Promise<void> => {
     await api.delete(`/phi/patients/${patientId}/plans/${id}`);
   },
+
+  authorizations: async (filter: { status?: AuthorizationStatus; insurerId?: string } = {}): Promise<Authorization[]> =>
+    (await api.get<Authorization[]>("/phi/authorizations", { params: filter })).data,
+  patientAuthorizations: async (patientId: string): Promise<Authorization[]> =>
+    (await api.get<Authorization[]>(`/phi/patients/${patientId}/authorizations`)).data,
+  addAuthorization: async (patientId: string, input: AuthorizationInput): Promise<Authorization> =>
+    (await api.post<Authorization>(`/phi/patients/${patientId}/authorizations`, input)).data,
+  updateAuthorization: async (patientId: string, id: string, input: AuthorizationInput): Promise<Authorization> =>
+    (await api.put<Authorization>(`/phi/patients/${patientId}/authorizations/${id}`, input)).data,
+  // 409 in_use when guides are linked.
+  removeAuthorization: async (patientId: string, id: string): Promise<void> => {
+    await api.delete(`/phi/patients/${patientId}/authorizations/${id}`);
+  },
+  // Calendar warnings for the patient's upcoming appointments dated in [from, to]; never blocks.
+  forecast: async (patientId: string, from: string, to: string): Promise<ForecastWarning[]> =>
+    (await api.get<{ warnings: ForecastWarning[] }>(`/phi/patients/${patientId}/authorizations/forecast`, { params: { from, to } })).data.warnings,
 
   guides: async (filter: GuideFilter = {}): Promise<GuideListItem[]> =>
     (await api.get<GuideListItem[]>("/phi/tiss-guides", { params: filter })).data,
