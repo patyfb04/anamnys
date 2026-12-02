@@ -1,4 +1,5 @@
 using Anamnys.Server.Data;
+using Anamnys.Server.Profile;
 using Microsoft.EntityFrameworkCore;
 
 namespace Anamnys.Server.PatientPortal;
@@ -9,7 +10,7 @@ public enum SessionScope { Upcoming, Past }
 // the clinical record (design/specs/2026-10-04-patient-portal-sessions-design.md).
 public sealed record PortalSession(Guid Id, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string Timezone, string Modality, string Status);
 
-public sealed record PortalProvider(Guid ProviderId, string Name, string? Crp, PortalSession? NextSession);
+public sealed record PortalProvider(Guid ProviderId, string Name, string? Crp, PortalSession? NextSession, string? CouncilType = null);
 
 public sealed record PortalSessionsPage(IReadOnlyList<PortalSession> Items, int TotalCount, int Page, int PageSize);
 
@@ -29,8 +30,9 @@ public static class PatientPortalQueries
             {
                 pr.Id,
                 pr.Name,
-                pr.CrpNumber,
-                pr.CrpRegion,
+                pr.CouncilType,
+                pr.CouncilNumber,
+                pr.CouncilState,
                 Next = db.Appointments
                     .Where(a => a.PatientId == p.Id && a.ProviderId == p.ProviderId
                         && a.StartsAt > nowUtc && (a.Status == "scheduled" || a.Status == "confirmed"))
@@ -42,7 +44,7 @@ public static class PatientPortalQueries
             .ToListAsync(cancellationToken);
 
         return rows
-            .Select(r => new PortalProvider(r.Id, r.Name, r.CrpNumber is null ? null : $"{r.CrpNumber} {r.CrpRegion}", r.Next))
+            .Select(r => new PortalProvider(r.Id, r.Name, ProfessionalCouncil.IsKnown(r.CouncilType) && r.CouncilNumber is not null ? $"{r.CouncilNumber} {r.CouncilState}" : null, r.Next, r.CouncilType))
             .ToList();
     }
 

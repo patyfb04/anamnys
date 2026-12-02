@@ -9,11 +9,16 @@ export type AccountRealm = "provider" | "patient";
 export type ProviderProfile = {
   email: string;
   name: string;
-  crpNumber: string | null;
-  crpRegion: string | null;
+  councilType: "CRP" | "CREFITO" | null;
+  councilNumber: string | null;
+  councilState: string | null;
+  cboCode: string | null;
   practiceCity: string | null;
+  // The state (UF acronym) of the council registration, needed on TISS guides; councilState keeps the region.
+  councilUf: string | null;
 };
-export type ProviderProfileUpdate = Omit<ProviderProfile, "email">;
+// councilUf is optional: an update without it keeps the stored state.
+export type ProviderProfileUpdate = Omit<ProviderProfile, "email" | "councilUf"> & { councilUf?: string | null };
 
 export type PatientProfile = {
   email: string | null;

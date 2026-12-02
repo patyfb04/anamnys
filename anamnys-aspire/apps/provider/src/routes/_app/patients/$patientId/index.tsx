@@ -47,6 +47,7 @@ import PatientFormModal from "@/components/patients/PatientFormModal";
 import ConfirmDialog from "@/components/patients/ConfirmDialog";
 import ThemeFilter from "@/components/themes/ThemeFilter";
 import NoteStatusBadge from "@/components/patients/NoteStatusBadge";
+import PatientPlansCard from "@/components/billing/PatientPlansCard";
 import PortalAccessBlock from "@/components/patients/detail/PortalAccessBlock";
 import { ageFrom, formatDate, formatDay, formatTime } from "@/components/patients/format";
 
@@ -292,6 +293,7 @@ function PatientDetailPage() {
         <DiagnosesCard patientId={patientId} items={patient.diagnoses} readOnly={archived} onChanged={refresh} />
         <MedicationsCard patientId={patientId} items={patient.medications} readOnly={archived} onChanged={refresh} />
         <ObjectivesCard patientId={patientId} items={patient.objectives} readOnly={archived} onChanged={refresh} />
+        <PatientPlansCard patientId={patientId} readOnly={archived} />
       </div>
       </>
       )}

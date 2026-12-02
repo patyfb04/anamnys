@@ -1,4 +1,5 @@
 using Anamnys.Server.Data.Entities;
+using Anamnys.Server.Profile;
 
 namespace Anamnys.Server.Documents;
 
@@ -89,17 +90,19 @@ public static class DocumentSections
         string name, string crp, string patient)
     {
         string Field(string code) => Value(fields, code);
+        var (council, registration) = ProfessionalCouncil.Split(crp);
+        var profession = council == ProfessionalCouncil.Crefito ? "Fisioterapia" : "Psicologia";
         return kind switch
         {
-            "relatorio" => (null, [new("Paciente", patient), new("Autor(a)", name), new("CRP", crp)]),
+            "relatorio" => (null, [new("Paciente", patient), new("Autor(a)", name), new(council, registration)]),
             "laudo" => ("1. Identificação",
             [
-                new("Pessoa atendida", patient), new("Autor(a)", name), new("CRP", crp),
+                new("Pessoa atendida", patient), new("Autor(a)", name), new(council, registration),
                 new("Solicitante", Field("nome_solicitante")), new("Finalidade", Field("finalidade")),
             ]),
             "parecer" => ("1. Identificação",
             [
-                new("Pessoa objeto do questionamento", patient), new("Autor(a)", name), new("CRP", crp),
+                new("Pessoa objeto do questionamento", patient), new("Autor(a)", name), new(council, registration),
                 new("Titulação", Field("nome_autor_inscricao_crp_e_titulacao")),
                 new("Solicitante", Field("nome_solicitante")), new("Finalidade", Field("finalidade")),
             ]),
@@ -109,7 +112,7 @@ public static class DocumentSections
                 new("Finalidade", Field("finalidade")),
                 new("Autoria", string.Join("\n",
                 [
-                    $"{name} — Psicologia — CRP {crp}",
+                    $"{name} — {profession} — {council} {registration}",
                     .. team.Select(m => $"{m.Name.Trim()} — {m.Category.Trim()} — {m.Registry.Trim()}"),
                 ])),
             ]),

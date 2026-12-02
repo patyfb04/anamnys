@@ -8,6 +8,8 @@ anamnys-aspire/anamnys-aspire.Tests/bin/
 anamnys-aspire/anamnys-aspire.Tests/obj/
 anamnys-aspire/anamnys-aspire.RestoreCheck/bin/
 anamnys-aspire/anamnys-aspire.RestoreCheck/obj/
+anamnys-aspire/tools/*/bin/
+anamnys-aspire/tools/*/obj/
 
 # esproj build output (dir names can contain a literal backslash on macOS)
 anamnys-aspire/apps/*/obj*

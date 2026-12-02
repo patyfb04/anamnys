@@ -6,14 +6,19 @@ public class Provider
     public Guid ExternalSubject { get; set; }
     public string Email { get; set; } = "";
     public string Name { get; set; } = "";
-    // Brazil's Conselho Regional de Psicologia registration number and region. Paired by
-    // a DB check constraint (Providers_Crp_ck): both null or both set. Nullable because
-    // the column predates this — providers created before self-registration shipped have
-    // neither. Collected as required fields at registration (see the providers realm's
-    // declarative user profile config); format-only validated so far, not yet checked
-    // against the real CRP registry.
-    public string? CrpNumber { get; set; }
-    public string? CrpRegion { get; set; }
+    // The professional council registration (ProfessionalCouncil): type 'CRP' (Conselho Regional de Psicologia) or
+    // 'CREFITO' (Conselho Regional de Fisioterapia e Terapia Ocupacional), number and state (region). Providers_Council_ck:
+    // all three null or all set; Providers_CouncilType_ck limits the type. Null for providers created before
+    // self-registration shipped. Registration collects the CRP fields (the providers realm's declarative user profile);
+    // format-only validated so far, not checked against the councils' registries.
+    public string? CouncilType { get; set; }
+    public string? CouncilNumber { get; set; }
+    public string? CouncilState { get; set; }
+    // The state (UF acronym, Providers_CouncilUf_ck) of the council registration; TISS guides need it (dm_UF). CouncilState
+    // keeps the region printed with the registration. Never derived from the region.
+    public string? CouncilUf { get; set; }
+    // Classificação Brasileira de Ocupações code, 6 digits (Providers_CboCode_ck); used on TISS guides.
+    public string? CboCode { get; set; }
     public string Specialty { get; set; } = "MentalHealth";
     public string PreferredNoteFormat { get; set; } = "DAP";
     public string? PracticeCity { get; set; }

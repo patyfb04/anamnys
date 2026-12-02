@@ -192,7 +192,7 @@ public class NoteSigningTests(SharedAppHostFixture fixture)
 
     private Task SetCrpAsync(PatientSearchSeed seed, string number, string region) =>
         seed.ExecuteSqlAsync(
-            """UPDATE "Providers" SET "CrpNumber" = @number, "CrpRegion" = @region WHERE "Id" = @id""",
+            """UPDATE "Providers" SET "CouncilType" = 'CRP', "CouncilNumber" = @number, "CouncilState" = @region WHERE "Id" = @id""",
             Ct, ("number", number), ("region", region), ("id", seed.ProviderId));
 
     private async Task<Guid> AddNoteAsync(PatientSearchSeed seed, string structureStatus, bool withSections)

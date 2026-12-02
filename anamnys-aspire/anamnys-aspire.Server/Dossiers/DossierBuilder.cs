@@ -9,6 +9,7 @@ using Anamnys.Server.Exports;
 using Anamnys.Server.ExternalDocuments;
 using Anamnys.Server.Integrity;
 using Anamnys.Server.Notes;
+using Anamnys.Server.Profile;
 using Anamnys.Server.Storage;
 
 namespace Anamnys.Server.Dossiers;
@@ -178,7 +179,7 @@ public static class DossierBuilder
                 tokenFiles[anchor.Sequence] = path;
             }
 
-            var crp = data.Provider.CrpNumber is null ? "" : $"{data.Provider.CrpNumber}/{data.Provider.CrpRegion}";
+            var crp = ProfessionalCouncil.Registration(data.Provider) ?? "";
             var report = new IntegritySubjectsReportModel(
                 data.Provider.Name, crp, request.GeneratedAt,
                 data.Integrity.Select(i => new IntegrityReportSeal(

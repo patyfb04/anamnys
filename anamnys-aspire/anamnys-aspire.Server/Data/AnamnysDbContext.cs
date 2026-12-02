@@ -75,6 +75,12 @@ public class AnamnysDbContext(DbContextOptions<AnamnysDbContext> options) : DbCo
     public DbSet<PseudonymizationBackfill> PseudonymizationBackfills => Set<PseudonymizationBackfill>();
     public DbSet<RoomSession> RoomSessions => Set<RoomSession>();
     public DbSet<SessionMark> SessionMarks => Set<SessionMark>();
+    public DbSet<Insurer> Insurers => Set<Insurer>();
+    public DbSet<InsurerPrice> InsurerPrices => Set<InsurerPrice>();
+    public DbSet<TussProcedure> TussProcedures => Set<TussProcedure>();
+    public DbSet<PatientPlan> PatientPlans => Set<PatientPlan>();
+    public DbSet<TissGuide> TissGuides => Set<TissGuide>();
+    public DbSet<TissBatch> TissBatches => Set<TissBatch>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -619,6 +625,69 @@ public class AnamnysDbContext(DbContextOptions<AnamnysDbContext> options) : DbCo
             e.HasOne<Provider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Note>().WithMany().HasForeignKey(x => x.NoteId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<ExcerptRef>().WithMany().HasForeignKey(x => x.ExcerptRefId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // Billing (design/specs/2026-11-28-tiss-guides-design.md §2). The database holds the composite (…, ProviderId) foreign
+        // keys that keep every row inside its provider; the model maps the single-column ones.
+        modelBuilder.Entity<Insurer>(e =>
+        {
+            e.ToTable("Insurers");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.ProviderId, x.Name }).IsUnique();
+            e.HasOne<Provider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TussProcedure>(e =>
+        {
+            e.ToTable("TussProcedures");
+            e.HasKey(x => x.Code);
+        });
+
+        modelBuilder.Entity<InsurerPrice>(e =>
+        {
+            e.ToTable("InsurerPrices");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.UnitValue).HasColumnType("numeric(10,2)");
+            e.HasIndex(x => new { x.InsurerId, x.ProcedureCode, x.ValidFrom }).IsUnique();
+            e.HasOne<Provider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Insurer>().WithMany().HasForeignKey(x => x.InsurerId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<TussProcedure>().WithMany().HasForeignKey(x => x.ProcedureCode).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PatientPlan>(e =>
+        {
+            e.ToTable("PatientPlans");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.ProviderId, x.PatientId });
+            e.HasIndex(x => x.PatientId).IsUnique().HasFilter("\"IsPrimary\"").HasDatabaseName("PatientPlans_PatientId_primary_key");
+            e.HasOne<Provider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Insurer>().WithMany().HasForeignKey(x => x.InsurerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<TissBatch>(e =>
+        {
+            e.ToTable("TissBatches");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.ProviderId, x.BatchNumber }).IsUnique();
+            e.HasOne<Provider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Insurer>().WithMany().HasForeignKey(x => x.InsurerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<TissGuide>(e =>
+        {
+            e.ToTable("TissGuides");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.UnitValue).HasColumnType("numeric(10,2)");
+            e.HasIndex(x => x.NoteId).IsUnique();
+            e.HasIndex(x => new { x.ProviderId, x.GuideNumber }).IsUnique();
+            e.HasOne<Provider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Note>().WithMany().HasForeignKey(x => x.NoteId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<PatientPlan>().WithMany().HasForeignKey(x => x.PatientPlanId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Insurer>().WithMany().HasForeignKey(x => x.InsurerId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<TissBatch>().WithMany().HasForeignKey(x => x.BatchId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<TussProcedure>().WithMany().HasForeignKey(x => x.ProcedureCode).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

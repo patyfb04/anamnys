@@ -31,7 +31,7 @@ SELECT * FROM ins;
 -- One signed note on the last-record date for each new patient.
 INSERT INTO "Notes" ("PatientId", "ProviderId", "Status", "InputMode", "Format", "SignedAt", "SignedByCrp", "CreatedAt", "UpdatedAt")
 SELECT c."Id", c."ProviderId", 'Signed', 'Text', 'DAP',
-       c."LastRecordAt"::timestamptz + interval '15 hours', coalesce(pr."CrpRegion" || '/' || pr."CrpNumber", '00/00000'),
+       c."LastRecordAt"::timestamptz + interval '15 hours', coalesce(pr."CouncilState" || '/' || pr."CouncilNumber", '00/00000'),
        c."LastRecordAt"::timestamptz + interval '14 hours', c."LastRecordAt"::timestamptz + interval '15 hours'
 FROM created c JOIN "Providers" pr ON pr."Id" = c."ProviderId";
 

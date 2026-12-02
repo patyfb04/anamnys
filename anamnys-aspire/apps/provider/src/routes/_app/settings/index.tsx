@@ -10,6 +10,7 @@ import TranscriptRetentionSection from "../../../components/settings/TranscriptR
 import PseudonymizationBackfillSection from "../../../components/settings/PseudonymizationBackfillSection";
 import AnalysisSettingsSection from "../../../components/settings/AnalysisSettingsSection";
 import IntakeTemplatesSection from "../../../components/settings/IntakeTemplatesSection";
+import InsurersSection from "../../../components/billing/InsurersSection";
 import FolderTabs from "../../../components/FolderTabs";
 
 type Tab = "agenda" | "prontuario" | "geral";
@@ -58,7 +59,12 @@ function SettingsPage() {
             <IntakeTemplatesSection />
           </>
         )}
-        {tab === "geral" && <AccountExportSection />}
+        {tab === "geral" && (
+          <>
+            <InsurersSection />
+            <AccountExportSection />
+          </>
+        )}
       </FolderTabs>
     </div>
   );

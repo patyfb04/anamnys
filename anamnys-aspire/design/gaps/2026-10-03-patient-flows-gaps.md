@@ -849,3 +849,23 @@ Full account export (F-60; chapter `documentation/24-account-export.md`).
 ## Faturamento (convênios)
 
 - The provider sidenav entry "Faturamento" (`/billing`) is hidden (feature flag `billing: false` in `packages/shared/src/api-mock/featureFlags.ts`, 2026-11-07): the route never existed. It comes back with group F (F-19 to F-22, TISS/TUSS).
+
+### F-1 TISS guides (2026-12-01, chapter 50)
+
+- **Portal acceptance and the hash are unverified.** Every XML validates against the committed 4.03.00 XSD and the hash follows the ANS manual (tags ignored, Latin-1, MD5), but no real operator or portal has received a file. The user must upload a batch to an insurer's portal (or test validator) to confirm it.
+- **Keycloak registration still asks "Número do CRP"** (user decision 2026-11-29). A physiotherapist registers as a CRP and then fixes council type, number, region, UF and CBO in the profile.
+- **Every provider must fill the council UF** (state acronym) before a guide can be marked ready; existing providers have none (no backfill, because a CRP region does not map to one state). Already ready guides without UF or CBO are caught only at batch time (422 `missing_values`).
+- **CBO for psychology is limited to 251510 and 251545**, the only psychology CBOs in the TISS domain dm_CBOS 4.03.00; other valid CBO codes would fail the XSD.
+- **Only SP/SADT guides.** Consulta guides, honorários and other types are not built; consultation codes (50001221, 50000144, 50001248, 50000241) are sent as SP/SADT with `tipoAtendimento` 04 and `tipoConsulta` 1 or 2 derived from earlier guides (patient, provider, insurer); an insurer that classifies differently will deny. F-20 should check this.
+- **No webservice sending**; the provider uploads the XML to the portal and marks the batch as sent.
+- **Authorization date is typed by the provider** until F-21 links a real authorization; no balance or expiry alerts.
+- **The note's guide is found by listing all guides** (`NoteGuideAction`); the API has no `noteId` filter. The guides list (`GET /api/phi/tiss-guides`) also has no paging; add `noteId=` and paging in F-2.
+- **A draft created with a CRP-registered physiotherapist (before switching the profile to CREFITO) keeps a psychology code**; after the switch the code is refused (`procedure_profession`, 400 on PUT) and the provider must pick a physiotherapy code.
+- **Orphan PHI files:** if deleting an unsent batch commits and the object delete from the store then fails, the XML and ZIP stay in the bucket with no row pointing at them (only a log line by exception type).
+- **Latin-1 sanitising can lengthen a value after the length check** (for example an exotic character becoming "..."), giving a schema error instead of a missing-field message; rare.
+- **Catalog scope (D-04):** RPG, Pilates, quiropraxia, hidroterapia, hospital codes, 50000519 and the physicians' psychotherapy codes are not in the 32-code catalog; those procedures cannot be billed yet. Operators that still use 50000462 need a decision (it does not exist in Table 22 202609; 50001221 is seeded instead). No seeded code has a minimum duration, so the suggestion by duration does not discriminate; physiotherapy guides start without a procedure.
+- **A guide's CID-10 goes nowhere:** the 4.03.00 SP/SADT guide has no CID element, so the optional field is kept on the guide but not sent or printed.
+- Fixed defaults with no field (documented in chapter 50): `caraterAtendimento` 1, `indicacaoAcidente` 9 (an accident-related physiotherapy case would need a field), `atendimentoRN` N, CNES 9999999.
+- Editing a plan's card number does not change ready or sent guides (card snapshot), so a renewal needs the guide back in draft.
+- The provider's "valid until" of a plan is checked only when marking ready (`plan_expired`).
+- Minor UI: a council UF cannot be cleared once set while a council exists; `parseBrl("1.234")` is refused as three decimals; `routeTree.gen.ts` is gitignored on this branch although CLAUDE.md says it must stay committed (already listed in the Qualidade section).

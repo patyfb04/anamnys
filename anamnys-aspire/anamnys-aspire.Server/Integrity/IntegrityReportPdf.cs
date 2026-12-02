@@ -1,4 +1,5 @@
 using System.Globalization;
+using Anamnys.Server.Profile;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 
@@ -31,7 +32,7 @@ public static class IntegrityReportPdf
     public static byte[] Render(IntegritySubjectsReportModel m) =>
         Document.Create(container => container.Page(page =>
         {
-            var crp = m.Crp.Length > 0 ? $"CRP {m.Crp}" : "CRP não informado";
+            var crp = ProfessionalCouncil.Display(m.Crp);
             page.Size(PageSizes.A4);
             page.Margin(2, QuestPDF.Infrastructure.Unit.Centimetre);
             page.DefaultTextStyle(t => t.FontSize(11));
@@ -121,7 +122,7 @@ public static class IntegrityReportPdf
     public static byte[] Render(IntegrityReportModel m) =>
         Document.Create(container => container.Page(page =>
         {
-            var crp = m.Crp.Length > 0 ? $"CRP {m.Crp}" : "CRP não informado";
+            var crp = ProfessionalCouncil.Display(m.Crp);
             page.Size(PageSizes.A4);
             page.Margin(2, QuestPDF.Infrastructure.Unit.Centimetre);
             page.DefaultTextStyle(t => t.FontSize(11));

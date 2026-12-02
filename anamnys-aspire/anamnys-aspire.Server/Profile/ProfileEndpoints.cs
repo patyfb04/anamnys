@@ -23,7 +23,7 @@ public static class ProfileEndpoints
             var provider = await db.Providers.SingleOrDefaultAsync(p => p.Id == localId, cancellationToken);
             return provider is null
                 ? Results.NotFound()
-                : Results.Ok(new ProviderProfileResponse(provider.Email, provider.Name, provider.CrpNumber, provider.CrpRegion, provider.PracticeCity));
+                : Results.Ok(new ProviderProfileResponse(provider.Email, provider.Name, provider.CouncilType, provider.CouncilNumber, provider.CouncilState, provider.CboCode, provider.PracticeCity, provider.CouncilUf));
         });
 
         phi.MapPut("providers/me/profile", async (
@@ -50,8 +50,14 @@ public static class ProfileEndpoints
             }
 
             provider.Name = ProfileText.Clean(request.Name)!;
-            provider.CrpNumber = ProfileText.Clean(request.CrpNumber);
-            provider.CrpRegion = ProfileText.Clean(request.CrpRegion);
+            var previousCouncil = provider.CouncilType;
+            provider.CouncilType = ProfileText.Clean(request.CouncilType);
+            provider.CouncilNumber = ProfileText.Clean(request.CouncilNumber);
+            provider.CouncilState = ProfileText.Clean(request.CouncilState);
+            // Like the CBO, a request without a UF keeps the stored one (the profile form before Task 6 does not send it); removing
+            // the council clears it.
+            provider.CouncilUf = provider.CouncilType is null ? null : request.CleanCouncilUf ?? provider.CouncilUf;
+            provider.CboCode = ProfessionalCouncil.ResolveCbo(previousCouncil, provider.CouncilType, ProfileText.Clean(request.CboCode), provider.CboCode);
             provider.PracticeCity = ProfileText.Clean(request.PracticeCity);
             provider.UpdatedAt = DateTimeOffset.UtcNow;
             await db.SaveChangesAsync(cancellationToken);

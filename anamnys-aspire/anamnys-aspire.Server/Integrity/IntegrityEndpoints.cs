@@ -1,6 +1,7 @@
 using Anamnys.Server.Data;
 using Anamnys.Server.Data.Entities;
 using Anamnys.Server.Patients;
+using Anamnys.Server.Profile;
 using Microsoft.EntityFrameworkCore;
 
 namespace Anamnys.Server.Integrity;
@@ -79,7 +80,7 @@ public static class IntegrityEndpoints
         http.Response.Headers.CacheControl = "no-store";
         var provider = await db.Providers.AsNoTracking()
             .Where(p => p.Id == providerId)
-            .Select(p => new { p.Name, p.CrpNumber, p.CrpRegion })
+            .Select(p => new { p.Name, p.CouncilType, p.CouncilNumber, p.CouncilState })
             .SingleOrDefaultAsync(ct);
         if (provider is null)
         {
@@ -88,7 +89,7 @@ public static class IntegrityEndpoints
         var (chain, anchors, head) = await IntegrityVerifier.VerifyChainDetailedAsync(db, providerId, tsa, now, ct);
         var pdf = IntegrityReportPdf.Render(new IntegrityReportModel(
             provider.Name,
-            provider.CrpNumber is null ? "" : $"{provider.CrpNumber}/{provider.CrpRegion}",
+            ProfessionalCouncil.Registration(provider.CouncilType, provider.CouncilNumber, provider.CouncilState) ?? "",
             now,
             chain,
             head?.Sequence,

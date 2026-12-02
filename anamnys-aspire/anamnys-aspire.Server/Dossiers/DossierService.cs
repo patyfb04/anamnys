@@ -5,6 +5,7 @@ using System.Security.Cryptography.X509Certificates;
 using Anamnys.Server.Data;
 using Anamnys.Server.Data.Entities;
 using Anamnys.Server.Exports;
+using Anamnys.Server.Profile;
 using Anamnys.Server.Retention;
 using Anamnys.Server.Storage;
 using Microsoft.EntityFrameworkCore;
@@ -253,7 +254,7 @@ public static class DossierService
                 {
                     d.Number, d.Status, d.Reason, d.ReasonNote, d.PeriodFrom, d.PeriodTo, d.RequestedAt, d.GeneratedAt, d.ExpiresAt,
                     d.ExpiredAt, d.ZipSha256, d.Manifest, d.AnchorToken, d.AnchoredAt,
-                    p.FirstName, p.LastName, ProviderName = v.Name, v.CrpNumber, v.CrpRegion,
+                    p.FirstName, p.LastName, ProviderName = v.Name, v.CouncilType, v.CouncilNumber, v.CouncilState,
                 })
             .SingleOrDefaultAsync(ct);
         if (row is null)
@@ -272,7 +273,7 @@ public static class DossierService
         var pdf = DossierReceiptPdf.Render(new DossierReceiptModel(
             row.Number,
             row.ProviderName,
-            row.CrpNumber is null ? "" : $"{row.CrpNumber}/{row.CrpRegion}",
+            ProfessionalCouncil.Registration(row.CouncilType, row.CouncilNumber, row.CouncilState) ?? "",
             $"{row.FirstName} {row.LastName}".Trim(),
             row.RequestedAt,
             row.GeneratedAt.Value,

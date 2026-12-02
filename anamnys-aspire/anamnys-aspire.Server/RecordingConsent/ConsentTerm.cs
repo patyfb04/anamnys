@@ -1,3 +1,4 @@
+using Anamnys.Server.Profile;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -14,8 +15,9 @@ public sealed record ConsentTermData(
     DateOnly? PatientBirthDate,
     bool Minor,
     string ProviderName,
-    string? CrpNumber,
-    string? CrpRegion,
+    string? CouncilType,
+    string? CouncilNumber,
+    string? CouncilState,
     string? PracticeCity,
     string? ProviderNote,
     ConsentSignature? Signature = null,
@@ -45,8 +47,11 @@ public static class ConsentTerm
 
     public static string Sha256(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
-    public static string Crp(string? number, string? region) =>
-        string.IsNullOrWhiteSpace(number) ? "CRP não informado" : $"CRP {number}/{region}";
+    // "CRP 12345/06", "CREFITO 123456-F/3"; "CRP não informado" without a council.
+    public static string Council(string? type, string? number, string? state) =>
+        !ProfessionalCouncil.IsKnown(type) || string.IsNullOrWhiteSpace(number)
+            ? "CRP não informado"
+            : $"{ProfessionalCouncil.CouncilLabel(type)} {number}/{state}";
 
     public static string LocalDateTime(DateTimeOffset at) =>
         TimeZoneInfo.ConvertTime(at, Practice).ToString("dd/MM/yyyy 'às' HH:mm", PtBr);
@@ -70,7 +75,7 @@ public static class ConsentTerm
         {
             sb.AppendLine(signature is { Role: ConsentRules.RoleGuardian } ? GuardianLine(signature) : GuardianPending);
         }
-        sb.AppendLine($"Profissional: {d.ProviderName}, psicólogo(a), {Crp(d.CrpNumber, d.CrpRegion)}.");
+        sb.AppendLine($"Profissional: {d.ProviderName}, {(d.CouncilType == ProfessionalCouncil.Crefito ? "fisioterapeuta" : "psicólogo(a)")}, {Council(d.CouncilType, d.CouncilNumber, d.CouncilState)}.");
         sb.AppendLine();
 
         Clause(sb, "2. Finalidade",
@@ -85,8 +90,10 @@ public static class ConsentTerm
             + "nem em cópias de segurança (backups).");
         Clause(sb, "6. O que é guardado",
             "A transcrição, usada apenas como material de apoio e nunca exportada nem compartilhada, e o registro clínico assinado, "
-            + "que é o documento oficial. Ambos são guardados pelo prazo de guarda do prontuário (no mínimo 5 anos, conforme o "
-            + "Conselho Federal de Psicologia).");
+            + "que é o documento oficial. Ambos são guardados pelo prazo de guarda do prontuário (no mínimo 5 anos, conforme "
+            + (d.CouncilType == ProfessionalCouncil.Crefito
+                ? "as normas do Conselho Federal de Fisioterapia e Terapia Ocupacional (COFFITO))."
+                : "o Conselho Federal de Psicologia)."));
         Clause(sb, "7. Acesso",
             "Somente o(a) profissional tem acesso à transcrição e ao registro clínico. O(A) paciente pode pedir acesso ao seu prontuário.");
         Clause(sb, "8. Participação voluntária",

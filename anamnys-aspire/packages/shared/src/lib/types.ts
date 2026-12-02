@@ -335,6 +335,7 @@ export interface PortalProvider {
   providerId: string;
   name: string;
   crp: string | null;
+  councilType: "CRP" | "CREFITO" | null;
   nextSession: PortalSession | null;
 }
 

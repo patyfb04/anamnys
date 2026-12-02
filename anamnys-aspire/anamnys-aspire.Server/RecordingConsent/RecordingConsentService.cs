@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Anamnys.Server.Data;
+using Anamnys.Server.Profile;
 using Anamnys.Server.Data.Entities;
 using Anamnys.Server.Email;
 using Anamnys.Server.Patients;
@@ -517,7 +518,7 @@ public static class RecordingConsentService
             var key = ConsentPdf.ObjectKeyFor(c.ProviderId, c.Id);
             var pdf = ConsentPdf.Render(new ConsentPdfModel(
                 c.Id, version, text, sha, signature.SignerName, role, signature.Relationship, now, provider.Name,
-                ConsentTerm.Crp(provider.CrpNumber, provider.CrpRegion)));
+                ConsentTerm.Council(provider.CouncilType, provider.CouncilNumber, provider.CouncilState)));
             try
             {
                 await store.PutAsync(key, pdf, "application/pdf", ct);
@@ -649,7 +650,7 @@ public static class RecordingConsentService
 
     // The first sending precondition that fails, as its API code; null when a term can be sent.
     public static string? SendBlockedBy(Provider provider, Patient patient) =>
-        string.IsNullOrWhiteSpace(provider.Name) || string.IsNullOrWhiteSpace(provider.CrpNumber) || string.IsNullOrWhiteSpace(provider.CrpRegion)
+        string.IsNullOrWhiteSpace(provider.Name) || !ProfessionalCouncil.IsComplete(provider)
             ? "profile_incomplete"
         : string.IsNullOrWhiteSpace(patient.ContactEmail) ? "patient_email_missing"
         : patient.DateOfBirth is null ? "patient_birthdate_missing"
@@ -860,7 +861,7 @@ public static class RecordingConsentService
 
     private static ConsentTermData TermData(Patient patient, Provider provider, string? note, DateTimeOffset now) =>
         new(PatientName(patient), patient.DateOfBirth, ConsentRules.IsMinor(patient, now), provider.Name,
-            provider.CrpNumber, provider.CrpRegion, provider.PracticeCity, note);
+            provider.CouncilType, provider.CouncilNumber, provider.CouncilState, provider.PracticeCity, note);
 
     private static void MarkExpired(AnamnysDbContext db, RecordingConsent consent, string reason, string actorKind, Guid? actorId, DateTimeOffset now)
     {

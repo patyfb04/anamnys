@@ -38,7 +38,7 @@ transcript as source (F-28).
 | Identity | The link goes to the patient's contact e-mail. The signer types the patient's date of birth (must match the record) and their full name as signature. Recorded: date-time, term version, SHA-256 of the signed text, "date of birth matched". No IP. One-time link, 7 days, resendable. |
 | Minors (under 18 today) | The guardian signs through the link with name and relationship. The minor's assent is recorded by the provider (date + optional note). Capture needs both. |
 | Validity | Until revoked, while the patient is in care. Expires on archiving (discharge), when a patient who signed as a minor turns 18, or when the provider asks again after a new term version. |
-| Term text | Fixed, versioned Anamnys text (`v1`) with every mandatory clause; names, CRP and dates filled in; one optional "Observações do profissional" paragraph. |
+| Term text | Fixed, versioned Anamnys text (`v1`) with every mandatory clause; names, council registration (CRP, or CREFITO for a physiotherapist) and dates filled in; one optional "Observações do profissional" paragraph. |
 | What is gated | Sessão ao vivo has two modes: "Gravar a sessão" (valid consent, refused by the server otherwise) and "Ditar resumo (só eu falo)" (free, after the provider confirms the patient is not being recorded; audited). |
 | Revocation | By the patient through the revocation link (date of birth asked again), or recorded by the provider (optional reason). Future recordings blocked at once; signed notes untouched; bell notice when the patient revoked. |
 | Signed copy (differs from the spec) | `EmailMessage` has no attachments and the PDF holds the date of birth, so the signed-copy e-mail **links to the revocation page**, which shows the signed term (date of birth masked) and its hash, and takes the revocation. The PDF stays in the private bucket (provider download only). |
@@ -79,7 +79,7 @@ No trigger is added.
 `ConsentTerm.Render(version, data)` builds the Portuguese text from the versioned template `v1` in code (`RenderV1`
 prints the literal `Versão do termo: v1`, not the current version). Mandatory clauses, with no provider control over
 them: parties (patient name and date of birth; guardian name and relationship for a minor, filled at signing; provider
-name, CRP number and region), purpose (audio recorded only so the provider can transcribe it and draft the clinical
+name, council type, number and region), purpose (audio recorded only so the provider can transcribe it and draft the clinical
 record; the provider reviews and signs every note), what is captured (audio only), processing (transcription on
 Anamnys's own server, no external AI service), destruction (audio destroyed right after transcription, also on
 failure, never in files or backups), what is kept (transcript as source material, never exported or shared, and the
@@ -88,6 +88,11 @@ to the record), voluntary (refusing or revoking does not affect care), revocatio
 at once, does not delete signed notes), minors (guardian consents, the minor's assent is recorded by the provider; at
 18 a new consent is asked), and date and place of signature (place = the provider's `PracticeCity` when set). Plus the
 optional "Observações do profissional" paragraph.
+
+Since 2026-12-01 (chapter 50): the provider line reads "psicólogo(a), CRP número/região" or "fisioterapeuta, CREFITO número/região", and
+clause 6 (the retention period) ends with "o Conselho Federal de Psicologia)." for a CRP provider (unchanged) and with "as
+normas do Conselho Federal de Fisioterapia e Terapia Ocupacional (COFFITO))." for a CREFITO provider (user decision
+2026-11-29, no resolution number). Terms already sent or signed keep their stored text and hash.
 
 How the signed text is built:
 
@@ -102,7 +107,7 @@ How the signed text is built:
   actually signed is recorded.
 - The PDF (QuestPDF, `ConsentPdf`) carries the text, signer name, role, relationship, date-time, version and hash.
 
-Sending requires (400 codes): `profile_incomplete` (provider name, CRP number **and region**), `patient_email_missing`,
+Sending requires (400 codes): `profile_incomplete` (provider name, council number **and region**; the council is CRP or CREFITO), `patient_email_missing`,
 `patient_birthdate_missing`, `patient_archived`; and no consent already `SENT`/`SIGNED` (409 `consent_active`, except
 resend and renew).
 

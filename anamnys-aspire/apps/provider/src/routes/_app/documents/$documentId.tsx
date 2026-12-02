@@ -13,6 +13,7 @@ import ConfirmDialog from "@/components/patients/ConfirmDialog";
 import ConformityPanel from "@/components/documents/ConformityPanel";
 import DocumentHelpPanel from "@/components/documents/DocumentHelpPanel";
 import DocumentStatusBadge from "@/components/documents/DocumentStatusBadge";
+import { registrationDisplay } from "@anamnys/shared/lib/council";
 import TeamEditor from "@/components/documents/TeamEditor";
 import SharesCard from "@/components/sharing/SharesCard";
 
@@ -151,7 +152,7 @@ function DocumentEditor({ detail, kind }: { detail: DocumentDetail; kind: Docume
             <DocumentStatusBadge status={detail.status} />
             <span>
               {detail.signedAt
-                ? t("documents.signedAt", { date: new Date(detail.signedAt).toLocaleString("pt-BR"), crp: detail.signedByCrp ?? "—" })
+                ? t("documents.signedAt", { date: new Date(detail.signedAt).toLocaleString("pt-BR"), crp: registrationDisplay(detail.signedByCrp) })
                 : new Date(detail.createdAt).toLocaleString("pt-BR")}
             </span>
             {detail.signedAt && <IntegrityBadge subject={{ type: "document", id: detail.id }} version={detail.signedAt} />}
@@ -185,7 +186,7 @@ function DocumentEditor({ detail, kind }: { detail: DocumentDetail; kind: Docume
                 label={t("documents.system.provider")}
                 value={
                   detail.signedByCrp
-                    ? [detail.signedByName, t("documents.system.crp", { crp: detail.signedByCrp })].filter(Boolean).join(" · ")
+                    ? [detail.signedByName, t("documents.system.crp", { crp: registrationDisplay(detail.signedByCrp) })].filter(Boolean).join(" · ")
                     : detail.providerHasCrp
                       ? t("documents.system.fromProfile")
                       : null

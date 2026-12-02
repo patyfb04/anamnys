@@ -174,7 +174,7 @@ public class RecordingConsentEdgeTests(SharedAppHostFixture fixture)
     {
         // Arrange
         await using var s = await ConsentScene.CreateAsync(fixture, Ct);
-        await s.Db.ExecuteAsync("""UPDATE "Providers" SET "CrpRegion" = '' WHERE "Id" = @p""", Ct, ("p", s.Provider));
+        await s.Db.ExecuteAsync("""UPDATE "Providers" SET "CouncilState" = '' WHERE "Id" = @p""", Ct, ("p", s.Provider));
 
         // Act
         var result = await s.SendAsync(s.Adult, Ct);

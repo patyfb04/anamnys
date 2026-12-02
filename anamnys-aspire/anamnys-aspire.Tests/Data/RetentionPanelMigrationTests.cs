@@ -47,6 +47,7 @@ public class RetentionPanelMigrationTests(SharedAppHostFixture fixture)
             await RunMigrationAsync(db, "2026-11-19-transcript-source.sql"); // the bootstrap script already includes it
             await RunMigrationAsync(db, "2026-11-21-own-room.sql"); // the bootstrap script already includes it
             await RunMigrationAsync(db, "2026-11-27-session-marks.sql"); // the bootstrap script already includes it
+            await RunMigrationAsync(db, "2026-11-28-tiss-guides.sql"); // the bootstrap script already includes it
         }
         await using var fresh = await ScratchDatabase.CreateAsync(fixture, Ct, "anamnys-db-script.sql");
         await using (var db = await fresh.OpenAsync(Ct))
@@ -205,6 +206,10 @@ public class RetentionPanelMigrationTests(SharedAppHostFixture fixture)
         await RunMigrationAsync(oldDb, "2026-11-12-structured-intake.sql"); // adds the Intakes trigger; the bootstrap script already includes it
         await RunMigrationAsync(oldDb, "2026-11-16-transient-audio.sql"); // adds the AudioDestructionLogs trigger; the bootstrap script already includes it
         await RunMigrationAsync(oldDb, "2026-11-17-pseudonymization.sql"); // adds the pseudonym secret and token triggers; the bootstrap script already includes it
+        foreach (var file in new[] { "2026-11-19-transcript-source.sql", "2026-11-21-own-room.sql", "2026-11-27-session-marks.sql", "2026-11-28-tiss-guides.sql" })
+        {
+            await RunMigrationAsync(oldDb, file); // the last adds the PatientPlans and TissGuides triggers; the bootstrap script already includes them
+        }
         await using var fresh = await ScratchDatabase.CreateAsync(fixture, Ct, "anamnys-db-script.sql");
         await using var freshDb = await fresh.OpenAsync(Ct);
         await RunMigrationAsync(freshDb, MigrationFile);
@@ -219,7 +224,7 @@ public class RetentionPanelMigrationTests(SharedAppHostFixture fixture)
 
         // Assert
         oldTriggers.Should().Equal(freshTriggers);
-        oldTriggers.Should().HaveCount(22);
+        oldTriggers.Should().HaveCount(24);
         oldTriggers.Should().Contain(t => t.StartsWith("Notes:Notes_patient_not_discarded") && t.Contains("BEFORE INSERT"));
         (await act.Should().ThrowAsync<PostgresException>()).Which.SqlState.Should().Be("ANDIS");
     }

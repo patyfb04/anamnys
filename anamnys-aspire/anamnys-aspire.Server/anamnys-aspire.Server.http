@@ -52,10 +52,11 @@ GET {{Server_HostAddress}}/api/phi/providers/me/profile
 
 ###
 
+### Saves the provider profile. councilType CRP or CREFITO (number and state required with it, all three null to clear); cboCode must be in the council's list (CRP 251510/251545, CREFITO 223605/223625/223630/223635/223655/223660 — only codes the TISS 4.03.00 dm_CBOS accepts); omitted cboCode keeps the stored one, or defaults it when the council changes. councilUf: the state of the council registration (UF acronym, upper-cased; one of the 27), needed on TISS guides — councilState keeps the region printed with the registration; omitted councilUf keeps the stored one; clearing the council clears it. GET returns it as councilUf. 400 with per-field errors (councilUf: "UF inválida").
 PUT {{Server_HostAddress}}/api/phi/providers/me/profile
 Content-Type: application/json
 
-{ "name": "Ana Souza", "crpNumber": "06/12345", "crpRegion": "SP" }
+{ "name": "Ana Souza", "councilType": "CRP", "councilNumber": "12345", "councilState": "06", "councilUf": "SP", "cboCode": "251510" }
 
 ###
 
@@ -1120,3 +1121,197 @@ GET {{Server_HostAddress}}/api/phi/providers/me/excerpts/00000000-0000-0000-0000
 ### Hub /hubs/transcription RelabelMark(recordingId, markId, label?) -> same MarkAck as Mark (ok with the same markId and atMs |
 ### not_found (another provider's recording or unknown mark) | not_recording (finalized, expired or dictation) | invalid_label (> 80 after trim);
 ### blank -> no label). Changes the pending in-memory label before finalize; no audit (the label lands with the row at finalize).
+
+###
+### TISS guides, F-1 (F-19, design/specs/2026-11-28-tiss-guides-design.md §3). Every route: provider session only (401 otherwise),
+### provider-scoped (another provider's insurer, plan, patient or guide is 404), Cache-Control: no-store. Errors are
+### { message, code }. Dates are "yyyy-MM-dd"; money is a JSON number (> 0, at most 2 decimals, < 100000000).
+### Audit (ids and event names only, never card numbers, CID-10, authorization numbers or values): insurer_changed
+### (created | updated | archived | restored | deleted | prices; the insurer id), patient_plan_changed (created | updated | deleted;
+### the plan id), tiss_guide_changed (created | edited "<guideId> <changed field names>" | ready | draft; on the guide's note).
+###
+### Insurers. List: 200 [InsurerView], active first, then by name. InsurerView = { id, name, ansRegistry, providerCode, portalUrl,
+### archivedAt } (archivedAt null unless archived).
+GET {{Server_HostAddress}}/api/phi/insurers
+
+###
+### Create. Body { name (1..200), ansRegistry (6 digits | null), providerCode ("código na operadora", <= 14 | null), portalUrl
+### (absolute http/https, <= 500 | null) }; blanks become null. 201 InsurerView; 400 { code: "invalid_name" | "invalid_ans_registry" |
+### "invalid_provider_code" | "invalid_portal_url" }; 409 { code: "duplicate_name" }.
+POST {{Server_HostAddress}}/api/phi/insurers
+Content-Type: application/json
+
+{ "name": "Unimed", "ansRegistry": "123456", "providerCode": "PREST01", "portalUrl": "https://portal.example" }
+
+###
+### Update (same body; archived or not). 200 InsurerView; 400; 404; 409 { code: "duplicate_name" }.
+PUT {{Server_HostAddress}}/api/phi/insurers/00000000-0000-0000-0000-000000000000
+Content-Type: application/json
+
+{ "name": "Unimed", "ansRegistry": "123456", "providerCode": "PREST01", "portalUrl": null }
+
+###
+### Delete. Nothing points at it: 204 (its prices go with it). Plans, guides, batches or authorizations point at it: archived
+### instead, 200 InsurerView with archivedAt (idempotent). An archived insurer takes no new plan and no draft guide, and no guide can
+### be moved to one of its plans (409 { code: "insurer_archived" }); existing plans and guides keep working. 404.
+DELETE {{Server_HostAddress}}/api/phi/insurers/00000000-0000-0000-0000-000000000000
+
+###
+### Unarchive (idempotent). 200 InsurerView; 404.
+POST {{Server_HostAddress}}/api/phi/insurers/00000000-0000-0000-0000-000000000000/restore
+
+###
+### Price table. 200 [{ procedureCode, description, unitValue, validFrom }] by code, then validFrom; 404.
+GET {{Server_HostAddress}}/api/phi/insurers/00000000-0000-0000-0000-000000000000/prices
+
+###
+### Replace the whole price table (at most 500 rows; [] clears it). A guide uses the row of its code with the latest validFrom on
+### or before its service date; guides keep the value they already have. 200 the new table; 400 { code: "invalid_price" (row
+### incomplete, value <= 0 or more than 2 decimals) | "duplicate_price" (same code and validFrom twice) | "inactive_code" (not an active
+### catalog code) | "unknown_procedure" (not in
+### the catalog) }; 404.
+PUT {{Server_HostAddress}}/api/phi/insurers/00000000-0000-0000-0000-000000000000/prices
+Content-Type: application/json
+
+{ "prices": [ { "procedureCode": "50000470", "unitValue": 150.00, "validFrom": "2026-01-01" },
+              { "procedureCode": "50000470", "unitValue": 165.50, "validFrom": "2026-07-01" } ] }
+
+###
+### TUSS catalog (Tabela 22 codes checked against the ANS release in checkedAgainst; active codes only). profession is optional:
+### psychology | physiotherapy. 200 [{ code, description, profession, minDurationMinutes, checkedAgainst }] by code;
+### 400 { code: "invalid_profession" }.
+GET {{Server_HostAddress}}/api/phi/tuss-procedures?profession=psychology
+
+###
+### A patient's health plans. 200 [PlanView], primary first, then by creation; 404 (unknown, another provider's or discarded patient).
+### PlanView = { id, insurerId, insurerName, insurerArchived, cardNumber, planName, validUntil, isPrimary, createdAt, guideCount }.
+GET {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-000000000000/plans
+
+###
+### Add a plan. Body { insurerId, cardNumber (1..20, trimmed), planName (<= 100 | null), validUntil (date | null), isPrimary }.
+### Marking a plan primary unmarks the patient's other primary plan (at most one). Only the primary plan creates draft guides.
+### Plan saves of a patient are serialised; a lost race on "primary" answers 409 { code: "primary_conflict" }, never 500.
+### Editing a plan never changes a ready, batched or submitted guide: each keeps the card frozen when it was marked ready.
+### 201 PlanView; 400 { code: "invalid_insurer" (missing or another provider's) | "invalid_card" | "invalid_plan_name" };
+### 404; 409 { code: "insurer_archived" }.
+POST {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-000000000000/plans
+Content-Type: application/json
+
+{ "insurerId": "00000000-0000-0000-0000-000000000000", "cardNumber": "0001234567890", "planName": "Básico", "validUntil": "2027-12-31", "isPrimary": true }
+
+###
+### Update a plan (same body). 200 PlanView; 400; 404; 409 { code: "plan_in_use" } (changing the insurer of a plan that has guides) |
+### { code: "insurer_archived" } (moving it to an archived insurer).
+PUT {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-000000000000/plans/00000000-0000-0000-0000-000000000000
+Content-Type: application/json
+
+{ "insurerId": "00000000-0000-0000-0000-000000000000", "cardNumber": "0001234567890", "planName": "Plus", "validUntil": null, "isPrimary": true }
+
+###
+### Remove a plan. 204; 404; 409 { code: "plan_in_use" } (guides use it).
+DELETE {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-000000000000/plans/00000000-0000-0000-0000-000000000000
+
+###
+### Draft guides are created by the signing, not by a plan. Right after a note signing commits (POST .../notes/{id}/sign), if the patient has
+### a primary plan at a non-archived insurer, one "draft" guide is created for the note (running again never adds a second one):
+### serviceDate = the session's actual (else scheduled) start on the practice calendar, else the note's creation date;
+### durationMinutes = the session's actual (else scheduled) minutes; procedureCode = suggested from the provider's council
+### (CRP: psychology, CREFITO: physiotherapy) and the duration (psychology default 50000470; physiotherapy has none: procedureCode null for the provider to pick); unitValue = the price valid on
+### serviceDate (null if none); quantity 1; guideNumber = the provider's next sequential number. A failure here never affects the
+### signing (logged with ids and the error type only).
+### The draft step does not follow a client disconnect. A signed note that got no guide is served by POST notes/{id}/tiss-guide (below).
+###
+### Guides. Filters (all optional): status = draft | ready | submitted, insurerId, from / to (serviceDate, inclusive, yyyy-MM-dd).
+### 200 [GuideListItem] by serviceDate desc; 400 { code: "invalid_status" | "invalid_range" }.
+### GuideListItem = { id, guideNumber, status, noteId, patientId, patientName, insurerId, insurerName, procedureCode,
+### procedureDescription, serviceDate, durationMinutes, quantity, unitValue, totalValue (unitValue x quantity | null), batchId,
+### readyAt, createdAt }.
+GET {{Server_HostAddress}}/api/phi/tiss-guides?status=draft&from=2026-11-01&to=2026-11-30
+
+###
+### Guide detail. 200 GuideDetail; 404. GuideDetail = { id, guideNumber, status, noteId, sessionId, patientId, patientName,
+### patientPlanId, plan: { id, cardNumber, planName, validUntil }, insurerId, insurerName, procedureCode, procedureDescription,
+### serviceDate, durationMinutes, quantity, unitValue, totalValue, cid10, authorizationNumber, authorizationDate, batchId, readyAt, submittedAt,
+### createdAt, suggestedUnitValue (the insurer's price for procedureCode valid on serviceDate | null), missingFields (what "ready"
+### would refuse, see below; [] when complete) }.
+GET {{Server_HostAddress}}/api/phi/tiss-guides/00000000-0000-0000-0000-000000000000
+
+###
+### Edit a draft (full state; the insurer always becomes the plan's insurer). Body { patientPlanId (a plan of the guide's patient),
+### procedureCode (active catalog code | null), serviceDate (not after today), durationMinutes (1..1440 | null), quantity (1..99),
+### unitValue (money | null), cid10 ("F41" or "F41.1", upper-cased | null), authorizationNumber (<= 20 | null), authorizationDate
+### (yyyy-MM-dd, not after today | null; the date the senha was granted, kept only with an authorizationNumber) }. 200 GuideDetail;
+### 400 { code: "invalid_plan" | "invalid_procedure" | "invalid_service_date" | "invalid_duration" | "invalid_quantity" |
+### "invalid_value" | "invalid_cid10" | "invalid_authorization_number" | "invalid_authorization_date" }; 404;
+### 409 { code: "not_draft" | "insurer_archived" }.
+PUT {{Server_HostAddress}}/api/phi/tiss-guides/00000000-0000-0000-0000-000000000000
+Content-Type: application/json
+
+{ "patientPlanId": "00000000-0000-0000-0000-000000000000", "procedureCode": "50000470", "serviceDate": "2026-11-09",
+  "durationMinutes": 50, "quantity": 1, "unitValue": 150.00, "cid10": null, "authorizationNumber": null,
+  "authorizationDate": null }
+
+###
+### Mark ready ("Marcar como pronta"). 200 GuideDetail (status "ready", readyAt); 404; 409 { code: "not_draft" };
+### 422 { message, code: "missing_fields", missingFields: [...] }, in this order: "card" (plan card number), "insurer_code" (the
+### insurer's providerCode), "procedure", "value", "council" (provider's council type, number and state), "council_uf" (the
+### provider's councilUf, the state), "cbo" (provider's CBO, one the TISS dm_CBOS accepts), "service_date", "authorization_date" (a
+### senha without its date), "plan_expired" (plan validUntil before the service date), "insurer_archived". On success the plan card is frozen on
+### the guide (detail.plan.cardNumber shows it while ready, batched or submitted). Concurrent batching of the guide answers 409.
+POST {{Server_HostAddress}}/api/phi/tiss-guides/00000000-0000-0000-0000-000000000000/ready
+
+###
+### Back to draft (only a ready guide that is not in a batch). 200 GuideDetail (status "draft", readyAt null); 404;
+### 409 { code: "not_ready" | "in_batch" }.
+### Clears the frozen card; a concurrent batching makes it 409 in_batch.
+POST {{Server_HostAddress}}/api/phi/tiss-guides/00000000-0000-0000-0000-000000000000/draft
+
+###
+### Draft guide of a signed note that has none (the plan was added after the signing, or the draft step failed). Idempotent.
+### 201 GuideDetail; 404 (unknown or another provider's note); 409 { code: "not_signed" | "no_plan" (no primary plan at an active
+### insurer) | "exists", guideId }. Audited tiss_guide_changed (created).
+POST {{Server_HostAddress}}/api/phi/notes/00000000-0000-0000-0000-000000000000/tiss-guide
+
+###
+### ---- TISS batches (design/specs/2026-11-28-tiss-guides-design.md §3 "Batches"). Provider cookie; 401 without; another
+### provider's batch is 404; Cache-Control: no-store. ----
+###
+### Generate a batch ("Gerar lote"): every "ready" guide of the insurer with serviceDate in [from, to] that is in no batch.
+### Body { insurerId, from, to } (dates yyyy-MM-dd, from <= to). 201 { id, batchNumber, guideCount }; 400 { code: "invalid_request" };
+### 404 (unknown or another provider's insurer); 422 { message, code, errors: [{ path, message }] } with code
+###   "no_ready_guides" (errors []), "too_many_guides" (more than 100, the TISS limit per loteGuias),
+###   "missing_values" (refused before any XML: the path names the TISS element, e.g.
+###     "guiaSP-SADT/dadosSolicitante/profissionalSolicitante/UF" when the provider has no councilUf,
+###     "mensagemTISS/cabecalho/destino/registroANS" when the insurer has no ANS registry,
+###     "guiaSP-SADT[2]/dadosBeneficiario/numeroCarteira" when the 2nd guide has no card snapshot),
+###   "invalid_xml" (the official 4.03.00 XSD rejected the XML; message = the schema validator's text without the value).
+### Messages never carry values. Stores <batch>.xml (ISO-8859-1, epilogue MD5 hash) and <batch>.zip (one SP/SADT PDF per guide)
+### in the private bucket; guides keep status "ready" with batchId set. Audited tiss_batch_generated ("<id> <number> <count>").
+POST {{Server_HostAddress}}/api/phi/tiss-batches
+Content-Type: application/json
+
+{ "insurerId": "00000000-0000-0000-0000-000000000000", "from": "2026-11-01", "to": "2026-11-30" }
+
+###
+### Batches, newest first. 200 [{ id, batchNumber, insurerId, insurerName, periodFrom, periodTo, tissVersion, hash, guideCount,
+### createdAt, sentAt, filesRemovedAt }]. filesRemovedAt set: the files were deleted by a patient discard ("arquivos removidos pelo
+### descarte de um paciente").
+GET {{Server_HostAddress}}/api/phi/tiss-batches
+
+###
+### Download links (1-hour presigned GET of the private object). 200 { url }; 404; 409 { code: "files_removed" }.
+### xml: file name "<batchNumber>_<hash>.xml"; pdfs: "lote-<batchNumber>-guias.zip". Audited tiss_batch_downloaded (xml | pdfs).
+GET {{Server_HostAddress}}/api/phi/tiss-batches/00000000-0000-0000-0000-000000000000/xml
+
+###
+GET {{Server_HostAddress}}/api/phi/tiss-batches/00000000-0000-0000-0000-000000000000/pdfs
+
+###
+### Mark as sent ("Marcar como enviado", after the portal upload). 200 batch (as in the list, sentAt set); the guides become
+### "submitted" (submittedAt). 404; 409 { code: "already_sent" }. Audited tiss_batch_sent ("<id> <count>").
+POST {{Server_HostAddress}}/api/phi/tiss-batches/00000000-0000-0000-0000-000000000000/sent
+
+###
+### Delete an unsent batch: its guides go back to "ready" without a batch (each audited tiss_guide_changed batch_deleted) and
+### the stored files are deleted. 204; 404; 409 { code: "already_sent" }.
+DELETE {{Server_HostAddress}}/api/phi/tiss-batches/00000000-0000-0000-0000-000000000000

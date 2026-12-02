@@ -117,7 +117,7 @@ public class ConsentRulesTests
     public void Render_V1_NamesEveryPartyAndClause_HidesTheBirthDateWhenAsked_AndAddsTheNote()
     {
         // Arrange
-        var data = new ConsentTermData("Caio Souza", new DateOnly(2012, 3, 10), true, "Dra. Teste", "123456", "06", "São Paulo",
+        var data = new ConsentTermData("Caio Souza", new DateOnly(2012, 3, 10), true, "Dra. Teste", "CRP", "123456", "06", "São Paulo",
             "Sessões às terças.");
         var signature = new ConsentSignature("Joana Souza", ConsentRules.RoleGuardian, "mãe", Now);
 
@@ -148,7 +148,7 @@ public class ConsentRulesTests
     public void Render_V1_PrintsItsOwnVersionLiterally()
     {
         // Arrange
-        var data = new ConsentTermData("Ana Silva", new DateOnly(1990, 5, 4), false, "Dra. Teste", "123456", "06", null, null);
+        var data = new ConsentTermData("Ana Silva", new DateOnly(1990, 5, 4), false, "Dra. Teste", "CRP", "123456", "06", null, null);
 
         // Act
         var text = ConsentTerm.Render("v1", data);
@@ -171,7 +171,7 @@ public class ConsentRulesTests
     public void Complete_FillsOnlyTheOpenLines_AndRefusesASentTextThatDoesNotFitTheSigner()
     {
         // Arrange
-        var minor = new ConsentTermData("Caio Souza", new DateOnly(2012, 3, 10), true, "Dra. Teste", "123456", "06", "São Paulo", "Nota.");
+        var minor = new ConsentTermData("Caio Souza", new DateOnly(2012, 3, 10), true, "Dra. Teste", "CRP", "123456", "06", "São Paulo", "Nota.");
         var adult = minor with { PatientName = "Ana Silva", Minor = false };
         var guardian = new ConsentSignature("Joana Souza", ConsentRules.RoleGuardian, "mãe", Now);
         var self = new ConsentSignature("Ana Silva", ConsentRules.RolePatient, null, Now);

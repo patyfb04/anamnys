@@ -1,4 +1,5 @@
 using System.Globalization;
+using Anamnys.Server.Profile;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 
@@ -66,12 +67,12 @@ public static class DocumentPdf
                 var date = signedLocal.ToString("dd 'de' MMMM 'de' yyyy", PtBr);
                 col.Item().PaddingTop(16).Text(m.PracticeCity.Length > 0 ? $"{m.PracticeCity}, {date}" : date);
                 col.Item().PaddingTop(16).Text(
-                    $"Assinado eletronicamente no Anamnys por {m.ProviderName}, CRP {m.Crp}, em {signedLocal.ToString("dd/MM/yyyy HH:mm", PtBr)}.");
+                    $"Assinado eletronicamente no Anamnys por {m.ProviderName}, {ProfessionalCouncil.Display(m.Crp)}, em {signedLocal.ToString("dd/MM/yyyy HH:mm", PtBr)}.");
             });
 
             page.Footer().Row(row =>
             {
-                row.RelativeItem().Text($"{m.ProviderName} · CRP {m.Crp}").FontSize(9);
+                row.RelativeItem().Text($"{m.ProviderName} · {ProfessionalCouncil.Display(m.Crp)}").FontSize(9);
                 row.RelativeItem().AlignRight().Text(t =>
                 {
                     t.DefaultTextStyle(s => s.FontSize(9));

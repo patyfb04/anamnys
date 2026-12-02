@@ -2,6 +2,7 @@ using Anamnys.Server.Appointments;
 using Anamnys.Server.Data;
 using Anamnys.Server.Documents;
 using Anamnys.Server.Patients;
+using Anamnys.Server.Profile;
 using Microsoft.EntityFrameworkCore;
 
 namespace Anamnys.Server.Retention;
@@ -87,9 +88,9 @@ public static class ComplianceQuery
     {
         var provider = await db.Providers.AsNoTracking()
             .Where(p => p.Id == providerId)
-            .Select(p => new { p.CrpNumber, p.CrpRegion, p.PracticeCity })
+            .Select(p => new { p.CouncilType, p.CouncilNumber, p.CouncilState, p.PracticeCity })
             .SingleAsync(ct);
-        var hasCrp = !string.IsNullOrWhiteSpace(provider.CrpNumber) && !string.IsNullOrWhiteSpace(provider.CrpRegion);
+        var hasCrp = ProfessionalCouncil.IsComplete(provider.CouncilType, provider.CouncilNumber, provider.CouncilState);
         var hasCity = !string.IsNullOrWhiteSpace(provider.PracticeCity);
 
         var open =

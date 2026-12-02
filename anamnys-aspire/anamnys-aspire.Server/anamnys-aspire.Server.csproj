@@ -47,4 +47,8 @@
     <EmbeddedResource Include="..\anamnys-db-script.sql" LogicalName="anamnys-db-script.sql" />
     <EmbeddedResource Include="Pseudonymization\first-names.txt" LogicalName="Anamnys.Server.Pseudonymization.first-names.txt" />
   </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Tiss\Schemas\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

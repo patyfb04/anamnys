@@ -154,7 +154,7 @@ public class NoteEndpointTests(SharedAppHostFixture fixture)
         before.SignedByCrp.Should().BeNull();
         before.ProviderHasCrp.Should().BeFalse();
 
-        await seed.ExecuteSqlAsync("""UPDATE "Providers" SET "CrpNumber" = '123456', "CrpRegion" = '06' WHERE "Id" = @p""", Ct, ("p", seed.ProviderId));
+        await seed.ExecuteSqlAsync("""UPDATE "Providers" SET "CouncilType" = 'CRP', "CouncilNumber" = '123456', "CouncilState" = '06' WHERE "Id" = @p""", Ct, ("p", seed.ProviderId));
         await seed.ExecuteSqlAsync("""UPDATE "Notes" SET "Status" = 'Signed', "SignedAt" = now(), "SignedByCrp" = '123456/06' WHERE "Id" = @id""", Ct, ("id", noteId));
 
         var after = await NoteQueries.GetAsync(db, seed.ProviderId, noteId, Ct);
