@@ -5,3 +5,6 @@ anamnys-aspire/postgres/Dockerfile text eol=lf
 anamnys-aspire/postgres/pg_hba.conf text eol=lf
 anamnys-aspire/backup-agent/Dockerfile text eol=lf
 anamnys-aspire/backup-agent/rclone.conf.template text eol=lf
+# The official ANS TISS schema files stay byte-identical to the published ones (their SHA-256 is checked by a test), so
+# git must never convert their line endings.
+anamnys-aspire/anamnys-aspire.Server/Tiss/Schemas/** -text
