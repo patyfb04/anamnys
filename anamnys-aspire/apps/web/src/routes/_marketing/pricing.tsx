@@ -39,10 +39,10 @@ const boldComponent = { b: <strong className="font-bold" /> };
 
 // Matches specs/site/Pricing.md: three real tiers (Essencial/Profissional/Completo) laid out
 // as a feature-comparison table rather than repeated per-card bullet lists, since the source
-// content is a 24-row x 3-column matrix. Rows whose capability is still Phase 2 per
-// specs/site/Produto.md's "Em desenvolvimento" section carry an "Em breve" tag — same pattern
-// as the roadmap section on the Welcome page — so Profissional/Completo can be sold today
-// without overstating what's shipped.
+// content is a 29-row x 3-column matrix grouped by intent (registrar / proteger / agenda /
+// ler o caso / compartilhar / atender e cobrar), not by build phase. Every row in the table is
+// shipped, so no row carries the "Em breve" tag today — `comingSoon` stays supported in the
+// shape so a future unshipped row can be flagged without touching this component.
 function PricingPage() {
   const { t } = useTranslation();
   const featureGroups = t("pricing.featureGroups", { returnObjects: true }) as FeatureGroup[];

@@ -11,9 +11,11 @@ import {
   patientAuthorizationsKey,
   plansKey,
   pricesKey,
+  warningsOf,
   type GuideDetail,
   type GuideInput,
 } from "@anamnys/shared/api/billing";
+import { checkMessage, sameWarnings } from "@anamnys/shared/lib/checkFormat";
 import { brlInput, formatBrl, isValidCid10, normalizeCid10, parseBrl, priceOn } from "@anamnys/shared/lib/billingFormat";
 import { balanceOfLinked } from "@anamnys/shared/lib/authorizationFormat";
 import { toast } from "@anamnys/shared/ui/Toaster";
@@ -165,8 +167,10 @@ function GuideForm({ guide }: { guide: GuideDetail }) {
   // Saves what is on screen first, so the server checks what the provider sees.
   const ready = useMutation({
     mutationFn: async () => {
-      await billingApi.saveGuide(guide.id, input());
-      return billingApi.markReady(guide.id);
+      const saved = await billingApi.saveGuide(guide.id, input());
+      // Acknowledge only the warnings the provider saw: if saving changed which ones are pending, the server lists them (409) first.
+      const acknowledge = guide.pendingWarnings > 0 && sameWarnings(saved.warnings, guide.warnings);
+      return billingApi.markReady(guide.id, acknowledge);
     },
     onSuccess: async () => {
       toast.success(t("billing.guides.markedReady"));
@@ -174,7 +178,9 @@ function GuideForm({ guide }: { guide: GuideDetail }) {
     },
     onError: async (e) => {
       if (e instanceof ApiError && e.code === "missing_fields") setMissing(missingFieldsOf(e.body));
-      else onSaveError(e);
+      else if (e instanceof ApiError && e.code === "warnings_pending") {
+        setError(warningsOf(e.body).length > 0 ? t("billing.checks.pendingNotice") : billingErrorMessage(t, e));
+      } else onSaveError(e);
       await refresh();
     },
   });
@@ -215,6 +221,20 @@ function GuideForm({ guide }: { guide: GuideDetail }) {
         </p>
       )}
       <MissingFieldsList codes={missing} patientId={guide.patientId} />
+      {guide.warnings.length > 0 && (
+        <section className="rounded-radii-md border border-outlineVariant bg-surfaceContainerLowest p-4 flex flex-col gap-2">
+          <h2 className="text-label-lg text-onSurface">{t("billing.checks.warningsTitle")}</h2>
+          <p className="text-body-sm text-onSurfaceVariant">{t("billing.checks.warningsHint")}</p>
+          <ul className="list-disc pl-5 flex flex-col gap-1">
+            {guide.warnings.map((w) => (
+              <li key={w.ruleKey} className={w.dismissed ? "text-body-md text-onSurfaceVariant" : "text-body-md text-onSurface"}>
+                {checkMessage(w.ruleKey, w.params, { insurer: guide.insurerName, code: guide.procedureCode })}
+                {w.dismissed && <span className="ml-2 text-label-md">({t("billing.checks.dismissed")})</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <fieldset disabled={!editable || busy} className="flex flex-col gap-4 border-0 p-0 m-0 min-w-0">
         <label className="flex flex-col gap-1 text-label-md text-onSurfaceVariant">
           {t("billing.guides.plan")}
@@ -377,7 +397,7 @@ function GuideForm({ guide }: { guide: GuideDetail }) {
               }}
               className="px-4 py-2 rounded-radii-md bg-primary text-label-lg text-onPrimary disabled:opacity-50"
             >
-              {t("billing.guides.markReady")}
+              {guide.pendingWarnings > 0 ? t("billing.checks.acknowledgeReady") : t("billing.guides.markReady")}
             </button>
           </>
         ) : (

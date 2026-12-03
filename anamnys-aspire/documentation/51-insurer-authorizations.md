@@ -24,7 +24,7 @@ What a future change has to respect:
 Agreed with the user on 2026-12-02. An authorization belongs to a patient's plan: number (senha, up to 20 characters),
 authorization date, TUSS code, sessions authorized, valid from and until, optional note (up to 200). A plan may have several
 (a renewal after another). A draft guide links to one, the balance counts the linked guides, and four places warn the
-provider. Out of scope: the renewal request itself (done in the insurer's portal), pre-submission checks (F-20), denials
+provider. Out of scope: the renewal request itself (done in the insurer's portal), pre-submission checks (F-20, chapter 52), denials
 (F-22).
 
 ## 2. Data

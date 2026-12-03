@@ -77,6 +77,8 @@ public class AnamnysDbContext(DbContextOptions<AnamnysDbContext> options) : DbCo
     public DbSet<SessionMark> SessionMarks => Set<SessionMark>();
     public DbSet<Insurer> Insurers => Set<Insurer>();
     public DbSet<InsurerPrice> InsurerPrices => Set<InsurerPrice>();
+    public DbSet<InsurerRule> InsurerRules => Set<InsurerRule>();
+    public DbSet<DenialFlag> DenialFlags => Set<DenialFlag>();
     public DbSet<TussProcedure> TussProcedures => Set<TussProcedure>();
     public DbSet<PatientPlan> PatientPlans => Set<PatientPlan>();
     public DbSet<InsurerAuthorization> InsurerAuthorizations => Set<InsurerAuthorization>();
@@ -653,6 +655,26 @@ public class AnamnysDbContext(DbContextOptions<AnamnysDbContext> options) : DbCo
             e.HasOne<Provider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Insurer>().WithMany().HasForeignKey(x => x.InsurerId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<TussProcedure>().WithMany().HasForeignKey(x => x.ProcedureCode).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<InsurerRule>(e =>
+        {
+            e.ToTable("InsurerRules");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.CidPrefixes).HasColumnType("text[]");
+            e.HasIndex(x => new { x.InsurerId, x.ProcedureCode }).IsUnique();
+            e.HasOne<Provider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Insurer>().WithMany().HasForeignKey(x => x.InsurerId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<TussProcedure>().WithMany().HasForeignKey(x => x.ProcedureCode).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<DenialFlag>(e =>
+        {
+            e.ToTable("DenialFlags");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.GuideId, x.RuleKey, x.Fingerprint }).IsUnique();
+            e.HasOne<Provider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<TissGuide>().WithMany().HasForeignKey(x => x.GuideId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<PatientPlan>(e =>

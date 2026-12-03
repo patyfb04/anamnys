@@ -69,6 +69,24 @@ export interface GuideListItem {
   batchId: string | null;
   readyAt: string | null;
   createdAt: string;
+  warnings: GuideWarning[];
+  pendingWarnings: number;
+}
+export interface GuideWarning {
+  ruleKey: string;
+  params: Record<string, unknown>;
+  dismissed: boolean;
+}
+export interface InsurerRule {
+  procedureCode: string;
+  procedureDescription?: string;
+  minDurationMinutes: number | null;
+  maxSessionsPerMonth: number | null;
+  maxSessionsPerYear: number | null;
+  requiresAuthorization: boolean;
+  requiresCid: boolean;
+  cidPrefixes: string[] | null;
+  requiredDocument: string | null;
 }
 export interface GuideDetail extends GuideListItem {
   sessionId: string | null;
@@ -115,11 +133,13 @@ export interface Batch {
   createdAt: string;
   sentAt: string | null;
   filesRemovedAt: string | null;
+  guidesWithDismissedWarnings: number;
 }
 export interface BatchCreated {
   id: string;
   batchNumber: number;
   guideCount: number;
+  guidesWithDismissedWarnings: number;
 }
 export interface BatchIssue {
   path: string;
@@ -127,6 +147,7 @@ export interface BatchIssue {
 }
 
 export const insurersKey = ["insurers"] as const;
+export const rulesKey = (insurerId: string) => ["insurer-rules", insurerId] as const;
 export const pricesKey = (insurerId: string) => ["insurer-prices", insurerId] as const;
 export type AuthorizationStatus = "ativa" | "alerta" | "encerrada";
 export interface Authorization {
@@ -192,6 +213,23 @@ export const billingApi = {
         prices: prices.map((p) => ({ procedureCode: p.procedureCode, unitValue: p.unitValue, validFrom: p.validFrom })),
       })
     ).data,
+  rules: async (insurerId: string): Promise<InsurerRule[]> => (await api.get<InsurerRule[]>(`/phi/insurers/${insurerId}/rules`)).data,
+  // Replaces every rule of the insurer; a 400 invalid_rule | duplicate_rule | unknown_procedure | inactive_code | invalid_procedure carries .code.
+  saveRules: async (insurerId: string, rules: InsurerRule[]): Promise<InsurerRule[]> =>
+    (
+      await api.put<InsurerRule[]>(`/phi/insurers/${insurerId}/rules`, {
+        rules: rules.map((r) => ({
+          procedureCode: r.procedureCode,
+          minDurationMinutes: r.minDurationMinutes,
+          maxSessionsPerMonth: r.maxSessionsPerMonth,
+          maxSessionsPerYear: r.maxSessionsPerYear,
+          requiresAuthorization: r.requiresAuthorization,
+          requiresCid: r.requiresCid,
+          cidPrefixes: r.cidPrefixes,
+          requiredDocument: r.requiredDocument,
+        })),
+      })
+    ).data,
   procedures: async (profession?: "psychology" | "physiotherapy"): Promise<TussProcedure[]> =>
     (await api.get<TussProcedure[]>("/phi/tuss-procedures", { params: profession ? { profession } : undefined })).data,
 
@@ -226,7 +264,9 @@ export const billingApi = {
   saveGuide: async (id: string, input: GuideInput): Promise<GuideDetail> =>
     (await api.put<GuideDetail>(`/phi/tiss-guides/${id}`, input)).data,
   // 422 missing_fields: ApiError.body.missingFields.
-  markReady: async (id: string): Promise<GuideDetail> => (await api.post<GuideDetail>(`/phi/tiss-guides/${id}/ready`)).data,
+  // 409 warnings_pending: ApiError.body.warnings; retry with acknowledgeWarnings = true to dismiss them and go on.
+  markReady: async (id: string, acknowledgeWarnings = false): Promise<GuideDetail> =>
+    (await api.post<GuideDetail>(`/phi/tiss-guides/${id}/ready`, acknowledgeWarnings ? { acknowledgeWarnings: true } : undefined)).data,
   backToDraft: async (id: string): Promise<GuideDetail> => (await api.post<GuideDetail>(`/phi/tiss-guides/${id}/draft`)).data,
   // 409 not_signed | no_plan | exists (body.guideId).
   createForNote: async (noteId: string): Promise<GuideDetail> =>
@@ -251,6 +291,11 @@ export function batchIssues(body: unknown): BatchIssue[] {
   return Array.isArray(errors)
     ? errors.filter((e): e is BatchIssue => typeof (e as BatchIssue)?.path === "string" && typeof (e as BatchIssue)?.message === "string")
     : [];
+}
+
+export function warningsOf(body: unknown): GuideWarning[] {
+  const w = (body as { warnings?: unknown } | undefined)?.warnings;
+  return Array.isArray(w) ? w.filter((x): x is GuideWarning => typeof (x as GuideWarning)?.ruleKey === "string") : [];
 }
 
 export function missingFieldsOf(body: unknown): string[] {

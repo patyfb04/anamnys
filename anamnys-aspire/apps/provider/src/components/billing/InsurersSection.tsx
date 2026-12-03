@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Archive, ArchiveRestore, Pencil, Plus, Tags } from "lucide-react";
+import { Archive, ArchiveRestore, Pencil, Plus, ShieldCheck, Tags } from "lucide-react";
 import { billingApi, insurersKey, type Insurer } from "@anamnys/shared/api/billing";
 import { isValidAnsRegistry } from "@anamnys/shared/lib/billingFormat";
 import { toast } from "@anamnys/shared/ui/Toaster";
@@ -9,6 +9,7 @@ import FormField from "@/components/patients/FormField";
 import Modal from "@/components/patients/Modal";
 import ConfirmDialog from "@/components/patients/ConfirmDialog";
 import PriceTableModal from "./PriceTableModal";
+import RulesModal from "./RulesModal";
 import { billingErrorMessage } from "./errors";
 
 const linkBtn = "inline-flex items-center gap-1 px-2 py-1 text-label-lg text-primary hover:underline disabled:opacity-50";
@@ -20,6 +21,7 @@ export default function InsurersSection() {
   const list = useQuery({ queryKey: insurersKey, queryFn: billingApi.insurers });
   const [editing, setEditing] = useState<Insurer | "new" | null>(null);
   const [pricing, setPricing] = useState<Insurer | null>(null);
+  const [ruling, setRuling] = useState<Insurer | null>(null);
   const [removing, setRemoving] = useState<Insurer | null>(null);
 
   const refresh = async () => {
@@ -85,6 +87,10 @@ export default function InsurersSection() {
                   <Tags size={16} />
                   {t("billing.insurers.prices")}
                 </button>
+                <button type="button" onClick={() => setRuling(i)} className={linkBtn}>
+                  <ShieldCheck size={16} />
+                  {t("billing.checks.rules.open")}
+                </button>
                 <button type="button" onClick={() => setEditing(i)} className={linkBtn}>
                   <Pencil size={16} />
                   {t("common.edit")}
@@ -107,6 +113,7 @@ export default function InsurersSection() {
       )}
       {editing && <InsurerFormModal insurer={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
       {pricing && <PriceTableModal insurer={pricing} onClose={() => setPricing(null)} />}
+      {ruling && <RulesModal insurer={ruling} onClose={() => setRuling(null)} />}
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(open) => !open && setRemoving(null)}

@@ -77,7 +77,7 @@ public class BatchEndpointTests(SharedAppHostFixture fixture)
         // Assert
         answer.Status.Should().Be(StatusCodes.Status201Created, answer.Body);
         answer.CacheControl.Should().Be("no-store");
-        answer.Json.EnumerateObject().Select(p => p.Name).Should().Equal("id", "batchNumber", "guideCount");
+        answer.Json.EnumerateObject().Select(p => p.Name).Should().Equal("id", "batchNumber", "guideCount", "guidesWithDismissedWarnings");
         var id = answer.Json.GetProperty("id").GetGuid();
         answer.Json.GetProperty("batchNumber").GetInt32().Should().Be(1);
         answer.Json.GetProperty("guideCount").GetInt32().Should().Be(2);
@@ -221,7 +221,7 @@ public class BatchEndpointTests(SharedAppHostFixture fixture)
         list.Json.GetArrayLength().Should().Be(1);
         list.Json[0].EnumerateObject().Select(p => p.Name).Should().Equal(
             "id", "batchNumber", "insurerId", "insurerName", "periodFrom", "periodTo", "tissVersion", "hash", "guideCount", "createdAt",
-            "sentAt", "filesRemovedAt");
+            "sentAt", "filesRemovedAt", "guidesWithDismissedWarnings");
         list.Json[0].GetProperty("guideCount").GetInt32().Should().Be(1);
         list.Json[0].GetProperty("insurerName").GetString().Should().Be("Unimed");
 

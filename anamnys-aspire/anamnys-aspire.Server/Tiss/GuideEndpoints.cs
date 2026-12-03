@@ -56,9 +56,10 @@ public static partial class GuideEndpoints
                 ? await UpdateAsync(http, db, providerId, id, body, clock.GetUtcNow(), ct)
                 : Results.Unauthorized());
 
-        guides.MapPost("{id:guid}/ready", async (Guid id, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
+        guides.MapPost("{id:guid}/ready", async (
+            Guid id, ReadyRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
-                ? await ReadyAsync(http, db, providerId, id, clock.GetUtcNow(), ct)
+                ? await ReadyAsync(http, db, providerId, id, clock.GetUtcNow(), ct, body)
                 : Results.Unauthorized());
 
         guides.MapPost("{id:guid}/draft", async (Guid id, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
@@ -110,10 +111,11 @@ public static partial class GuideEndpoints
                           orderby g.ServiceDate descending, g.CreatedAt descending, g.Id
                           select new { g, PatientName = p.FirstName + " " + p.LastName, InsurerName = i.Name, Description = c == null ? null : c.Description })
             .ToListAsync(ct);
+        var computed = await GuideWarnings.ComputeAsync(db, providerId, rows.Where(r => r.g.Status != TissGuide.Submitted).Select(r => r.g).ToList(), ct);
         return Results.Ok(rows.Select(r => new GuideListItem(
             r.g.Id, r.g.GuideNumber, r.g.Status, r.g.NoteId, r.g.PatientId, r.PatientName, r.g.InsurerId, r.InsurerName, r.g.ProcedureCode,
             r.Description, r.g.ServiceDate, r.g.DurationMinutes, r.g.Quantity, r.g.UnitValue, Total(r.g), r.g.BatchId, r.g.ReadyAt,
-            r.g.CreatedAt)));
+            r.g.CreatedAt, WarningsOf(computed, r.g.Id), computed.GetValueOrDefault(r.g.Id)?.Pending ?? 0)));
     }
 
     internal static async Task<IResult> GetAsync(HttpContext http, AnamnysDbContext db, Guid providerId, Guid id, CancellationToken ct)
@@ -291,7 +293,11 @@ public static partial class GuideEndpoints
         return null;
     }
 
-    internal static async Task<IResult> ReadyAsync(HttpContext http, AnamnysDbContext db, Guid providerId, Guid id, DateTimeOffset now, CancellationToken ct)
+    // Pending pre-submission warnings come first: without acknowledgeWarnings they answer 409 warnings_pending with the list (nothing
+    // is written); the dismissals are recorded (flags with the guide's current fingerprint, one audit entry per rule key) together
+    // with "ready", after the missing-field rules pass, in the same transaction.
+    internal static async Task<IResult> ReadyAsync(
+        HttpContext http, AnamnysDbContext db, Guid providerId, Guid id, DateTimeOffset now, CancellationToken ct, ReadyRequest? body = null)
     {
         NoStore(http);
         return await LockedAsync(db, providerId, id, async guide =>
@@ -299,6 +305,17 @@ public static partial class GuideEndpoints
             if (guide.Status != TissGuide.Draft)
             {
                 return Conflict("not_draft", "Só uma guia em rascunho pode ser marcada como pronta.");
+            }
+            var checks = (await GuideWarnings.ComputeAsync(db, providerId, [guide], ct))[guide.Id];
+            var pending = checks.Warnings.Where(w => !w.Dismissed).ToList();
+            if (pending.Count > 0 && body?.AcknowledgeWarnings != true)
+            {
+                return Results.Conflict(new
+                {
+                    message = "A guia tem avisos pendentes; confirme que está ciente para marcá-la como pronta.",
+                    code = "warnings_pending",
+                    warnings = checks.Warnings,
+                });
             }
             var missing = await MissingAsync(db, providerId, guide, ct);
             if (missing.Count > 0)
@@ -312,6 +329,15 @@ public static partial class GuideEndpoints
                 .Where(p => p.Id == guide.PatientPlanId && p.ProviderId == providerId)
                 .Select(p => p.CardNumber)
                 .SingleAsync(ct);
+            foreach (var warning in pending)
+            {
+                db.DenialFlags.Add(new DenialFlag
+                {
+                    Id = Guid.NewGuid(), ProviderId = providerId, GuideId = guide.Id, RuleKey = warning.RuleKey, Fingerprint = checks.Fingerprint,
+                    RaisedAt = now, DismissedAt = now,
+                });
+                TissAudit.Add(db, providerId, TissAudit.GuideWarningDismissed, "dismissed", $"{guide.Id} {warning.RuleKey}", now, guide.NoteId);
+            }
             guide.Status = TissGuide.Ready;
             guide.ReadyAt = now;
             TissAudit.Add(db, providerId, TissAudit.GuideChanged, "ready", guide.Id.ToString(), now, guide.NoteId);
@@ -426,14 +452,19 @@ public static partial class GuideEndpoints
         {
             authorizationBalance = AuthorizationRules.Balance(authorized, await AuthorizationEndpoints.PerformedAsync(db, providerId, linkedId, ct));
         }
+        var computed = guide.Status == TissGuide.Submitted ? new Dictionary<Guid, GuideWarnings.Computed>() : await GuideWarnings.ComputeAsync(db, providerId, [guide], ct);
         return new GuideDetail(
             guide.Id, guide.GuideNumber, guide.Status, guide.NoteId, guide.SessionId, guide.PatientId, row.PatientName, guide.PatientPlanId,
             new GuidePlanView(row.plan.Id, guide.Status == TissGuide.Draft ? row.plan.CardNumber : guide.CardNumber ?? row.plan.CardNumber, row.plan.PlanName, row.plan.ValidUntil), guide.InsurerId, row.i.Name,
             guide.ProcedureCode, row.Description, guide.ServiceDate, guide.DurationMinutes, guide.Quantity, guide.UnitValue, Total(guide), guide.Cid10,
             guide.AuthorizationNumber, guide.AuthorizationDate, guide.AuthorizationId, authorizationBalance, guide.BatchId, guide.ReadyAt, guide.SubmittedAt, guide.CreatedAt,
             GuideRules.PriceOn(prices, guide.ProcedureCode, guide.ServiceDate),
-            GuideRules.MissingFields(guide, coherentPlan, coherentInsurer, provider, row.Profession));
+            GuideRules.MissingFields(guide, coherentPlan, coherentInsurer, provider, row.Profession),
+            WarningsOf(computed, guide.Id), computed.GetValueOrDefault(guide.Id)?.Pending ?? 0);
     }
+
+    private static IReadOnlyList<GuideWarning> WarningsOf(Dictionary<Guid, GuideWarnings.Computed> computed, Guid id) =>
+        computed.TryGetValue(id, out var c) ? c.Warnings : [];
 
     private static decimal? Total(TissGuide g) => g.UnitValue * g.Quantity;
 

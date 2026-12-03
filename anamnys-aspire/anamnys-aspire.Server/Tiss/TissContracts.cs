@@ -55,7 +55,27 @@ public sealed class OptionalGuidConverter : System.Text.Json.Serialization.JsonC
 public sealed record GuideListItem(
     Guid Id, string? GuideNumber, string Status, Guid NoteId, Guid PatientId, string PatientName, Guid InsurerId, string InsurerName,
     string? ProcedureCode, string? ProcedureDescription, DateOnly ServiceDate, int? DurationMinutes, int Quantity, decimal? UnitValue,
-    decimal? TotalValue, Guid? BatchId, DateTimeOffset? ReadyAt, DateTimeOffset CreatedAt);
+    decimal? TotalValue, Guid? BatchId, DateTimeOffset? ReadyAt, DateTimeOffset CreatedAt, IReadOnlyList<GuideWarning> Warnings, int PendingWarnings);
+
+// A pre-submission check that failed (design/specs/2026-12-02-pre-submission-checks-design.md §3), computed from the guide and the
+// insurer's rule, never stored. Params by rule key: min_duration {required, actual}, max_month and max_year {limit, count},
+// cid_prefix {expected, actual}, document_required {label}; authorization_required and cid_required carry none. Dismissed: the
+// provider acknowledged it for the guide's current checked inputs.
+public sealed record GuideWarning(string RuleKey, IReadOnlyDictionary<string, object?> Params, bool Dismissed = false);
+
+// POST tiss-guides/{id}/ready body (optional): acknowledgeWarnings dismisses the pending warnings and goes on.
+public sealed record ReadyRequest(bool AcknowledgeWarnings = false);
+
+// Insurer rules (design/specs/2026-12-02-pre-submission-checks-design.md §3): GET/PUT insurers/{id}/rules.
+public sealed record RuleItem(
+    string? ProcedureCode, int? MinDurationMinutes, int? MaxSessionsPerMonth, int? MaxSessionsPerYear, bool RequiresAuthorization,
+    bool RequiresCid, IReadOnlyList<string>? CidPrefixes, string? RequiredDocument);
+
+public sealed record RulesRequest(IReadOnlyList<RuleItem?>? Rules);
+
+public sealed record RuleView(
+    string ProcedureCode, string ProcedureDescription, int? MinDurationMinutes, int? MaxSessionsPerMonth, int? MaxSessionsPerYear,
+    bool RequiresAuthorization, bool RequiresCid, IReadOnlyList<string>? CidPrefixes, string? RequiredDocument, DateTimeOffset UpdatedAt);
 
 public sealed record GuidePlanView(Guid Id, string CardNumber, string? PlanName, DateOnly? ValidUntil);
 
@@ -65,15 +85,15 @@ public sealed record GuideDetail(
     int? DurationMinutes, int Quantity, decimal? UnitValue, decimal? TotalValue, string? Cid10, string? AuthorizationNumber,
     DateOnly? AuthorizationDate, Guid? AuthorizationId, int? AuthorizationBalance, Guid? BatchId, DateTimeOffset? ReadyAt, DateTimeOffset? SubmittedAt,
     DateTimeOffset CreatedAt, decimal? SuggestedUnitValue,
-    IReadOnlyList<string> MissingFields);
+    IReadOnlyList<string> MissingFields, IReadOnlyList<GuideWarning> Warnings, int PendingWarnings);
 
 public sealed record BatchRequest(Guid? InsurerId, DateOnly? From, DateOnly? To);
 
-public sealed record BatchCreated(Guid Id, int BatchNumber, int GuideCount);
+public sealed record BatchCreated(Guid Id, int BatchNumber, int GuideCount, int GuidesWithDismissedWarnings);
 
 public sealed record BatchView(
     Guid Id, int BatchNumber, Guid InsurerId, string InsurerName, DateOnly PeriodFrom, DateOnly PeriodTo, string TissVersion, string Hash,
-    int GuideCount, DateTimeOffset CreatedAt, DateTimeOffset? SentAt, DateTimeOffset? FilesRemovedAt);
+    int GuideCount, DateTimeOffset CreatedAt, DateTimeOffset? SentAt, DateTimeOffset? FilesRemovedAt, int GuidesWithDismissedWarnings = 0);
 
 public sealed record BatchLink(Uri Url);
 
