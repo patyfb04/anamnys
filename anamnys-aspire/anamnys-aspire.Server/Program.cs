@@ -224,6 +224,7 @@ phi.MapIntakeEndpoints();
 phi.MapRecordingConsentEndpoints();
 phi.MapRoomEndpoints();
 phi.MapInsurerEndpoints();
+phi.MapInsurerRuleEndpoints();
 phi.MapPatientPlanEndpoints();
 phi.MapAuthorizationEndpoints();
 phi.MapCatalogEndpoints();

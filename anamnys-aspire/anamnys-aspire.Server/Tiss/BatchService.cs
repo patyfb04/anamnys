@@ -192,12 +192,13 @@ public static class BatchService
             {
                 guide.BatchId = batchId;
             }
+            var dismissedWarnings = await GuideWarnings.GuidesWithDismissedAsync(db, providerId, guides, ct);
             TissAudit.Add(db, providerId, GeneratedAction, "generated", $"{batchId} {number} {guides.Count}", now);
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             committed = true;
             logger.LogInformation("TISS batch {BatchId} generated with {GuideCount} guides", batchId, guides.Count);
-            return Results.Json(new BatchCreated(batchId, number, guides.Count), statusCode: StatusCodes.Status201Created);
+            return Results.Json(new BatchCreated(batchId, number, guides.Count, dismissedWarnings), statusCode: StatusCodes.Status201Created);
         }
     }
 
@@ -211,9 +212,9 @@ public static class BatchService
                           select new BatchView(
                               b.Id, b.BatchNumber, b.InsurerId, i.Name, b.PeriodFrom, b.PeriodTo, b.TissVersion, b.Hash,
                               db.TissGuides.Count(g => g.BatchId == b.Id && g.ProviderId == providerId),
-                              b.CreatedAt, b.SentAt, b.FilesRemovedAt))
+                              b.CreatedAt, b.SentAt, b.FilesRemovedAt, 0))
             .ToListAsync(ct);
-        return Results.Ok(rows);
+        return Results.Ok(await WithDismissedWarningsAsync(db, providerId, rows, ct));
     }
 
     // GET …/{id}/xml and …/{id}/pdfs: a one-hour presigned link to the private object, audited.
@@ -259,7 +260,7 @@ public static class BatchService
             return refused;
         }
         var view = await ViewAsync(db, providerId, id, ct);
-        return Results.Ok(view);
+        return Results.Ok((await WithDismissedWarningsAsync(db, providerId, [view], ct))[0]);
     }
 
     // DELETE …/{id}: only before "sent"; the guides go back to "ready" without a batch and the stored files are deleted.
@@ -321,6 +322,21 @@ public static class BatchService
         return refused;
     }
 
+    // Per batch: how many of its guides (any status) have a warning the provider dismissed for the guide's current checked inputs.
+    private static async Task<List<BatchView>> WithDismissedWarningsAsync(
+        AnamnysDbContext db, Guid providerId, IReadOnlyList<BatchView> views, CancellationToken ct)
+    {
+        if (views.Count == 0)
+        {
+            return [];
+        }
+        var batchIds = views.Select(v => v.Id).ToList();
+        var guides = await db.TissGuides.AsNoTracking().Where(g => g.ProviderId == providerId && g.BatchId != null && batchIds.Contains(g.BatchId.Value)).ToListAsync(ct);
+        var computed = await GuideWarnings.ComputeAsync(db, providerId, guides, ct);
+        var counts = guides.Where(g => computed[g.Id].Dismissed > 0).GroupBy(g => g.BatchId!.Value).ToDictionary(g => g.Key, g => g.Count());
+        return views.Select(v => v with { GuidesWithDismissedWarnings = counts.GetValueOrDefault(v.Id) }).ToList();
+    }
+
     private static Task<BatchView> ViewAsync(AnamnysDbContext db, Guid providerId, Guid id, CancellationToken ct) =>
         (from b in db.TissBatches.AsNoTracking()
          join i in db.Insurers.AsNoTracking() on b.InsurerId equals i.Id
@@ -328,7 +344,7 @@ public static class BatchService
          select new BatchView(
              b.Id, b.BatchNumber, b.InsurerId, i.Name, b.PeriodFrom, b.PeriodTo, b.TissVersion, b.Hash,
              db.TissGuides.Count(g => g.BatchId == b.Id && g.ProviderId == providerId),
-             b.CreatedAt, b.SentAt, b.FilesRemovedAt))
+             b.CreatedAt, b.SentAt, b.FilesRemovedAt, 0))
         .SingleAsync(ct);
 
     private static IResult Unprocessable(string code, string message, IReadOnlyList<TissError> errors) =>

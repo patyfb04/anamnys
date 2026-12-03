@@ -100,7 +100,14 @@ function GuideList({ status }: { status: GuideStatus }) {
                 {g.batchId ? ` · ${t("billing.guides.inBatch")}` : ""}
               </p>
             </div>
-            <span className="text-label-lg text-onSurface">{formatBrl(g.totalValue)}</span>
+            <span className="flex items-center gap-3">
+              {g.pendingWarnings > 0 && (
+                <span className="rounded-radii-md bg-pastelLavender px-2 py-0.5 text-label-md text-onSurface">
+                  {t("billing.checks.badge", { count: g.pendingWarnings })}
+                </span>
+              )}
+              <span className="text-label-lg text-onSurface">{formatBrl(g.totalValue)}</span>
+            </span>
           </Link>
         </li>
       ))}
@@ -231,6 +238,9 @@ function BatchList() {
             <p className="text-body-sm text-onSurfaceVariant">
               {dayOf(b.periodFrom)} – {dayOf(b.periodTo)} · {t("billing.batches.guideCount", { count: b.guideCount })} · TISS {b.tissVersion}
             </p>
+            {b.guidesWithDismissedWarnings > 0 && (
+              <p className="text-body-sm text-onSurfaceVariant">{t("billing.checks.batchDismissed", { count: b.guidesWithDismissedWarnings })}</p>
+            )}
             {b.filesRemovedAt ? (
               <p className="text-body-sm text-onSurfaceVariant">{t("billing.batches.filesRemoved")}</p>
             ) : (
@@ -312,7 +322,10 @@ function GenerateBatchModal({ onClose }: { onClose: () => void }) {
       await queryClient.invalidateQueries({ queryKey: batchesKey });
       await queryClient.invalidateQueries({ queryKey: guidesKey });
       await queryClient.invalidateQueries({ queryKey: ["tiss-guide"] });
-      toast.success(t("billing.batches.created", { number: batch.batchNumber, count: batch.guideCount }));
+      toast.success(
+        t("billing.batches.created", { number: batch.batchNumber, count: batch.guideCount }) +
+          (batch.guidesWithDismissedWarnings > 0 ? ` ${t("billing.checks.batchDismissed", { count: batch.guidesWithDismissedWarnings })}.` : ""),
+      );
       onClose();
       void navigate({ to: "/convenios", search: { tab: "lotes" } });
     },

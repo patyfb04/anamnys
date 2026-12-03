@@ -43,7 +43,7 @@ public class GuideEndpointTests(SharedAppHostFixture fixture)
         all.Json.EnumerateArray().Select(g => g.GetProperty("id").GetGuid()).Should().Equal(ready, draft);
         all.Json[0].EnumerateObject().Select(p => p.Name).Should().Equal(
             "id", "guideNumber", "status", "noteId", "patientId", "patientName", "insurerId", "insurerName", "procedureCode",
-            "procedureDescription", "serviceDate", "durationMinutes", "quantity", "unitValue", "totalValue", "batchId", "readyAt", "createdAt");
+            "procedureDescription", "serviceDate", "durationMinutes", "quantity", "unitValue", "totalValue", "batchId", "readyAt", "createdAt", "warnings", "pendingWarnings");
         drafts.Json.EnumerateArray().Select(g => g.GetProperty("id").GetGuid()).Should().Equal(draft);
         byInsurer.Json.EnumerateArray().Select(g => g.GetProperty("id").GetGuid()).Should().Equal(ready);
         byPeriod.Json.EnumerateArray().Select(g => g.GetProperty("id").GetGuid()).Should().Equal(draft);
@@ -54,7 +54,7 @@ public class GuideEndpointTests(SharedAppHostFixture fixture)
             "id", "guideNumber", "status", "noteId", "sessionId", "patientId", "patientName", "patientPlanId", "plan", "insurerId",
             "insurerName", "procedureCode", "procedureDescription", "serviceDate", "durationMinutes", "quantity", "unitValue",
             "totalValue", "cid10", "authorizationNumber", "authorizationDate", "authorizationId", "authorizationBalance", "batchId", "readyAt", "submittedAt", "createdAt", "suggestedUnitValue",
-            "missingFields");
+            "missingFields", "warnings", "pendingWarnings");
         detail.Json.GetProperty("patientName").GetString().Should().Be("Ana Silva");
         detail.Json.GetProperty("plan").GetProperty("cardNumber").GetString().Should().Be("0001234567890");
         detail.Json.GetProperty("procedureDescription").GetString().Should().Be("Sessão de psicoterapia individual por psicólogo");

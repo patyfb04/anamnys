@@ -878,3 +878,10 @@ Full account export (F-60; chapter `documentation/24-account-export.md`).
 - **Notice dedupe is check-then-insert**, protected by the unique index per provider; the loser of a race is retried on the next daily run.
 - **Going back to draft keeps a stale authorization number** on the guide until the next save.
 - **The forecast may over-warn when two authorizations cover the same date** (appointments carry no procedure code).
+
+### F-3 pre-submission checks (2026-12-02, chapter 52)
+
+- **Rules start empty:** no defaults from the ANS; the provider types them from each insurer's contract.
+- **A count-based dismissal holds if the month or year count grows:** the counts are not part of the fingerprint.
+- **After a rule edit, ready and batched guides show pending warnings again,** and the batch count (`guidesWithDismissedWarnings`) leaves them out until dismissed again.
+- **The batch list recomputes the warnings of every batched guide on each call** (no paging, no caching).

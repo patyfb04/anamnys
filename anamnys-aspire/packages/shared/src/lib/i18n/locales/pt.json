@@ -11,10 +11,6 @@
     "ok": "OK",
     "provider": "Profissional",
     "patient": "Paciente",
-    "specialty": {
-      "mentalHealth": "Saúde Mental",
-      "physicalTherapy": "Fisioterapia"
-    },
     "passwordRequirements": {
       "length": "Pelo menos 10 caracteres",
       "lowercase": "Uma letra minúscula",
@@ -47,7 +43,11 @@
       "conclusion": "Conclusões"
     },
     "page": "página {{page}}",
-    "status": { "pending": "a conferir", "confirmed": "confirmado", "corrected": "corrigido" },
+    "status": {
+      "pending": "a conferir",
+      "confirmed": "confirmado",
+      "corrected": "corrigido"
+    },
     "correctedFrom": "lido: {{read}} → corrigido: {{corrected}}",
     "correctedFromRead": "lido: {{read}}",
     "correctedValue": "Valor corrigido",
@@ -147,7 +147,11 @@
     "unavailable_one": "Série indisponível: {{count}} sessão assinada no período (mínimo {{min}}).",
     "unavailable_other": "Série indisponível: {{count}} sessões assinadas no período (mínimo {{min}}).",
     "periodLabel": "Período",
-    "period": { "6m": "6 meses", "1y": "1 ano", "all": "Tudo" },
+    "period": {
+      "6m": "6 meses",
+      "1y": "1 ano",
+      "all": "Tudo"
+    },
     "absence": {
       "title": "Temas sem registro recente",
       "empty_one": "Nenhum tema sem registro na última sessão.",
@@ -167,7 +171,11 @@
       "title": "Temas por sessão",
       "empty": "Nenhum tema registrado nas sessões assinadas do período.",
       "sortLabel": "Ordenar por",
-      "sort": { "frequency": "Frequência", "recency": "Recência", "alphabetical": "Ordem alfabética" },
+      "sort": {
+        "frequency": "Frequência",
+        "recency": "Recência",
+        "alphabetical": "Ordem alfabética"
+      },
       "gridLabel": "Temas registrados por sessão, {{count}} sessões",
       "themeColumn": "Tema",
       "expand": "Mostrar subtemas de {{label}}",
@@ -186,7 +194,11 @@
       "applications_one": "{{count}} aplicação",
       "applications_other": "{{count}} aplicações",
       "eventsLabel": "Eventos no gráfico",
-      "groups": { "medication": "Medicação", "notes": "Notas", "absences": "Faltas e cancelamentos" },
+      "groups": {
+        "medication": "Medicação",
+        "notes": "Notas",
+        "absences": "Faltas e cancelamentos"
+      },
       "chartLabel": "Pontuações de {{name}} e eventos registrados, de {{from}} a {{to}}",
       "kinds": {
         "medication_start": "Início de medicamento",
@@ -234,7 +246,11 @@
   "timeline": {
     "title": "Linha do tempo",
     "periodLabel": "Período",
-    "period": { "6m": "6 meses", "1y": "1 ano", "all": "Tudo" },
+    "period": {
+      "6m": "6 meses",
+      "1y": "1 ano",
+      "all": "Tudo"
+    },
     "loadFailed": "Não foi possível carregar a linha do tempo.",
     "empty": "Nenhuma consulta, medicamento ou escala no período.",
     "appointments": "Consultas",
@@ -321,7 +337,10 @@
     "title": "Documentos recebidos",
     "upload": "Enviar documento",
     "uploadTitle": "Enviar documento recebido",
-    "tabs": { "issued": "Emitidos", "received": "Recebidos" },
+    "tabs": {
+      "issued": "Emitidos",
+      "received": "Recebidos"
+    },
     "empty": "Nenhum documento recebido.",
     "listEmpty": "Nenhum documento recebido neste filtro.",
     "loadFailed": "Não foi possível carregar os documentos recebidos.",
@@ -382,7 +401,12 @@
     "atestadoHint": "No atestado o texto sai corrido (Res. CFP 006/2019, art. 10 §5º): quebras de linha viram espaço.",
     "list": {
       "searchPlaceholder": "Buscar por paciente",
-      "filters": { "draft": "Rascunhos", "signed": "Assinados", "superseded": "Substituídos", "all": "Todos" },
+      "filters": {
+        "draft": "Rascunhos",
+        "signed": "Assinados",
+        "superseded": "Substituídos",
+        "all": "Todos"
+      },
       "empty": "Nenhum documento neste filtro.",
       "loadMore": "Carregar mais"
     },
@@ -1207,8 +1231,8 @@
         "body": "Cada sessão é organizada automaticamente em seções claras e profissionais — prontas para revisar, editar e assinar em minutos."
       },
       "billing": {
-        "title": "Assistente de Faturamento Inteligente",
-        "body": "Receba sugestões de códigos de faturamento para cada sessão, com índice de confiança e alertas de risco de glosa antes de enviar."
+        "title": "Guia de convênio conferida antes do envio",
+        "body": "A guia no padrão TISS é montada a partir da nota assinada, com o código TUSS proposto pela duração da sessão. Antes de ficar pronta, é conferida contra a regra da operadora: duração, CID-10, documento exigido, saldo de autorização e limite de sessões."
       },
       "auditTrail": {
         "title": "Trilha de Auditoria Completa",
@@ -1342,10 +1366,6 @@
       "councilState": "Região do CRP (ex.: 03)",
       "councilUf": "UF do conselho (guias TISS)",
       "cboCode": "CBO (usado nas guias TISS)",
-      "councilOption": {
-        "CRP": "CRP (Psicologia)",
-        "CREFITO": "CREFITO (Fisioterapia)"
-      },
       "practiceCity": "Cidade de atendimento",
       "practiceCityHint": "Aparece como local de emissão nos documentos que você assina.",
       "firstName": "Nome",
@@ -1382,7 +1402,11 @@
       "intact": "Íntegra",
       "problem": "Problema no selo nº {{sequence}} ({{subject}}): {{kind}}",
       "problemNoSubject": "Problema no selo nº {{sequence}}: {{kind}}",
-      "subject": { "note": "nota", "document": "documento", "unknown": "registro" },
+      "subject": {
+        "note": "nota",
+        "document": "documento",
+        "unknown": "registro"
+      },
       "kind": {
         "sequence_gap": "selo ausente na sequência",
         "chain_broken": "sequência interrompida",
@@ -1403,7 +1427,11 @@
     }
   },
   "compliance": {
-    "pager": { "previous": "Anteriores", "next": "Próximos", "range": "{{from}}–{{to}} de {{total}}" },
+    "pager": {
+      "previous": "Anteriores",
+      "next": "Próximos",
+      "range": "{{from}}–{{to}} de {{total}}"
+    },
     "title": "Conformidade",
     "subtitle": "Notas sem assinatura, prazos de guarda e documentos com conformidade pendente, em ordem de data.",
     "loadFailed": "Não foi possível carregar o painel de conformidade.",
@@ -2271,11 +2299,19 @@
       "title": "Notas",
       "newNote": "Nova nota",
       "searchPlaceholder": "Buscar por paciente",
-      "filters": { "pending": "Pendentes", "signed": "Assinadas", "failed": "Com falha", "all": "Todas" },
+      "filters": {
+        "pending": "Pendentes",
+        "signed": "Assinadas",
+        "failed": "Com falha",
+        "all": "Todas"
+      },
       "empty": "Nenhuma nota neste filtro.",
       "failedToLoad": "Falha ao carregar as notas.",
       "loadMore": "Carregar mais",
-      "origin": { "VoiceLive": "Sessão ao vivo", "Text": "Digitada" },
+      "origin": {
+        "VoiceLive": "Sessão ao vivo",
+        "Text": "Digitada"
+      },
       "appointment": "Consulta de {{date}}"
     },
     "marks": {
@@ -2393,8 +2429,37 @@
     "denialRisk": "Risco de negação: {{value}}/100",
     "modifiers": "Modificadores: {{list}}",
     "missingDocumentation": "⚠ Documentação ausente",
+    "checks": {
+      "badge_one": "⚠ {{count}} aviso",
+      "badge_other": "⚠ {{count}} avisos",
+      "warningsTitle": "Avisos antes de enviar",
+      "warningsHint": "Estas conferências seguem as regras que você cadastrou para a operadora. Não impedem o envio.",
+      "dismissed": "dispensado",
+      "acknowledgeReady": "Ciente, marcar como pronta",
+      "pendingNotice": "Há avisos pendentes. Confira acima e, se estiver ciente, marque a guia como pronta mesmo assim.",
+      "batchDismissed": "{{count}} guia(s) com avisos dispensados",
+      "rules": {
+        "open": "Regras",
+        "title": "Regras: {{name}}",
+        "hint": "Regras do contrato com a operadora, por procedimento. Deixe em branco o que não se aplica. As guias recebem avisos quando fugirem delas.",
+        "minDuration": "Duração mínima (min)",
+        "maxMonth": "Máx. sessões por mês",
+        "maxYear": "Máx. sessões por ano",
+        "requiresAuthorization": "Exige autorização",
+        "requiresCid": "Exige CID",
+        "cidPrefixes": "CID começando por",
+        "requiredDocument": "Documento exigido",
+        "documentPlaceholder": "Ex.: relatório",
+        "invalid": "Use números inteiros: duração até 600 min, sessões por mês até 31 e por ano até 366.",
+        "saved": "Regras salvas.",
+        "loadFailed": "Não foi possível carregar as regras."
+      }
+    },
     "errors": {
       "generic": "Não foi possível concluir. Tente de novo.",
+      "invalid_rule": "Há uma regra com valor inválido (duração 1 a 600, limites a partir de 1, CID com letra e até 2 números, documento até 80 caracteres).",
+      "duplicate_rule": "O mesmo procedimento aparece duas vezes nas regras.",
+      "warnings_pending": "Há avisos pendentes nesta guia.",
       "duplicate_name": "Já existe uma operadora com esse nome.",
       "invalid_name": "Informe o nome (até 200 caracteres).",
       "invalid_ans_registry": "O registro ANS tem 6 números.",
@@ -2505,11 +2570,19 @@
       "title": "Convênios",
       "subtitle": "Guias TISS de consulta (SP/SADT) das sessões assinadas, prontas para enviar em lote à operadora.",
       "tabsLabel": "Guias e lotes",
-      "tabs": { "rascunhos": "Rascunhos", "prontas": "Prontas", "lotes": "Lotes", "autorizacoes": "Autorizações" },
+      "tabs": {
+        "rascunhos": "Rascunhos",
+        "prontas": "Prontas",
+        "lotes": "Lotes",
+        "autorizacoes": "Autorizações"
+      },
       "setupHint": "Antes da primeira guia: cadastre a operadora em Configurações, o plano na ficha do paciente e o conselho e a UF no seu perfil."
     },
     "guides": {
-      "empty": { "draft": "Nenhum rascunho. As guias nascem ao assinar a nota de um paciente com plano principal.", "ready": "Nenhuma guia pronta." },
+      "empty": {
+        "draft": "Nenhum rascunho. As guias nascem ao assinar a nota de um paciente com plano principal.",
+        "ready": "Nenhuma guia pronta."
+      },
       "loadFailed": "Não foi possível carregar as guias.",
       "number": "Guia {{number}}",
       "noNumber": "Guia",
@@ -2563,7 +2636,11 @@
       "fixGuide": "Preencher nesta guia",
       "viewNote": "Abrir a nota",
       "back": "Voltar para Convênios",
-      "status": { "draft": "Rascunho", "ready": "Pronta", "submitted": "Enviada" }
+      "status": {
+        "draft": "Rascunho",
+        "ready": "Pronta",
+        "submitted": "Enviada"
+      }
     },
     "batches": {
       "generate": "Gerar lote",
@@ -2604,7 +2681,11 @@
       "fixGuides": "Ver guias prontas"
     },
     "authorizations": {
-      "status": { "ativa": "Ativa", "alerta": "Alerta", "encerrada": "Encerrada" },
+      "status": {
+        "ativa": "Ativa",
+        "alerta": "Alerta",
+        "encerrada": "Encerrada"
+      },
       "title": "Autorizações",
       "manage": "Autorizações",
       "dialogTitle": "Autorizações de {{insurer}}",
@@ -2681,15 +2762,24 @@
     "cta": "Testar por 14 dias",
     "comingSoon": "Em breve",
     "plans": {
-      "essencial": { "name": "Essencial", "price": "R$ 89" },
-      "profissional": { "name": "Profissional", "price": "R$ 179" },
-      "completo": { "name": "Completo", "price": "R$ 239" }
+      "essencial": {
+        "name": "Essencial",
+        "price": "R$ 89"
+      },
+      "profissional": {
+        "name": "Profissional",
+        "price": "R$ 179"
+      },
+      "completo": {
+        "name": "Completo",
+        "price": "R$ 239"
+      }
     },
     "audienceTitle": "Para quem é cada plano",
     "audience": {
-      "essencial": "Para quem produz o registro e quer segurança documental. Atendimento particular, sem convênio.",
-      "profissional": "Para quem quer a visão do caso ao longo do tempo e os documentos externos organizados junto com as sessões.",
-      "completo": "Para quem atende convênio, ou para quem quer capturar a sessão com consentimento e acompanhar a aderência ao plano terapêutico."
+      "essencial": "Para quem produz o registro e quer segurança documental completa: conferência da Res. CFP 006/2019 nos seis tipos do art. 8º, painel de guarda com termo de descarte, cadeia de integridade com carimbo de tempo, agenda e exportação integral. Atendimento particular, sem convênio.",
+      "profissional": "Para quem quer o caso inteiro: o laudo do psiquiatra, a receita e o relatório escolar lidos por OCR e cruzados com as suas sessões, mais a camada de análise longitudinal, o compartilhamento protegido e o dossiê em uma exportação.",
+      "completo": "Para quem atende convênio, ou para quem quer capturar a sessão com consentimento e usar a sala de atendimento própria, com as pendências da sessão anterior à vista e escalas aplicadas na tela do paciente."
     },
     "clinicTitle": "Trabalho em clínica",
     "clinicBody1": "A conta é <b>individual e pessoal</b> — um profissional por conta, sem compartilhamento de credenciais. Se você atende em clínica, a assinatura continua sendo sua, e os registros que você produz também.",
@@ -2703,6 +2793,10 @@
       "<b>Sem limite de notas, pacientes ou documentos</b> em nenhum plano. Limitar o registro puniria justamente quem mais usa o produto.",
       "<b>Teste de 14 dias</b> com acesso às funcionalidades do plano escolhido.",
       "<b>Sem fidelidade e sem multa.</b> Cancelamento a qualquer momento, com efeito ao final do ciclo já pago.",
+      "<b>Avisamos antes de toda cobrança.</b> E-mail 7 dias antes de cada renovação, com a data e o valor exato. No plano anual, avisamos duas vezes — 30 e 7 dias antes.",
+      "<b>Cancelamento em um clique, dentro do sistema</b>: sem e-mail, sem telefone, sem conversa de retenção.",
+      "<b>Pagando por PIX</b>, soma-se a isso a pré-notificação do próprio Pix Automático, enviada pelo seu banco antes de cada débito — e você cancela a autorização direto no aplicativo bancário, sem passar por nós.",
+      "<b>Nenhum reajuste sem aviso de 30 dias.</b>",
       "<b>Exporte todos os seus dados a qualquer momento</b> enquanto sua conta estiver ativa e por 60 dias após o cancelamento; depois disso, os dados são apagados.",
       "<b>Troca de plano a qualquer momento</b>, com efeito a partir do ciclo seguinte."
     ],
@@ -2710,126 +2804,264 @@
     "billingBody": "A venda das assinaturas é processada pela <b>Paddle</b>, que atua como vendedor registrado. É ela que emite o documento fiscal — por isso <b>na sua fatura vai constar \"Paddle\"</b>, e não Anamnys. Não temos acesso ao número do seu cartão.",
     "featureGroups": [
       {
-        "title": "Documentação clínica",
+        "title": "Registrar a sessão",
         "features": [
           {
             "name": "Ditado por voz e transcrição ao vivo",
-            "plans": ["essencial", "profissional", "completo"]
+            "plans": [
+              "essencial",
+              "profissional",
+              "completo"
+            ]
           },
           {
             "name": "Digitação direta",
-            "plans": ["essencial", "profissional", "completo"]
+            "plans": [
+              "essencial",
+              "profissional",
+              "completo"
+            ]
           },
           {
             "name": "DAP, SOAP e Biopsicossocial",
-            "plans": ["essencial", "profissional", "completo"]
+            "plans": [
+              "essencial",
+              "profissional",
+              "completo"
+            ]
           },
           {
             "name": "Revisão e assinatura",
-            "plans": ["essencial", "profissional", "completo"]
+            "plans": [
+              "essencial",
+              "profissional",
+              "completo"
+            ]
+          },
+          {
+            "name": "Anamnese estruturada",
+            "plans": [
+              "essencial",
+              "profissional",
+              "completo"
+            ]
+          },
+          {
+            "name": "Código TUSS sugerido a partir da sessão",
+            "plans": [
+              "essencial",
+              "profissional",
+              "completo"
+            ]
           },
           {
             "name": "Exportação em PDF",
-            "plans": ["essencial", "profissional", "completo"]
+            "plans": [
+              "essencial",
+              "profissional",
+              "completo"
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Proteger o documento",
+        "features": [
+          {
+            "name": "Conferência CFP 006/2019, seis tipos do art. 8º",
+            "plans": [
+              "essencial",
+              "profissional",
+              "completo"
+            ]
           },
           {
-            "name": "Cadastro de pacientes",
-            "plans": ["essencial", "profissional", "completo"]
+            "name": "Painel de guarda e termo de descarte",
+            "plans": [
+              "essencial",
+              "profissional",
+              "completo"
+            ]
+          },
+          {
+            "name": "Cadeia de integridade com carimbo de tempo",
+            "plans": [
+              "essencial",
+              "profissional",
+              "completo"
+            ]
           },
           {
             "name": "Trilha de auditoria",
-            "plans": ["essencial", "profissional", "completo"]
+            "plans": [
+              "essencial",
+              "profissional",
+              "completo"
+            ]
           },
           {
-            "name": "Códigos TUSS e CID sugeridos",
-            "plans": ["essencial", "profissional", "completo"]
-          },
-          {
-            "name": "Aviso de documentação incompleta",
-            "plans": ["essencial", "profissional", "completo"]
-          },
-          {
-            "name": "Conferência conforme a Res. CFP nº 006/2019",
-            "plans": ["essencial", "profissional", "completo"],
-            "comingSoon": true
+            "name": "Exportação integral da conta",
+            "plans": [
+              "essencial",
+              "profissional",
+              "completo"
+            ]
           }
         ]
       },
       {
-        "title": "Visão longitudinal e documentos",
+        "title": "Agenda",
         "features": [
           {
-            "name": "Upload e resumo de documentos externos",
-            "plans": ["profissional", "completo"],
-            "comingSoon": true
+            "name": "Agenda, disponibilidade, confirmação e lembrete",
+            "plans": [
+              "essencial",
+              "profissional",
+              "completo"
+            ]
           },
           {
-            "name": "Cronologia do caso",
-            "plans": ["profissional", "completo"],
-            "comingSoon": true
+            "name": "Cadastro e prontuário de pacientes",
+            "plans": [
+              "essencial",
+              "profissional",
+              "completo"
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Ler o caso inteiro",
+        "features": [
+          {
+            "name": "Upload de documentos externos com OCR",
+            "plans": [
+              "profissional",
+              "completo"
+            ]
           },
           {
-            "name": "Escalas (PHQ-9, GAD-7, BDI-II, EVA)",
-            "plans": ["profissional", "completo"],
-            "comingSoon": true
+            "name": "Resumo do que o documento declara",
+            "plans": [
+              "profissional",
+              "completo"
+            ]
+          },
+          {
+            "name": "Escalas (PHQ-9, GAD-7, BDI-II)",
+            "plans": [
+              "profissional",
+              "completo"
+            ]
           },
           {
             "name": "Linha do tempo de temas",
-            "plans": ["profissional", "completo"],
-            "comingSoon": true
+            "plans": [
+              "profissional",
+              "completo"
+            ]
           },
           {
             "name": "Detecção de ausência",
-            "plans": ["profissional", "completo"],
-            "comingSoon": true
+            "plans": [
+              "profissional",
+              "completo"
+            ]
           },
           {
             "name": "Trajetória de escalas com eventos",
-            "plans": ["profissional", "completo"],
-            "comingSoon": true
+            "plans": [
+              "profissional",
+              "completo"
+            ]
+          },
+          {
+            "name": "Linha do tempo de medicação",
+            "plans": [
+              "profissional",
+              "completo"
+            ]
+          },
+          {
+            "name": "Aderência ao plano terapêutico",
+            "plans": [
+              "profissional",
+              "completo"
+            ]
+          },
+          {
+            "name": "Falas do paciente",
+            "plans": [
+              "profissional",
+              "completo"
+            ]
           },
           {
             "name": "Busca em linguagem natural",
-            "plans": ["profissional", "completo"],
-            "comingSoon": true
-          },
-          {
-            "name": "Compartilhamento protegido com log",
-            "plans": ["profissional", "completo"],
-            "comingSoon": true
-          },
-          {
-            "name": "Painel de guarda documental",
-            "plans": ["profissional", "completo"],
-            "comingSoon": true
+            "plans": [
+              "profissional",
+              "completo"
+            ]
           }
         ]
       },
       {
-        "title": "Convênio e captura de sessão",
+        "title": "Compartilhar",
+        "features": [
+          {
+            "name": "Autorização do paciente e link com senha",
+            "plans": [
+              "profissional",
+              "completo"
+            ]
+          },
+          {
+            "name": "Dossiê do paciente em uma exportação",
+            "plans": [
+              "profissional",
+              "completo"
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Atender e cobrar",
         "features": [
           {
             "name": "Captura de sessão com consentimento",
-            "plans": ["completo"]
+            "plans": [
+              "completo"
+            ]
           },
           {
-            "name": "Aderência ao plano terapêutico",
-            "plans": ["completo"],
-            "comingSoon": true
+            "name": "Sala de atendimento própria e instrumentada",
+            "plans": [
+              "completo"
+            ]
           },
           {
             "name": "Guia no padrão TISS",
-            "plans": ["completo"],
-            "comingSoon": true
+            "plans": [
+              "completo"
+            ]
           },
           {
-            "name": "Previsão de risco de glosa",
-            "plans": ["completo"],
-            "comingSoon": true
+            "name": "Conferências antes do envio: duração, CID-10 e documento exigido",
+            "plans": [
+              "completo"
+            ]
           },
           {
-            "name": "Controle de autorizações e histórico de glosas",
-            "plans": ["completo"],
+            "name": "Controle de autorizações de convênio",
+            "plans": [
+              "completo"
+            ]
+          },
+          {
+            "name": "Histórico de glosas por motivo",
+            "plans": [
+              "completo"
+            ],
             "comingSoon": true
           }
         ]
@@ -2852,7 +3084,7 @@
         },
         {
           "title": "O sistema estrutura",
-          "body": "A fala vira uma evolução organizada no formato que você usa — DAP, SOAP ou Biopsicossocial — com os códigos de convênio sugeridos para conferência."
+          "body": "A fala vira uma evolução organizada no formato que você usa — DAP, SOAP ou Biopsicossocial — já conferida contra os elementos que a Res. CFP 006/2019 exige, com o código TUSS proposto quando houver convênio."
         },
         {
           "title": "Você revisa e assina",
@@ -2885,12 +3117,24 @@
           "body": "ler o rascunho, ajustar e assinar. Nada é registrado sem leitura humana."
         },
         {
-          "title": "Códigos de convênio sugeridos",
-          "body": "TUSS e CID indicados a partir da conduta registrada, para sua conferência."
+          "title": "Código TUSS sugerido",
+          "body": "o código do procedimento é proposto a partir da profissão e da duração registrada na sessão, para sua conferência. O CID-10, quando a operadora exige, é você que informa."
         },
         {
-          "title": "Aviso de documentação incompleta",
-          "body": "alerta do que falta registrar para reduzir risco de glosa."
+          "title": "Conferências antes do envio da guia",
+          "body": "código contra a duração registrada, CID-10 exigido e consistência com o procedimento, documentação que a operadora pede para aquele código, saldo de autorização e limite de sessões no mês e no ano. O aviso aparece antes de a guia ser marcada como pronta; dispensar um aviso fica na trilha de auditoria."
+        },
+        {
+          "title": "Conferência conforme a Res. CFP nº 006/2019",
+          "body": "verificação dos elementos obrigatórios antes da assinatura, apontando exatamente o que falta. Tentar assinar um laudo sem metodologia e sem finalidade declarada devolve a lista do que está ausente."
+        },
+        {
+          "title": "Painel de guarda e termo de descarte",
+          "body": "prazos de guarda por prontuário, rascunhos parados e documentos com descarte vencido, numa tela só."
+        },
+        {
+          "title": "Cadeia de integridade com carimbo de tempo",
+          "body": "cada documento assinado é selado com carimbo de tempo, de modo que qualquer alteração posterior fica evidente."
         },
         {
           "title": "Exportação em PDF",
@@ -2911,19 +3155,6 @@
       "badge": "Em desenvolvimento",
       "note": "Especificado, com ordem de implementação definida. Não está disponível hoje e não entra na assinatura atual como promessa.",
       "groups": [
-        {
-          "title": "Conformidade documental",
-          "items": [
-            {
-              "title": "Conferência conforme a Res. CFP nº 006/2019",
-              "body": "verificação dos elementos obrigatórios antes da assinatura, apontando exatamente o que falta. Tentar assinar um laudo sem metodologia e sem finalidade declarada devolve a lista do que está ausente."
-            },
-            {
-              "title": "Painel de guarda documental",
-              "body": "prazos de guarda por prontuário, rascunhos parados e documentos com descarte vencido, numa tela só."
-            }
-          ]
-        },
         {
           "title": "Leitura de documentos externos",
           "items": [
@@ -2974,12 +3205,12 @@
               "body": "montada a partir da nota assinada, pronta para o portal da operadora."
             },
             {
-              "title": "Aviso de risco de glosa",
-              "body": "conferência antes do envio: código contra duração registrada, consistência entre diagnóstico e procedimento, documentação exigida."
-            },
-            {
               "title": "Controle de autorizações",
               "body": "sessões autorizadas contra realizadas, com aviso de saldo e de vencimento, para que a prorrogação seja pedida a tempo."
+            },
+            {
+              "title": "Histórico de glosas",
+              "body": "registro dos códigos e motivos de rejeição, para expor os erros de faturamento que se repetem no consultório."
             }
           ]
         },
@@ -3046,8 +3277,8 @@
           "body": "em consultório particular ou clínica, atendendo por convênio ou particular, presencial ou on-line."
         },
         {
-          "title": "Fisioterapeutas",
-          "body": "que precisam registrar evolução objetiva e sustentar pedidos de prorrogação junto a operadoras."
+          "title": "Quem atende por convênio",
+          "body": "e precisa registrar evolução objetiva para sustentar pedidos de prorrogação junto às operadoras."
         },
         {
           "title": "Profissionais que atendem em clínica",
@@ -3068,7 +3299,7 @@
     "subtitle": "O Anamnys nasceu de uma pergunta específica: por que a documentação clínica, que é obrigação legal e ética do profissional, é tratada por todo mundo como um problema de digitação?",
     "block1": {
       "title": "Por que existimos",
-      "p1": "Psicólogo e fisioterapeuta não reclamam de escrever. Reclamam de escrever <b>duas vezes</b>, de escrever <b>tarde da noite</b>, e de descobrir meses depois que faltava um elemento obrigatório no laudo que já foi entregue.",
+      "p1": "Psicólogo não reclama de escrever. Reclama de escrever <b>duas vezes</b>, de escrever <b>tarde da noite</b>, e de descobrir meses depois que faltava um elemento obrigatório no laudo que já foi entregue.",
       "p2": "A maior parte das ferramentas de inteligência artificial para saúde resolve a primeira dor e ignora as outras duas. Transcrevem bem, resumem bem, e param aí — porque o resto exige ler a Resolução CFP nº 006/2019 linha por linha, entender por que a 001/2009 fala em cinco anos de guarda, e saber o que o Manual Orientativo de 2025 permite e proíbe a um software.",
       "p3": "Foi por aí que começamos. A transcrição é a parte fácil."
     },
@@ -3141,8 +3372,17 @@
       "tagCount_other": "{{count}} marcações ativas",
       "stays_one": "{{count}} marcação fica no termo antigo; nada é movido.",
       "stays_other": "{{count}} marcações ficam no termo antigo; nada é movido.",
-      "status": { "active": "Ativo", "retired": "Aposentado", "superseded": "Substituído" },
-      "actions": { "addChild": "Adicionar subtema", "rename": "Renomear", "split": "Dividir", "retire": "Aposentar" },
+      "status": {
+        "active": "Ativo",
+        "retired": "Aposentado",
+        "superseded": "Substituído"
+      },
+      "actions": {
+        "addChild": "Adicionar subtema",
+        "rename": "Renomear",
+        "split": "Dividir",
+        "retire": "Aposentar"
+      },
       "fields": {
         "code": "Código",
         "codeHint": "Letras minúsculas, números e _, começando por letra. Não pode ser alterado depois.",
@@ -3150,8 +3390,14 @@
         "parent": "Tema pai",
         "noParent": "Nenhum (primeiro nível)"
       },
-      "add": { "open": "Novo tema", "title": "Novo tema", "submit": "Adicionar" },
-      "rename": { "title": "Renomear {{label}}" },
+      "add": {
+        "open": "Novo tema",
+        "title": "Novo tema",
+        "submit": "Adicionar"
+      },
+      "rename": {
+        "title": "Renomear {{label}}"
+      },
       "retire": {
         "title": "Aposentar {{label}}?",
         "body": "O tema deixa de poder ser adicionado a novas notas. As marcações existentes continuam como estão.",
@@ -3191,9 +3437,21 @@
     "today": "Hoje",
     "previous": "Período anterior",
     "next": "Próximo período",
-    "views": { "day": "Dia", "week": "Semana", "month": "Mês" },
+    "views": {
+      "day": "Dia",
+      "week": "Semana",
+      "month": "Mês"
+    },
     "month": {
-      "weekdays": { "mon": "Seg", "tue": "Ter", "wed": "Qua", "thu": "Qui", "fri": "Sex", "sat": "Sáb", "sun": "Dom" },
+      "weekdays": {
+        "mon": "Seg",
+        "tue": "Ter",
+        "wed": "Qua",
+        "thu": "Qui",
+        "fri": "Sex",
+        "sat": "Sáb",
+        "sun": "Dom"
+      },
       "more_one": "+{{count}} consulta",
       "more_other": "+{{count}} consultas",
       "openDay": "Abrir {{date}} na visão do dia"
@@ -3203,7 +3461,10 @@
       "loadFailed": "Não foi possível carregar seus horários e bloqueios."
     },
     "newAppointment": "Nova consulta",
-    "statusFilter": { "label": "Status", "all": "Todos os status" },
+    "statusFilter": {
+      "label": "Status",
+      "all": "Todos os status"
+    },
     "status": {
       "scheduled": "Agendada",
       "confirmed": "Confirmada",
@@ -3211,7 +3472,10 @@
       "cancelled": "Cancelada",
       "no_show": "Falta"
     },
-    "modality": { "online": "Online", "presencial": "Presencial" },
+    "modality": {
+      "online": "Online",
+      "presencial": "Presencial"
+    },
     "loadFailed": "Falha ao carregar a agenda.",
     "form": {
       "createTitle": "Nova consulta",
@@ -3267,7 +3531,15 @@
       "5": "Sexta-feira",
       "6": "Sábado"
     },
-    "weekdaysShort": { "0": "Dom", "1": "Seg", "2": "Ter", "3": "Qua", "4": "Qui", "5": "Sex", "6": "Sáb" },
+    "weekdaysShort": {
+      "0": "Dom",
+      "1": "Seg",
+      "2": "Ter",
+      "3": "Qua",
+      "4": "Qui",
+      "5": "Sex",
+      "6": "Sáb"
+    },
     "worksOn": "Atendo na {{day}}",
     "closed": "Não atendo",
     "start": "Início",
@@ -3319,7 +3591,11 @@
     "open": "Bloquear período",
     "title": "Bloquear período",
     "kindLabel": "Tipo",
-    "kind": { "vacation": "Férias", "block": "Bloqueio", "holiday": "Feriado local" },
+    "kind": {
+      "vacation": "Férias",
+      "block": "Bloqueio",
+      "holiday": "Feriado local"
+    },
     "from": "De",
     "to": "Até",
     "allDay": "Dia inteiro",
