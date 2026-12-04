@@ -49,7 +49,20 @@ export interface PatientPlanInput {
   validUntil: string | null;
   isPrimary: boolean;
 }
-export type GuideStatus = "draft" | "ready" | "submitted";
+export type GuideStatus = "draft" | "ready" | "submitted" | "paid" | "denied";
+export type AppealStatus = "none" | "sent" | "recovered" | "kept";
+export interface Denial {
+  id: string;
+  reasonCode: string;
+  reasonDescription: string;
+  amount: number;
+  note: string | null;
+  appealStatus: AppealStatus;
+  appealSentAt: string | null;
+  recoveredAmount: number | null;
+  resolvedAt: string | null;
+  receivedAt: string;
+}
 export interface GuideListItem {
   id: string;
   guideNumber: string | null;
@@ -71,6 +84,10 @@ export interface GuideListItem {
   createdAt: string;
   warnings: GuideWarning[];
   pendingWarnings: number;
+  // The insurer's statement date (null until a return is registered), its denial lines and the value minus the denied sum.
+  returnedAt: string | null;
+  denials: Denial[];
+  paidAmount: number | null;
 }
 export interface GuideWarning {
   ruleKey: string;
@@ -188,6 +205,48 @@ export interface ForecastWarning {
   balance: number | null;
 }
 
+export interface DenialReason {
+  code: string;
+  description: string;
+}
+export interface ReturnInput {
+  returnedAt: string;
+  outcome: "paid" | "denied";
+  denials: { reasonCode: string; amount: number; note?: string }[];
+}
+export interface AppealInput {
+  status: "sent" | "recovered" | "kept" | "none";
+  sentAt?: string;
+  recoveredAmount?: number;
+}
+export interface DenialReportFilter {
+  from?: string;
+  to?: string;
+  insurerId?: string;
+  procedureCode?: string;
+}
+export interface DenialReport {
+  topReasons: { code: string; description: string; count: number; amountDenied: number; amountRecovered: number; recoveryRate: number }[];
+  byInsurer: { insurerId: string; name: string; sentAmount: number; deniedAmount: number; deniedPercent: number }[];
+  pendingAppeals: {
+    denialId: string;
+    guideId: string;
+    guideNumber: string | null;
+    patientId: string;
+    patientName: string;
+    insurerId: string;
+    insurerName: string;
+    serviceDate: string;
+    returnedAt: string;
+    reasonCode: string;
+    reasonDescription: string;
+    amount: number;
+    appealStatus: "none" | "sent";
+    appealSentAt: string | null;
+  }[];
+}
+export const denialReportKey = ["denial-report"] as const;
+
 export const authorizationsKey = ["authorizations"] as const;
 export const patientAuthorizationsKey = (patientId: string) => ["authorizations", "patient", patientId] as const;
 export const plansKey = (patientId: string) => ["patient-plans", patientId] as const;
@@ -271,6 +330,19 @@ export const billingApi = {
   // 409 not_signed | no_plan | exists (body.guideId).
   createForNote: async (noteId: string): Promise<GuideDetail> =>
     (await api.post<GuideDetail>(`/phi/notes/${noteId}/tiss-guide`)).data,
+
+  // 409 not_submitted | appeal_in_progress | no_value | conflict; 400 outcome_mismatch | denials_required | invalid_reason | amount_exceeds_value ...
+  registerReturn: async (id: string, input: ReturnInput): Promise<GuideDetail> =>
+    (await api.post<GuideDetail>(`/phi/tiss-guides/${id}/return`, input)).data,
+  // 409 not_returned | appeal_in_progress.
+  revertReturn: async (id: string): Promise<GuideDetail> => (await api.delete<GuideDetail>(`/phi/tiss-guides/${id}/return`)).data,
+  // 409 invalid_transition | conflict; 400 invalid_sent_at | invalid_recovered_amount.
+  setAppeal: async (denialId: string, input: AppealInput): Promise<GuideDetail> =>
+    (await api.put<GuideDetail>(`/phi/denials/${denialId}/appeal`, input)).data,
+  denialReasons: async (q: string, limit = 20): Promise<DenialReason[]> =>
+    (await api.get<DenialReason[]>("/phi/denial-reasons", { params: { q, limit } })).data,
+  denialReport: async (filter: DenialReportFilter = {}): Promise<DenialReport> =>
+    (await api.get<DenialReport>("/phi/denials/report", { params: filter })).data,
 
   batches: async (): Promise<Batch[]> => (await api.get<Batch[]>("/phi/tiss-batches")).data,
   // 422 no_ready_guides | too_many_guides | missing_values | invalid_xml: ApiError.body.errors = [{ path, message }].

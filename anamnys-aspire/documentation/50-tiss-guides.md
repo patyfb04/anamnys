@@ -4,7 +4,7 @@ How the provider turns signed notes of patients with a health plan into TISS SP/
 insurer and period, and downloads the XML (validated against the official ANS schema) and a filled PDF per guide to upload
 to the insurer's portal by hand. Last checked against the code on 2026-12-01 (delivery F-1 of group F, branch
 `feature/insurance-billing-codes`, merged into `develop` as `a2bf8ba`; the user checked the UI in the browser on 2026-12-01; no operator portal upload yet). Design:
-`design/specs/2026-11-28-tiss-guides-design.md`. TUSS check: `design/tuss/2026-11-28-tuss-check.md`. Authorizations (F-21) are in chapter 51; pre-submission checks (F-20) in chapter 52. Depends on chapter 9
+`design/specs/2026-11-28-tiss-guides-design.md`. TUSS check: `design/tuss/2026-11-28-tuss-check.md`. Authorizations (F-21) are in chapter 51; pre-submission checks (F-20) in chapter 52; denial history (F-22) in chapter 53. Depends on chapter 9
 and 10 (the data model, the billing tables that were schema only), chapter 22 (document signing with the council), chapter
 30 (discard) and chapter 38 (integrity chain; the council is part of what a sealed note carries).
 
@@ -41,7 +41,7 @@ whether an insurer's portal accepts the file can only be confirmed by the user.
 | Registration | The Keycloak registration form stays CRP-shaped ("Número do CRP"); a physiotherapist fixes the council in the profile (a gap, section 15). |
 | Consent term | Clause 6 for a CREFITO provider names COFFITO instead of the CFP (section 3). |
 | TUSS catalog | D-04 check against Table 22 202609; 32 codes seeded (section 5). |
-| Out of F-1 | Authorization balance (F-21), pre-submission checks (F-20), denials (F-22), sending through an insurer webservice, guide types other than SP/SADT, physiotherapy session packages. |
+| Out of F-1 | Authorization balance (F-21), pre-submission checks (F-20), denials (F-22, chapter 53), sending through an insurer webservice, guide types other than SP/SADT, physiotherapy session packages. |
 
 Next deliveries: F-2 = F-21 (authorizations), F-3 = F-20, F-4 = F-22.
 
@@ -68,7 +68,7 @@ appended to every migration-test chain after `2026-11-27-session-marks.sql`). Se
   `SessionId`, `ProcedureCode`, `ServiceDate`, `DurationMinutes`, `Cid10` (check `^[A-Z][0-9]{2}(\.[0-9]{1,2})?$`),
   `AuthorizationNumber` (at most 20), `AuthorizationDate`, `Quantity`, `UnitValue`, `CardNumber` (snapshot, section 9),
   `GuideNumber` (unique per provider), `BatchId` (set null), `ReadyAt`, `CreatedAt`. Status keeps `draft`, `ready`,
-  `submitted`, `paid`, `denied`; F-1 uses the first three.
+  `submitted`, `paid`, `denied`; F-1 uses the first three; `paid` and `denied` are F-22 (chapter 53).
 - **TissBatches:** `BatchNumber` (per provider), `PeriodFrom`, `PeriodTo`, `TissVersion`, `XmlObjectKey`, `PdfObjectKey`
   (a zip), `Hash`, `SentAt`, `FilesRemovedAt`.
 - **Audit actions:** `insurer_changed`, `patient_plan_changed`, `tiss_guide_changed`, `tiss_batch_generated`,

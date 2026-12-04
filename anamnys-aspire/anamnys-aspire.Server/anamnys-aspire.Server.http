@@ -1245,12 +1245,14 @@ DELETE {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-000000000
 ### signing (logged with ids and the error type only).
 ### The draft step does not follow a client disconnect. A signed note that got no guide is served by POST notes/{id}/tiss-guide (below).
 ###
-### Guides. Filters (all optional): status = draft | ready | submitted, insurerId, from / to (serviceDate, inclusive, yyyy-MM-dd).
+### Guides. Filters (all optional): status = draft | ready | submitted | paid | denied, insurerId, from / to (serviceDate, inclusive, yyyy-MM-dd).
 ### 200 [GuideListItem] by serviceDate desc; 400 { code: "invalid_status" | "invalid_range" }.
 ### GuideListItem = { id, guideNumber, status, noteId, patientId, patientName, insurerId, insurerName, procedureCode,
 ### procedureDescription, serviceDate, durationMinutes, quantity, unitValue, totalValue (unitValue x quantity | null), batchId,
 ### readyAt, createdAt, warnings, pendingWarnings }. warnings = [GuideWarning] and pendingWarnings = how many are not dismissed (see
-### the guide detail); a submitted guide carries none.
+### the guide detail); a submitted, paid or denied guide carries none. returnedAt (statement date, null until a return is registered),
+### denials = [{ id, reasonCode, reasonDescription, amount, note, appealStatus, appealSentAt, recoveredAmount, resolvedAt, receivedAt }]
+### and paidAmount (value minus the denied sum, null until returned) close the item (see "Denial history" below).
 GET {{Server_HostAddress}}/api/phi/tiss-guides?status=draft&from=2026-11-01&to=2026-11-30
 
 ###
@@ -1258,7 +1260,7 @@ GET {{Server_HostAddress}}/api/phi/tiss-guides?status=draft&from=2026-11-01&to=2
 ### patientPlanId, plan: { id, cardNumber, planName, validUntil }, insurerId, insurerName, procedureCode, procedureDescription,
 ### serviceDate, durationMinutes, quantity, unitValue, totalValue, cid10, authorizationNumber, authorizationDate, authorizationId, authorizationBalance, batchId, readyAt, submittedAt,
 ### createdAt, suggestedUnitValue (the insurer's price for procedureCode valid on serviceDate | null), missingFields (what "ready"
-### would refuse, see below; [] when complete), warnings: [GuideWarning], pendingWarnings }.
+### would refuse, see below; [] when complete), warnings: [GuideWarning], pendingWarnings, returnedAt, denials: [as in the list], paidAmount }.
 ### GuideWarning = { ruleKey, params, dismissed }: a pre-submission check of the insurer's rule for the guide's code that failed
 ### (F-3), computed from the guide, never blocking. ruleKey and params: "min_duration" { required, actual (null when the guide has no
 ### duration) }, "max_month" and "max_year" { limit, count } (count = the patient's OTHER guides with the same insurer and code in the
@@ -1436,3 +1438,63 @@ POST {{Server_HostAddress}}/api/phi/tiss-batches/00000000-0000-0000-0000-0000000
 ### Delete an unsent batch: its guides go back to "ready" without a batch (each audited tiss_guide_changed batch_deleted) and
 ### the stored files are deleted. 204; 404; 409 { code: "already_sent" }.
 DELETE {{Server_HostAddress}}/api/phi/tiss-batches/00000000-0000-0000-0000-000000000000
+
+###
+### ---- Denial history (design/specs/2026-12-03-denial-history-design.md §3, delivery F-22). Provider cookie; 401 without; another
+### provider's guide or denial is 404; Cache-Control: no-store. The insurer's return is registered by hand (no TISS return XML import). ----
+
+### Register the insurer's return of a submitted guide ("Registrar retorno"). Body { returnedAt, outcome, denials }:
+###   returnedAt  statement date yyyy-MM-dd (not in the future, not before the guide's serviceDate);
+###   outcome     "paid" or "denied";
+###   denials     [{ reasonCode, amount, note? }]: reasonCode is an active code of the TUSS Table 38 (GET denial-reasons), amount > 0 with at
+###               most 2 decimals, note up to 200 characters (trimmed, empty = none); at most 50 lines.
+### The status follows from the amounts, against the guide value (unitValue x quantity): the denied sum equal to it = "denied"
+### (glosada); less = "paid" with denials (paga parcialmente); no denials = "paid". outcome "paid" with denials summing the whole value is
+### refused (outcome_mismatch); outcome "denied" needs at least one line (denials_required). Only a "submitted" guide takes a return;
+### a guide already returned ("paid"/"denied" with returnedAt) is replaced: its previous lines are deleted and the new ones stored.
+### 200 guide detail (status, returnedAt, denials, paidAmount). 404; 409 { code }: "not_submitted" (draft, ready), "appeal_in_progress"
+### (an appeal was started on any line: nothing can be replaced), "no_value" (the guide has no value), "conflict" (retry; a concurrent
+### change or a deadlock the database broke); 400 { code }: "invalid_body", "invalid_returned_at", "invalid_outcome", "too_many_denials",
+### "invalid_amount", "invalid_reason" (unknown or inactive code), "invalid_note", "amount_exceeds_value", "denials_required",
+### "outcome_mismatch". The guide row is locked (FOR UPDATE) like every guide write. Audited guide_return_registered:
+### "registered | replaced <guideId> <status> <reasonCodes>" (ids and codes only; never a note or an amount).
+POST {{Server_HostAddress}}/api/phi/tiss-guides/00000000-0000-0000-0000-000000000000/return
+Content-Type: application/json
+
+{ "returnedAt": "2026-11-20", "outcome": "paid", "denials": [{ "reasonCode": "1001", "amount": 50.00, "note": "carteira divergente" }] }
+
+###
+### Revert the return: the guide goes back to "submitted" without returnedAt and its denials are deleted. 200 guide detail. 404;
+### 409 { code: "not_returned" } (no return registered) or "appeal_in_progress" (an appeal was started). Audited
+### guide_return_registered "reverted <guideId> submitted".
+DELETE {{Server_HostAddress}}/api/phi/tiss-guides/00000000-0000-0000-0000-000000000000/return
+
+###
+### Appeal of one denied line. Body { status, sentAt?, recoveredAmount? }. Allowed: none -> "sent" (sentAt yyyy-MM-dd, default today in
+### the provider's zone; not in the future, not before the return), "sent" -> "recovered" (recoveredAmount > 0, at most 2 decimals, not
+### above the denied amount) or "kept" (mantida), and "sent" -> "none" to undo the send; recovered and kept are final. 200 the guide
+### detail (the line's appealStatus, appealSentAt, recoveredAmount, resolvedAt). 404; 409 { code: "invalid_transition" } (or "conflict");
+### 400 { code }: "invalid_status", "invalid_sent_at", "invalid_recovered_amount". The guide row is locked. Audited denial_appeal_changed
+### "<from>><to> <denialId> <guideId> <reasonCode>" (ids and codes only).
+PUT {{Server_HostAddress}}/api/phi/denials/00000000-0000-0000-0000-000000000000/appeal
+Content-Type: application/json
+
+{ "status": "recovered", "recoveredAmount": 25.00 }
+
+###
+### Search the TUSS Table 38 catalog (denial reasons, release 202609, code and description exactly as the ANS publishes them). Optional
+### q: matches a code prefix or the description without regard to case or accents; empty = the first codes. Active codes only, limit
+### (1 to 50, default 20; 400 { code: "invalid_limit" }). 200 [{ code, description }], exact code first.
+GET {{Server_HostAddress}}/api/phi/denial-reasons?q=carteira&limit=20
+
+###
+### Denial report ("Convênios > Glosas"). Filters (all optional): from / to (yyyy-MM-dd, inclusive; 400 { code: "invalid_range" }), insurerId,
+### procedureCode. The period is the guide's return date; a guide not returned yet counts by its submission date (local date).
+### 200 { topReasons, byInsurer, pendingAppeals }:
+###   topReasons      [{ code, description, count, amountDenied, amountRecovered, recoveryRate }], most frequent first (then the larger amount);
+###                   recoveryRate = amountRecovered / amountDenied as a percentage 0-100 with 2 decimals;
+###   byInsurer       [{ insurerId, name, sentAmount, deniedAmount, deniedPercent }]: sentAmount = the value of the submitted, paid and
+###                   denied guides of the period, deniedPercent = deniedAmount / sentAmount (0-100, 2 decimals), larger denied amount first;
+###   pendingAppeals  [{ denialId, guideId, guideNumber, patientId, patientName, insurerId, insurerName, serviceDate, returnedAt, reasonCode,
+###                   reasonDescription, amount, appealStatus ("none" | "sent"), appealSentAt }], oldest return first, at most 500.
+GET {{Server_HostAddress}}/api/phi/denials/report?from=2026-11-01&to=2026-11-30&insurerId=00000000-0000-0000-0000-000000000000&procedureCode=50000470

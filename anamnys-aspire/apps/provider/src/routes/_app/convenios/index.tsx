@@ -26,9 +26,11 @@ import FormField, { inputClass } from "@/components/patients/FormField";
 import Modal from "@/components/patients/Modal";
 import ConfirmDialog from "@/components/patients/ConfirmDialog";
 import { billingErrorMessage } from "@/components/billing/errors";
+import DenialReportTab from "@/components/billing/DenialReportTab";
+import { guideStatusLabel } from "@/components/billing/denialUi";
 
-type Tab = "rascunhos" | "prontas" | "lotes" | "autorizacoes";
-const TABS: Tab[] = ["rascunhos", "prontas", "lotes", "autorizacoes"];
+type Tab = "rascunhos" | "prontas" | "lotes" | "enviadas" | "glosas" | "autorizacoes";
+const TABS: Tab[] = ["rascunhos", "prontas", "lotes", "enviadas", "glosas", "autorizacoes"];
 
 export const Route = createFileRoute("/_app/convenios/")({
   validateSearch: (search: Record<string, unknown>): { tab?: Tab } => ({
@@ -62,9 +64,22 @@ function ConveniosPage() {
         label={t("billing.page.tabsLabel")}
         active={tab}
         onSelect={(id) => void navigate({ to: "/convenios", search: { tab: id } })}
-        tabs={TABS.map((id) => ({ id, label: t(`billing.page.tabs.${id}`) }))}
+        tabs={TABS.map((id) => ({
+          id,
+          label: id === "glosas" ? t("billing.denials.tab") : id === "enviadas" ? t("billing.denials.sentTab") : t(`billing.page.tabs.${id}`),
+        }))}
       >
-        {tab === "autorizacoes" ? <AuthorizationList /> : tab === "lotes" ? <BatchList /> : <GuideList status={tab === "rascunhos" ? "draft" : "ready"} />}
+        {tab === "autorizacoes" ? (
+          <AuthorizationList />
+        ) : tab === "lotes" ? (
+          <BatchList />
+        ) : tab === "glosas" ? (
+          <DenialReportTab />
+        ) : tab === "enviadas" ? (
+          <SentList />
+        ) : (
+          <GuideList status={tab === "rascunhos" ? "draft" : "ready"} />
+        )}
       </FolderTabs>
       {generating && <GenerateBatchModal onClose={() => setGenerating(false)} />}
     </div>
@@ -112,6 +127,48 @@ function GuideList({ status }: { status: GuideStatus }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+// Guides already sent to the insurer, with their return status (Enviada, Paga, Paga parcialmente, Glosada).
+function SentList() {
+  const { t } = useTranslation();
+  const guides = useQuery({ queryKey: [...guidesKey, "sent"], queryFn: () => billingApi.guides() });
+  const items = (guides.data ?? []).filter((g) => g.status === "submitted" || g.status === "paid" || g.status === "denied");
+
+  if (guides.isError) return <p className="text-body-md text-error">{t("billing.guides.loadFailed")}</p>;
+  if (guides.isPending) return null;
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-body-md text-onSurfaceVariant">{t("billing.denials.sentSubtitle")}</p>
+      {items.length === 0 ? (
+        <p className="text-body-md text-onSurfaceVariant">{t("billing.denials.sentEmpty")}</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-outlineVariant">
+          {items.map((g) => (
+            <li key={g.id}>
+              <Link to="/convenios/$guideId" params={{ guideId: g.id }} className="flex flex-wrap items-center justify-between gap-2 py-3 hover:bg-pastelLavender px-2 rounded-radii-md">
+                <div className="min-w-0">
+                  <p className="text-label-lg text-onSurface">
+                    {g.patientName} · {g.insurerName}
+                  </p>
+                  <p className="text-body-sm text-onSurfaceVariant">
+                    {dayOf(g.serviceDate)} · {g.procedureCode ? `${g.procedureCode} ${g.procedureDescription ?? ""}` : t("billing.guides.noProcedure")}
+                    {g.guideNumber ? ` · ${t("billing.guides.number", { number: g.guideNumber })}` : ""}
+                  </p>
+                </div>
+                <span className="flex items-center gap-3">
+                  <span className="rounded-radii-md bg-pastelLavender px-2 py-0.5 text-label-md text-onSurface">
+                    {guideStatusLabel(t, g.status, g.denials?.length ?? 0)}
+                  </span>
+                  <span className="text-label-lg text-onSurface">{formatBrl(g.totalValue)}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

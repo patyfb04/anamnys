@@ -1,7 +1,7 @@
 namespace Anamnys.Server.Data.Entities;
 
 // The SP/SADT guide of a signed note. The database also holds the composite (…, ProviderId) foreign keys to Notes, Patients,
-// PatientPlans, Insurers and TissBatches. Status: draft, ready, submitted (F-1); paid and denied are for later deliveries.
+// PatientPlans, Insurers and TissBatches. Status: draft, ready, submitted (F-1), paid and denied (F-22, with ReturnedAt).
 public class TissGuide
 {
     public Guid Id { get; set; }
@@ -29,9 +29,13 @@ public class TissGuide
     public string Status { get; set; } = Draft;
     public DateTimeOffset? ReadyAt { get; set; }
     public DateTimeOffset? SubmittedAt { get; set; }
+    // The insurer statement date, set when the return is registered (status paid or denied).
+    public DateOnly? ReturnedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 
     public const string Draft = "draft";
     public const string Ready = "ready";
     public const string Submitted = "submitted";
+    public const string Paid = "paid";
+    public const string Denied = "denied";
 }

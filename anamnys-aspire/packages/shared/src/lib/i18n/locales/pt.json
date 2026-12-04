@@ -1231,8 +1231,8 @@
         "body": "Cada sessão é organizada automaticamente em seções claras e profissionais — prontas para revisar, editar e assinar em minutos."
       },
       "billing": {
-        "title": "Guia de convênio conferida antes do envio",
-        "body": "A guia no padrão TISS é montada a partir da nota assinada, com o código TUSS proposto pela duração da sessão. Antes de ficar pronta, é conferida contra a regra da operadora: duração, CID-10, documento exigido, saldo de autorização e limite de sessões."
+        "title": "Guia de convênio conferida contra as suas regras",
+        "body": "A guia no padrão TISS é montada a partir da nota assinada, com o código TUSS proposto pela duração da sessão. Antes de ficar pronta, é conferida contra as regras que você cadastrou a partir do seu contrato com a operadora — duração mínima, limite de sessões, autorização, CID e documento exigido. Os avisos não bloqueiam; a dispensa fica registrada."
       },
       "auditTrail": {
         "title": "Trilha de Auditoria Completa",
@@ -2429,6 +2429,139 @@
     "denialRisk": "Risco de negação: {{value}}/100",
     "modifiers": "Modificadores: {{list}}",
     "missingDocumentation": "⚠ Documentação ausente",
+    "denials": {
+      "tab": "Glosas",
+      "sentTab": "Enviadas",
+      "sentSubtitle": "Guias já enviadas à operadora. Abra uma guia para registrar o retorno (pagamento ou glosa).",
+      "sentEmpty": "Nenhuma guia enviada ainda.",
+      "status": {
+        "submitted": "Enviada",
+        "paid": "Paga",
+        "partial": "Paga parcialmente",
+        "denied": "Glosada"
+      },
+      "appeal": {
+        "none": "Sem recurso",
+        "sent": "Recurso enviado",
+        "sentOn": "Recurso enviado em {{date}}",
+        "recovered": "Recuperada",
+        "recoveredOn": "Recuperada: {{amount}} em {{date}}",
+        "kept": "Mantida",
+        "keptOn": "Glosa mantida em {{date}}"
+      },
+      "return": {
+        "open": "Registrar retorno",
+        "edit": "Corrigir retorno",
+        "title": "Registrar retorno da operadora",
+        "hint": "Informe o que consta no demonstrativo da operadora para esta guia.",
+        "date": "Data do demonstrativo",
+        "outcome": "Resultado",
+        "outcomePaid": "Paga",
+        "outcomeDenied": "Glosada",
+        "outcomeHint": "Paga: a operadora pagou tudo ou parte (nesse caso informe as glosas). Glosada: o valor inteiro foi glosado.",
+        "lines": "Glosas",
+        "addLine": "Adicionar glosa",
+        "removeLine": "Remover glosa",
+        "reason": "Motivo (código ou texto)",
+        "reasonPlaceholder": "Ex.: 1001 ou carteira",
+        "reasonNone": "Nenhum motivo encontrado.",
+        "reasonChange": "Trocar",
+        "amount": "Valor glosado",
+        "note": "Observação (opcional)",
+        "guideValue": "Valor da guia: {{value}}",
+        "paidAmount": "Valor pago: {{value}}",
+        "deniedTotal": "Total glosado: {{value}}",
+        "submit": "Registrar",
+        "registered": "Retorno registrado.",
+        "reverted": "Retorno desfeito.",
+        "undo": "Desfazer retorno",
+        "undoTitle": "Desfazer o retorno?",
+        "undoDescription": "A guia volta para \"Enviada\" e as glosas registradas são apagadas.",
+        "undoLocked": "Há recurso iniciado: não é possível desfazer nem corrigir o retorno.",
+        "problem": {
+          "date_required": "Informe a data do demonstrativo.",
+          "date_future": "A data não pode ser futura.",
+          "date_before_service": "A data não pode ser anterior ao atendimento.",
+          "denials_required": "Glosada precisa de pelo menos uma glosa.",
+          "reason_required": "Escolha o motivo de cada glosa.",
+          "amount_invalid": "Informe o valor de cada glosa (maior que zero, até 2 casas decimais).",
+          "amount_exceeds_value": "A soma das glosas passa do valor da guia.",
+          "outcome_mismatch": "O resultado não confere com as glosas: glosas que somam o valor inteiro são \"Glosada\"; parte do valor é \"Paga\"."
+        }
+      },
+      "section": {
+        "title": "Retorno da operadora",
+        "returnedOn": "Demonstrativo de {{date}}",
+        "outcome": "Resultado: {{status}}",
+        "noDenials": "Sem glosas: a guia foi paga por inteiro.",
+        "linesTitle": "Glosas",
+        "line": "{{code}} · {{description}}",
+        "amount": "Glosado: {{value}}"
+      },
+      "actions": {
+        "send": "Recurso enviado",
+        "recover": "Recuperada",
+        "keep": "Mantida",
+        "undo": "Desfazer recurso",
+        "sentDate": "Data do recurso",
+        "recoveredAmount": "Valor recuperado",
+        "confirm": "Confirmar",
+        "cancel": "Cancelar",
+        "amountInvalid": "Informe um valor maior que zero e até {{max}}.",
+        "saved": "Recurso atualizado.",
+        "keepTitle": "Marcar a glosa como mantida?",
+        "keepDescription": "Essa decisão é final: o recurso não poderá ser alterado e o retorno da guia não poderá mais ser corrigido nem desfeito.",
+        "recoverTitle": "Confirmar a recuperação da glosa?",
+        "recoverDescription": "Essa decisão é final: o recurso não poderá ser alterado e o retorno da guia não poderá mais ser corrigido nem desfeito."
+      },
+      "report": {
+        "subtitle": "As glosas mais frequentes do consultório, por motivo, e o que já foi recuperado.",
+        "from": "De",
+        "to": "Até",
+        "insurer": "Operadora",
+        "allInsurers": "Todas",
+        "procedure": "Procedimento (código TUSS)",
+        "procedureAll": "Todos",
+        "loadFailed": "Não foi possível carregar o relatório de glosas.",
+        "topTitle": "Motivos mais frequentes",
+        "topEmpty": "Nenhuma glosa no período.",
+        "code": "Código",
+        "description": "Motivo",
+        "count": "Glosas",
+        "amountDenied": "Valor glosado",
+        "amountRecovered": "Valor recuperado",
+        "recoveryRate": "Recuperação",
+        "insurerTitle": "Por operadora",
+        "insurerEmpty": "Nenhuma guia enviada no período.",
+        "sent": "Enviado",
+        "denied": "Glosado",
+        "deniedPercent": "% glosado",
+        "pendingTitle": "Recursos pendentes",
+        "pendingEmpty": "Nenhum recurso pendente.",
+        "pendingLine": "{{patient}} · {{insurer}} · retorno de {{date}}",
+        "pendingGuide": "Abrir guia"
+      },
+      "errors": {
+        "generic": "Não foi possível concluir. Tente de novo.",
+        "not_submitted": "Só uma guia enviada recebe retorno.",
+        "appeal_in_progress": "Há recurso iniciado: o retorno não pode mais ser alterado.",
+        "not_returned": "Esta guia não tem retorno registrado.",
+        "no_value": "A guia não tem valor.",
+        "conflict": "A guia mudou ao mesmo tempo. Tente de novo.",
+        "invalid_transition": "Essa mudança de recurso não é permitida agora.",
+        "invalid_returned_at": "A data do demonstrativo é inválida (não pode ser futura nem anterior ao atendimento).",
+        "invalid_sent_at": "A data do recurso é inválida (não pode ser futura nem anterior ao retorno).",
+        "invalid_recovered_amount": "O valor recuperado é inválido (maior que zero e até o valor glosado).",
+        "invalid_reason": "Há um motivo de glosa desconhecido ou inativo.",
+        "invalid_amount": "Há um valor de glosa inválido.",
+        "invalid_note": "A observação tem no máximo 200 caracteres.",
+        "too_many_denials": "No máximo 50 glosas por guia.",
+        "amount_exceeds_value": "A soma das glosas passa do valor da guia.",
+        "denials_required": "Glosada precisa de pelo menos uma glosa.",
+        "outcome_mismatch": "O resultado não confere com as glosas.",
+        "invalid_range": "O período é inválido."
+      }
+    },
     "checks": {
       "badge_one": "⚠ {{count}} aviso",
       "badge_other": "⚠ {{count}} avisos",
@@ -2791,7 +2924,7 @@
     "limits": [
       "<b>Captura de sessão</b> (plano Completo): até <b>40 sessões capturadas por mês</b>. O limite existe porque 50 minutos de áudio consomem muito mais processamento do que uma narração de três minutos — e é folgado para uso clínico normal.",
       "<b>Sem limite de notas, pacientes ou documentos</b> em nenhum plano. Limitar o registro puniria justamente quem mais usa o produto.",
-      "<b>Teste de 14 dias</b> com acesso às funcionalidades do plano escolhido.",
+      "<b>Teste de 14 dias, e ele libera tudo</b> — você testa com o acesso do plano Completo, mesmo assinando o Essencial. O meio de pagamento é pedido na assinatura; nada é cobrado durante o período. <b>No dia 7 avisamos</b> com a data e o valor exato da primeira cobrança, e cancelar ou trocar de plano até lá é um clique. No PIX, o débito após o teste sai 3 dias depois da pré-notificação do seu banco.",
       "<b>Sem fidelidade e sem multa.</b> Cancelamento a qualquer momento, com efeito ao final do ciclo já pago.",
       "<b>Avisamos antes de toda cobrança.</b> E-mail 7 dias antes de cada renovação, com a data e o valor exato. No plano anual, avisamos duas vezes — 30 e 7 dias antes.",
       "<b>Cancelamento em um clique, dentro do sistema</b>: sem e-mail, sem telefone, sem conversa de retenção.",
@@ -3046,7 +3179,7 @@
             ]
           },
           {
-            "name": "Conferências antes do envio: duração, CID-10 e documento exigido",
+            "name": "Suas regras por operadora, conferidas em cada guia antes do envio",
             "plans": [
               "completo"
             ]
@@ -3121,8 +3254,8 @@
           "body": "o código do procedimento é proposto a partir da profissão e da duração registrada na sessão, para sua conferência. O CID-10, quando a operadora exige, é você que informa."
         },
         {
-          "title": "Conferências antes do envio da guia",
-          "body": "código contra a duração registrada, CID-10 exigido e consistência com o procedimento, documentação que a operadora pede para aquele código, saldo de autorização e limite de sessões no mês e no ano. O aviso aparece antes de a guia ser marcada como pronta; dispensar um aviso fica na trilha de auditoria."
+          "title": "As suas regras, conferidas antes do envio",
+          "body": "a ANS não publica durações mínimas nem limites de sessão — isso está no seu contrato com cada operadora. Você cadastra as regras uma vez, por operadora e por código (duração mínima, máximo de sessões no mês e no ano, autorização, CID exigido, documento exigido), e cada guia é conferida contra elas antes de ser marcada como pronta. O aviso é específico: \"47 min; a operadora exige 50 min para 50000470\". Nenhum aviso bloqueia: \"Ciente, marcar como pronta\" registra a dispensa, e se a guia ou a regra mudar, o aviso volta."
         },
         {
           "title": "Conferência conforme a Res. CFP nº 006/2019",
@@ -3289,7 +3422,7 @@
     },
     "finalCta": {
       "title": "14 dias para testar",
-      "body": "Sem cartão para começar. Sem fidelidade. Exporte todos os seus dados a qualquer momento enquanto sua conta estiver ativa e por 60 dias após o cancelamento.",
+      "body": "O teste libera tudo, com o acesso do plano Completo. O meio de pagamento é pedido na assinatura, mas nada é cobrado durante os 14 dias — avisamos no dia 7 com a data e o valor, e cancelar até lá é um clique, sem fidelidade. Exporte todos os seus dados a qualquer momento enquanto sua conta estiver ativa e por 60 dias após o cancelamento.",
       "ctaPrimary": "Começar o teste",
       "ctaSecondary": "Falar com quem construiu"
     }

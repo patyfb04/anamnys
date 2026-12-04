@@ -229,6 +229,7 @@ phi.MapPatientPlanEndpoints();
 phi.MapAuthorizationEndpoints();
 phi.MapCatalogEndpoints();
 phi.MapGuideEndpoints();
+phi.MapDenialEndpoints();
 phi.MapBatchEndpoints();
 app.MapConfirmationEndpoints(phi);
 app.MapPublicShareEndpoints();

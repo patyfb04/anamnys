@@ -23,6 +23,8 @@ import FormField, { inputClass } from "@/components/patients/FormField";
 import MissingFieldsList from "@/components/billing/MissingFieldsList";
 import { billingErrorMessage } from "@/components/billing/errors";
 import { useProcedures } from "@/components/billing/useProcedures";
+import ReturnSection from "@/components/billing/ReturnSection";
+import { guideStatusLabel } from "@/components/billing/denialUi";
 
 export const Route = createFileRoute("/_app/convenios/$guideId")({ component: GuidePage });
 
@@ -203,12 +205,14 @@ function GuideForm({ guide }: { guide: GuideDetail }) {
   const total = unit !== null && Number.isInteger(qty) ? unit * qty : null;
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
+    // The return section opens its own dialog with its own <form>: it must sit outside the guide's form, or the
+    // dialog's submit would also submit (and reload) the guide form.
+    <div className="flex flex-col gap-4">
       <div>
         <h1 className="text-headline-sm text-onSurface">{t("billing.guides.editTitle")}</h1>
         <p className="text-body-md text-onSurfaceVariant">
           {guide.guideNumber ? t("billing.guides.number", { number: guide.guideNumber }) : t("billing.guides.noNumber")} ·{" "}
-          {t(`billing.guides.status.${guide.status}`)} · {t("billing.guides.patient")}: {guide.patientName} ·{" "}
+          {guideStatusLabel(t, guide.status, guide.denials.length)} · {t("billing.guides.patient")}: {guide.patientName} ·{" "}
           {t("billing.guides.insurer")}: {guide.insurerName}
         </p>
         <Link to="/notes/$noteId" params={{ noteId: guide.noteId }} className="text-label-lg text-primary hover:underline">
@@ -217,9 +221,11 @@ function GuideForm({ guide }: { guide: GuideDetail }) {
       </div>
       {!editable && (
         <p className="text-body-md text-onSurfaceVariant">
-          {guide.status === "submitted" ? t("billing.guides.submittedReadOnly") : t("billing.guides.readOnly")}
+          {guide.status === "ready" ? t("billing.guides.readOnly") : t("billing.guides.submittedReadOnly")}
         </p>
       )}
+      {(guide.status === "submitted" || guide.status === "paid" || guide.status === "denied") && <ReturnSection guide={guide} />}
+      <form onSubmit={submit} className="flex flex-col gap-4">
       <MissingFieldsList codes={missing} patientId={guide.patientId} />
       {guide.warnings.length > 0 && (
         <section className="rounded-radii-md border border-outlineVariant bg-surfaceContainerLowest p-4 flex flex-col gap-2">
@@ -417,6 +423,7 @@ function GuideForm({ guide }: { guide: GuideDetail }) {
           )
         )}
       </div>
-    </form>
+      </form>
+    </div>
   );
 }

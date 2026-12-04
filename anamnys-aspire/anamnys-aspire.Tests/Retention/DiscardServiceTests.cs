@@ -463,6 +463,43 @@ public class DiscardServiceTests(SharedAppHostFixture fixture)
         DisposalTermPdfModel.Kinds.Select(k => k.Key).Should().Contain(["patientPlans", "tissGuides", "tissBatches"]);
     }
 
+    // F-22: the denials of the patient's guides go with the guides and are counted in the term; another patient's denials stay.
+    [Fact]
+    public async Task DiscardAsync_Denials_AreDeletedWithTheGuidesAndCounted()
+    {
+        // Arrange
+        await using var s = await RetentionScratch.CreateAsync(fixture, Ct);
+        var store = new FakeNoteFileStore();
+        var r = await SeedExpiredAsync(s, store);
+        var other = await SeedExpiredAsync(s, store, r.Provider, "Bia");
+        var (insurer, planA, planB) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var (guideA, guideB) = (Guid.NewGuid(), Guid.NewGuid());
+        await s.ExecuteAsync(
+            """
+            INSERT INTO "Insurers" ("Id","ProviderId","Name","AnsRegistry") VALUES (@i, @p, 'Operadora', '123456');
+            INSERT INTO "PatientPlans" ("Id","ProviderId","PatientId","InsurerId","CardNumber","IsPrimary") VALUES
+              (@pla, @p, @pa, @i, '0001', true), (@plb, @p, @pb, @i, '0002', true);
+            INSERT INTO "TissGuides" ("Id","NoteId","InsurerId","ProviderId","PatientId","PatientPlanId","ServiceDate","GuideNumber","Status","ReturnedAt","UnitValue") VALUES
+              (@ga, @na1, @i, @p, @pa, @pla, '2019-06-01', '1', 'paid', '2019-07-01', 100),
+              (@gb, @nb1, @i, @p, @pb, @plb, '2019-06-01', '2', 'paid', '2019-07-01', 100);
+            INSERT INTO "Denials" ("ProviderId","GuideId","ReasonCode","Amount") VALUES
+              (@p, @ga, '1001', 10), (@p, @ga, '1002', 20), (@p, @gb, '1001', 30);
+            """, Ct, ("i", insurer), ("p", r.Provider), ("pa", r.Patient), ("pb", other.Patient), ("pla", planA), ("plb", planB),
+            ("ga", guideA), ("gb", guideB), ("na1", r.Notes[0]), ("nb1", other.Notes[0]));
+
+        // Act
+        var result = await DiscardAsync(s, store, r, "Ana Silva");
+
+        // Assert
+        result.Outcome.Should().Be(DiscardOutcome.Ok);
+        (await s.CountAsync("""SELECT count(*) FROM "Denials" WHERE "GuideId" = @g""", Ct, ("g", guideA))).Should().Be(0);
+        (await s.CountAsync("""SELECT count(*) FROM "Denials" WHERE "GuideId" = @g""", Ct, ("g", guideB))).Should().Be(1);
+        await using var db = s.CreateDbContext();
+        var term = await db.DisposalTerms.AsNoTracking().SingleAsync(t => t.PatientId == r.Patient, Ct);
+        term.Counts.Should().Contain(new Dictionary<string, int> { ["denials"] = 2, ["tissGuides"] = 1 });
+        DisposalTermPdfModel.Kinds.Select(k => k.Key).Should().Contain("denials");
+    }
+
     [Fact]
     public async Task DiscardAsync_InsurerAuthorizations_AreDeletedCountedAndTheirNoticesGo()
     {

@@ -29,6 +29,7 @@ public sealed record DisposalTermPdfModel(
         ("planObjectives", "Objetivos terapêuticos"),
         ("patientPlans", "Planos de saúde"),
         ("insurerAuthorizations", "Autorizações de convênio"),
+        ("denials", "Glosas de convênio"),
         ("tissGuides", "Guias de convênio"),
         ("tissBatches", "Lotes de guias de convênio"),
     ];
