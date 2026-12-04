@@ -208,7 +208,7 @@ are deleted.
 | `ExcerptRefs` | sources in the patient's notes, external documents and transcripts or sessions |
 | `PatientQuotes`, `ThemeTags`, `NoteSections` | the patient's notes |
 | `FollowUpItems` | the patient's, or tied to the patient's notes |
-| `TissGuides` | the patient's notes or sessions (`Denials`, `DenialFlags` cascade) |
+| `TissGuides` | the patient's notes or sessions (`DenialFlags` cascade; `Denials` are deleted explicitly with the same guide predicate and counted as "Glosas de convênio" in the term) |
 | `AuditEntries` | rows of the patient's notes and documents (see the ruling below) |
 | `Notes.RawTranscript` | the table `Transcripts` was dropped (chapter 47); the discard clears the transcript of the patient's notes, which are then deleted with the notes. The disposal term's "Transcrições" line counts the notes that still held a transcript |
 | `ShareLinks` | the patient's documents (`ShareAccesses` cascade) |

@@ -10,6 +10,8 @@ using Anamnys.Tools.TussCheck;
 //
 //   dotnet run -c Release -- check <release.zip> <report.md> [yyyy-MM-dd reference date]
 //   dotnet run -c Release -- dump  <release.zip> [regex]
+//   dotnet run -c Release -- table38 <release.zip> <report.md> <seed.sql>   (denial reasons, F-22)
+//   dotnet run -c Release -- sheets <release.zip>
 //
 // The zip is downloaded beforehand (it is ~400 MB and the ANS server stalls; resume with curl -C -), see the report.
 
@@ -26,6 +28,12 @@ if (args.Length >= 2 && args[0] == "dump")
     Console.WriteLine($"rows: {rows.Count}");
     return 0;
 }
+
+if (args.Length >= 2 && args[0] == "sheets")
+    return Table38.Sheets(args[1]);
+
+if (args.Length >= 4 && args[0] == "table38")
+    return Table38.Run(args[1], args[2], args[3]);
 
 if (args.Length >= 3 && args[0] == "check")
 {

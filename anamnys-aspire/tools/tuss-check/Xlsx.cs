@@ -19,6 +19,17 @@ public static class Xlsx
         return (name, ReadRows(sheet, shared));
     }
 
+    public static List<string> SheetNames(Stream xlsx)
+    {
+        using var zip = new ZipArchive(xlsx, ZipArchiveMode.Read);
+        var names = new List<string>();
+        using var reader = XmlReader.Create(zip.GetEntry("xl/workbook.xml")!.Open(), Safe);
+        while (reader.Read())
+            if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "sheet")
+                names.Add(reader.GetAttribute("name") ?? "");
+        return names;
+    }
+
     private static (string, ZipArchiveEntry) FindSheet(ZipArchive zip, Func<string, bool> sheetName)
     {
         string? name = null, relId = null;

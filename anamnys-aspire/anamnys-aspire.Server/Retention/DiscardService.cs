@@ -266,6 +266,13 @@ public static class DiscardService
                AND EXISTS (SELECT 1 FROM "TissGuides" g WHERE g."BatchId" = b."Id" AND g."PatientId" = {p})
                AND NOT EXISTS (SELECT 1 FROM "TissGuides" g WHERE g."BatchId" = b."Id" AND g."PatientId" <> {p})
             """);
+        // F-22: the denials of the guides that go (the composite key would cascade them anyway; deleted here so the term counts them).
+        await Run("denials", $"""
+            DELETE FROM "Denials" WHERE "ProviderId" = {v} AND "GuideId" IN (
+                SELECT "Id" FROM "TissGuides" WHERE ("ProviderId" = {v} AND "PatientId" = {p})
+                    OR "NoteId" IN (SELECT "Id" FROM "Notes" WHERE "PatientId" = {p} AND "ProviderId" = {v})
+                    OR "SessionId" IN (SELECT "Id" FROM "Sessions" WHERE "PatientId" = {p} AND "ProviderId" = {v}))
+            """);
         await Run("tissGuides", $"""
             DELETE FROM "TissGuides" WHERE ("ProviderId" = {v} AND "PatientId" = {p})
                 OR "NoteId" IN (SELECT "Id" FROM "Notes" WHERE "PatientId" = {p} AND "ProviderId" = {v})

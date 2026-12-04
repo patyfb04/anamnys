@@ -885,3 +885,12 @@ Full account export (F-60; chapter `documentation/24-account-export.md`).
 - **A count-based dismissal holds if the month or year count grows:** the counts are not part of the fingerprint.
 - **After a rule edit, ready and batched guides show pending warnings again,** and the batch count (`guidesWithDismissedWarnings`) leaves them out until dismissed again.
 - **The batch list recomputes the warnings of every batched guide on each call** (no paging, no caching).
+
+### F-4 denial history (2026-12-03, chapter 53)
+
+- **The insurer's TISS return XML (demonstrativo de análise de conta) is not imported;** denials are typed from the statement.
+- **Recovered and kept record the server date:** the client cannot send the recovery date (only the appeal sent date is accepted).
+- **The report moves a guide's sent amount to its return month:** a guide is dated by `ReturnedAt`, else by its submission date, so registering the return changes the month it counts in.
+- **Table 38 descriptions are trimmed of edge spaces** by the extractor; inner spacing is kept, so they are not byte-exact to the sheet.
+- **The Enviadas tab fetches all guides and filters on the client,** and each call also computes the F-3 warnings of every draft and ready guide. Later: a multi-status filter (`status=submitted,paid,denied`) on `GET tiss-guides`.
+- **The return date is not checked against the submission date:** only against the service date and today, so a statement dated before the guide was submitted is accepted.

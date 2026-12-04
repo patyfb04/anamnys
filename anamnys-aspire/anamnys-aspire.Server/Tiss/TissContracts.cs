@@ -55,7 +55,8 @@ public sealed class OptionalGuidConverter : System.Text.Json.Serialization.JsonC
 public sealed record GuideListItem(
     Guid Id, string? GuideNumber, string Status, Guid NoteId, Guid PatientId, string PatientName, Guid InsurerId, string InsurerName,
     string? ProcedureCode, string? ProcedureDescription, DateOnly ServiceDate, int? DurationMinutes, int Quantity, decimal? UnitValue,
-    decimal? TotalValue, Guid? BatchId, DateTimeOffset? ReadyAt, DateTimeOffset CreatedAt, IReadOnlyList<GuideWarning> Warnings, int PendingWarnings);
+    decimal? TotalValue, Guid? BatchId, DateTimeOffset? ReadyAt, DateTimeOffset CreatedAt, IReadOnlyList<GuideWarning> Warnings, int PendingWarnings,
+    DateOnly? ReturnedAt, IReadOnlyList<DenialView> Denials, decimal? PaidAmount);
 
 // A pre-submission check that failed (design/specs/2026-12-02-pre-submission-checks-design.md §3), computed from the guide and the
 // insurer's rule, never stored. Params by rule key: min_duration {required, actual}, max_month and max_year {limit, count},
@@ -85,7 +86,8 @@ public sealed record GuideDetail(
     int? DurationMinutes, int Quantity, decimal? UnitValue, decimal? TotalValue, string? Cid10, string? AuthorizationNumber,
     DateOnly? AuthorizationDate, Guid? AuthorizationId, int? AuthorizationBalance, Guid? BatchId, DateTimeOffset? ReadyAt, DateTimeOffset? SubmittedAt,
     DateTimeOffset CreatedAt, decimal? SuggestedUnitValue,
-    IReadOnlyList<string> MissingFields, IReadOnlyList<GuideWarning> Warnings, int PendingWarnings);
+    IReadOnlyList<string> MissingFields, IReadOnlyList<GuideWarning> Warnings, int PendingWarnings,
+    DateOnly? ReturnedAt, IReadOnlyList<DenialView> Denials, decimal? PaidAmount);
 
 public sealed record BatchRequest(Guid? InsurerId, DateOnly? From, DateOnly? To);
 
@@ -111,3 +113,29 @@ public sealed record AuthorizationView(
 public sealed record ForecastWarning(string Code, Guid AuthorizationId, Guid? AppointmentId, DateOnly? ValidUntil, int? Balance);
 
 public sealed record ForecastView(IReadOnlyList<ForecastWarning> Warnings);
+
+// Denial history (design/specs/2026-12-03-denial-history-design.md §3). A return: the statement date, the outcome ("paid" or "denied") and
+// the denied lines (reason code of the TUSS Table 38, amount, optional note up to 200 characters). paidAmount = the guide value minus the
+// denied sum, set once the return is registered.
+public sealed record DenialLine(string? ReasonCode, decimal? Amount, string? Note);
+
+public sealed record ReturnRequest(DateOnly? ReturnedAt, string? Outcome, IReadOnlyList<DenialLine?>? Denials);
+
+public sealed record AppealRequest(string? Status, DateOnly? SentAt, decimal? RecoveredAmount);
+
+public sealed record DenialView(
+    Guid Id, string ReasonCode, string ReasonDescription, decimal Amount, string? Note, string AppealStatus, DateOnly? AppealSentAt,
+    decimal? RecoveredAmount, DateTimeOffset? ResolvedAt, DateTimeOffset ReceivedAt);
+
+public sealed record DenialReasonView(string Code, string Description);
+
+public sealed record ReasonReportRow(string Code, string Description, int Count, decimal AmountDenied, decimal AmountRecovered, decimal RecoveryRate);
+
+public sealed record InsurerReportRow(Guid InsurerId, string Name, decimal SentAmount, decimal DeniedAmount, decimal DeniedPercent);
+
+public sealed record PendingAppealRow(
+    Guid DenialId, Guid GuideId, string? GuideNumber, Guid PatientId, string PatientName, Guid InsurerId, string InsurerName, DateOnly ServiceDate,
+    DateOnly ReturnedAt, string ReasonCode, string ReasonDescription, decimal Amount, string AppealStatus, DateOnly? AppealSentAt);
+
+public sealed record DenialReport(
+    IReadOnlyList<ReasonReportRow> TopReasons, IReadOnlyList<InsurerReportRow> ByInsurer, IReadOnlyList<PendingAppealRow> PendingAppeals);

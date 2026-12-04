@@ -25,7 +25,7 @@ public static partial class GuideEndpoints
     public const int MaxQuantity = 99;
     public const int MaxDurationMinutes = 1440;
 
-    private static readonly string[] Statuses = [TissGuide.Draft, TissGuide.Ready, TissGuide.Submitted];
+    private static readonly string[] Statuses = [TissGuide.Draft, TissGuide.Ready, TissGuide.Submitted, TissGuide.Paid, TissGuide.Denied];
 
     [GeneratedRegex(@"^[A-Z][0-9]{2}(\.[0-9]{1,2})?$")]
     private static partial Regex Cid10Pattern();
@@ -74,7 +74,7 @@ public static partial class GuideEndpoints
         NoStore(http);
         if (status is not null && !Statuses.Contains(status))
         {
-            return BadRequest("invalid_status", "Situação inválida: draft, ready ou submitted.");
+            return BadRequest("invalid_status", "Situação inválida: draft, ready, submitted, paid ou denied.");
         }
         DateOnly? fromDate = null, toDate = null;
         if (from is not null)
@@ -111,11 +111,13 @@ public static partial class GuideEndpoints
                           orderby g.ServiceDate descending, g.CreatedAt descending, g.Id
                           select new { g, PatientName = p.FirstName + " " + p.LastName, InsurerName = i.Name, Description = c == null ? null : c.Description })
             .ToListAsync(ct);
-        var computed = await GuideWarnings.ComputeAsync(db, providerId, rows.Where(r => r.g.Status != TissGuide.Submitted).Select(r => r.g).ToList(), ct);
+        var computed = await GuideWarnings.ComputeAsync(db, providerId, rows.Where(r => r.g.Status is TissGuide.Draft or TissGuide.Ready).Select(r => r.g).ToList(), ct);
+        var denials = await DenialEndpoints.ViewsAsync(db, providerId, rows.Where(r => r.g.ReturnedAt != null).Select(r => r.g.Id).ToList(), ct);
         return Results.Ok(rows.Select(r => new GuideListItem(
             r.g.Id, r.g.GuideNumber, r.g.Status, r.g.NoteId, r.g.PatientId, r.PatientName, r.g.InsurerId, r.InsurerName, r.g.ProcedureCode,
             r.Description, r.g.ServiceDate, r.g.DurationMinutes, r.g.Quantity, r.g.UnitValue, Total(r.g), r.g.BatchId, r.g.ReadyAt,
-            r.g.CreatedAt, WarningsOf(computed, r.g.Id), computed.GetValueOrDefault(r.g.Id)?.Pending ?? 0)));
+            r.g.CreatedAt, WarningsOf(computed, r.g.Id), computed.GetValueOrDefault(r.g.Id)?.Pending ?? 0,
+            r.g.ReturnedAt, denials.GetValueOrDefault(r.g.Id) ?? [], DenialEndpoints.PaidAmountOf(r.g, denials.GetValueOrDefault(r.g.Id)))));
     }
 
     internal static async Task<IResult> GetAsync(HttpContext http, AnamnysDbContext db, Guid providerId, Guid id, CancellationToken ct)
@@ -142,7 +144,7 @@ public static partial class GuideEndpoints
     // Runs the change with the guide's row locked (SELECT ... FOR UPDATE) in one transaction: a batch generated meanwhile (it locks
     // the guides it takes the same way) is seen, so the change is refused instead of leaving a draft guide in a batch. The work
     // returns the refusal, or null once it saved; null answers with the guide's detail.
-    private static async Task<IResult> LockedAsync(
+    internal static async Task<IResult> LockedAsync(
         AnamnysDbContext db, Guid providerId, Guid id, Func<TissGuide, Task<IResult?>> work, CancellationToken ct)
     {
         IResult? result = null;
@@ -452,7 +454,8 @@ public static partial class GuideEndpoints
         {
             authorizationBalance = AuthorizationRules.Balance(authorized, await AuthorizationEndpoints.PerformedAsync(db, providerId, linkedId, ct));
         }
-        var computed = guide.Status == TissGuide.Submitted ? new Dictionary<Guid, GuideWarnings.Computed>() : await GuideWarnings.ComputeAsync(db, providerId, [guide], ct);
+        var computed = guide.Status is TissGuide.Draft or TissGuide.Ready ? await GuideWarnings.ComputeAsync(db, providerId, [guide], ct) : new Dictionary<Guid, GuideWarnings.Computed>();
+        var denials = (await DenialEndpoints.ViewsAsync(db, providerId, [guide.Id], ct)).GetValueOrDefault(guide.Id) ?? [];
         return new GuideDetail(
             guide.Id, guide.GuideNumber, guide.Status, guide.NoteId, guide.SessionId, guide.PatientId, row.PatientName, guide.PatientPlanId,
             new GuidePlanView(row.plan.Id, guide.Status == TissGuide.Draft ? row.plan.CardNumber : guide.CardNumber ?? row.plan.CardNumber, row.plan.PlanName, row.plan.ValidUntil), guide.InsurerId, row.i.Name,
@@ -460,13 +463,14 @@ public static partial class GuideEndpoints
             guide.AuthorizationNumber, guide.AuthorizationDate, guide.AuthorizationId, authorizationBalance, guide.BatchId, guide.ReadyAt, guide.SubmittedAt, guide.CreatedAt,
             GuideRules.PriceOn(prices, guide.ProcedureCode, guide.ServiceDate),
             GuideRules.MissingFields(guide, coherentPlan, coherentInsurer, provider, row.Profession),
-            WarningsOf(computed, guide.Id), computed.GetValueOrDefault(guide.Id)?.Pending ?? 0);
+            WarningsOf(computed, guide.Id), computed.GetValueOrDefault(guide.Id)?.Pending ?? 0,
+            guide.ReturnedAt, denials, DenialEndpoints.PaidAmountOf(guide, denials));
     }
 
-    private static IReadOnlyList<GuideWarning> WarningsOf(Dictionary<Guid, GuideWarnings.Computed> computed, Guid id) =>
+    internal static IReadOnlyList<GuideWarning> WarningsOf(Dictionary<Guid, GuideWarnings.Computed> computed, Guid id) =>
         computed.TryGetValue(id, out var c) ? c.Warnings : [];
 
-    private static decimal? Total(TissGuide g) => g.UnitValue * g.Quantity;
+    internal static decimal? Total(TissGuide g) => g.UnitValue * g.Quantity;
 
     private static IResult InvalidRange() => BadRequest("invalid_range", "Período inválido: datas yyyy-MM-dd, início antes do fim.");
 }

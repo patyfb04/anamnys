@@ -79,6 +79,8 @@ public class AnamnysDbContext(DbContextOptions<AnamnysDbContext> options) : DbCo
     public DbSet<InsurerPrice> InsurerPrices => Set<InsurerPrice>();
     public DbSet<InsurerRule> InsurerRules => Set<InsurerRule>();
     public DbSet<DenialFlag> DenialFlags => Set<DenialFlag>();
+    public DbSet<Denial> Denials => Set<Denial>();
+    public DbSet<DenialReason> DenialReasons => Set<DenialReason>();
     public DbSet<TussProcedure> TussProcedures => Set<TussProcedure>();
     public DbSet<PatientPlan> PatientPlans => Set<PatientPlan>();
     public DbSet<InsurerAuthorization> InsurerAuthorizations => Set<InsurerAuthorization>();
@@ -675,6 +677,23 @@ public class AnamnysDbContext(DbContextOptions<AnamnysDbContext> options) : DbCo
             e.HasIndex(x => new { x.GuideId, x.RuleKey, x.Fingerprint }).IsUnique();
             e.HasOne<Provider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<TissGuide>().WithMany().HasForeignKey(x => x.GuideId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<DenialReason>(e =>
+        {
+            e.ToTable("DenialReasons");
+            e.HasKey(x => x.Code);
+        });
+
+        modelBuilder.Entity<Denial>(e =>
+        {
+            e.ToTable("Denials");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Amount).HasColumnType("numeric(10,2)");
+            e.Property(x => x.RecoveredAmount).HasColumnType("numeric(10,2)");
+            e.HasOne<Provider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<TissGuide>().WithMany().HasForeignKey(x => x.GuideId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<DenialReason>().WithMany().HasForeignKey(x => x.ReasonCode).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<PatientPlan>(e =>

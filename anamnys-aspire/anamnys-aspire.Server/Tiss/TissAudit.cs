@@ -16,6 +16,8 @@ public static class TissAudit
     public const string AuthorizationChanged = "authorization_changed";
     public const string InsurerRulesChanged = "insurer_rules_changed";
     public const string GuideWarningDismissed = "guide_warning_dismissed";
+    public const string GuideReturnRegistered = "guide_return_registered";
+    public const string DenialAppealChanged = "denial_appeal_changed";
 
     public static void Add(AnamnysDbContext db, Guid providerId, string action, string change, string subject, DateTimeOffset at, Guid? noteId = null) =>
         db.AuditEntries.Add(new AuditEntry

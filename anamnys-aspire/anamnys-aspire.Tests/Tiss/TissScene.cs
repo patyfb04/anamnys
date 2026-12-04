@@ -102,6 +102,39 @@ internal sealed class TissScene : IAsyncDisposable
         return id;
     }
 
+    // A denied line written directly. appeal: none, sent, recovered or kept (sentAt defaults to Today, ResolvedAt to now).
+    public async Task<Guid> AddDenialAsync(
+        Guid provider, Guid guide, string code, decimal amount, string appeal = "none", decimal? recovered = null, string? note = null, DateOnly? sentAt = null)
+    {
+        var id = Guid.NewGuid();
+        await Db.ExecuteAsync(
+            """
+            INSERT INTO "Denials" ("Id","ProviderId","GuideId","ReasonCode","Amount","Note","AppealStatus","AppealSentAt","RecoveredAmount","ResolvedAt","ReceivedAt")
+            VALUES (@id, @p, @g, @code, @amount, @note, @appeal, CASE WHEN @appeal <> 'none' THEN @sent END, @recovered,
+                    CASE WHEN @appeal IN ('recovered', 'kept') THEN now() END, now())
+            """, CancellationToken.None, ("id", id), ("p", provider), ("g", guide), ("code", code), ("amount", amount), ("note", (object?)note ?? DBNull.Value),
+            ("appeal", appeal), ("sent", sentAt ?? Today), ("recovered", (object?)recovered ?? DBNull.Value));
+        return id;
+    }
+
+    // The guide as the insurer returned it: status paid or denied with the statement date.
+    public Task ReturnGuideAsync(Guid guide, string status, DateOnly returnedAt) =>
+        Db.ExecuteAsync("""UPDATE "TissGuides" SET "Status" = @s, "ReturnedAt" = @r WHERE "Id" = @g""", CancellationToken.None,
+            ("s", status), ("r", returnedAt), ("g", guide));
+
+    public Task SetSubmittedAtAsync(Guid guide, DateTimeOffset at) =>
+        Db.ExecuteAsync("""UPDATE "TissGuides" SET "SubmittedAt" = @at WHERE "Id" = @g""", CancellationToken.None, ("at", at.ToUniversalTime()), ("g", guide));
+
+    public Task SetQuantityAsync(Guid guide, int quantity) =>
+        Db.ExecuteAsync("""UPDATE "TissGuides" SET "Quantity" = @q WHERE "Id" = @g""", CancellationToken.None, ("q", quantity), ("g", guide));
+
+    public async Task<List<(string Code, decimal Amount, string Appeal)>> DenialsOfAsync(Guid guide)
+    {
+        await using var db = CreateDbContext();
+        return (await db.Denials.AsNoTracking().Where(d => d.GuideId == guide).OrderBy(d => d.CreatedAt).ThenBy(d => d.Id).ToListAsync())
+            .Select(d => (d.ReasonCode, d.Amount, d.AppealStatus)).ToList();
+    }
+
     // An authorization of the plan, valid from 30 days before to 60 days after Today unless given.
     public async Task<Guid> AddAuthorizationAsync(
         Guid provider, Guid patient, Guid plan, Guid insurer, CancellationToken ct, string code = "50000470", string number = "SENHA1",

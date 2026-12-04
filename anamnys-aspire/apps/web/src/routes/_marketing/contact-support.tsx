@@ -14,7 +14,7 @@ export const Route = createFileRoute("/_marketing/contact-support")({
 // Matches specs/UI/Contact/screen.png: centered header, then a 12-col grid — an 8-col contact
 // form card and a 4-col sidebar (Direct Contact info + a secure/private-handling callout — no
 // HIPAA naming, this product is LGPD/Brazil-focused, not US healthcare). Submits to
-// POST /api/contact (ClinicalDraft.Api's ContactController) — unauthenticated, since this page
+// POST /api/contact (Anamnys.Server's ContactController) — unauthenticated, since this page
 // is reachable by anyone, logged in or not.
 function ContactSupportPage() {
   const { t } = useTranslation();
@@ -135,8 +135,8 @@ function ContactSupportPage() {
               </div>
               <div>
                 <p className="text-label-lg text-onSurface">{t("contact.supportEmail")}</p>
-                <a href="mailto:support@clinicaldraft.ai" className="text-body-md text-primary hover:underline">
-                  support@clinicaldraft.ai
+                <a href="mailto:support@forgebrainlabs.com" className="text-body-md text-primary hover:underline">
+                  support@forgebrainlabs.com
                 </a>
                 <p className="text-label-md text-onSurfaceVariant mt-1 normal-case">{t("contact.supportEmailResponseTime")}</p>
               </div>
