@@ -22,6 +22,7 @@ export default function LoginUpdatePassword({ kcContext, i18n }: Props) {
 
   return (
     <Template
+      displayMessage={!error}
       kcContext={kcContext}
       i18n={i18n}
       headline={msg('updatePasswordTitle')}

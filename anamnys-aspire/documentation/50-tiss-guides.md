@@ -100,7 +100,8 @@ appended to every migration-test chain after `2026-11-27-session-marks.sql`). Se
   Terms already sent or signed keep their stored text, so their hashes do not change.
 - **Registration:** the Keycloak realm still asks for "Número do CRP" and the first-login provisioner writes
   `CouncilType = CRP` from the IdP claims `crpNumber` and `crpRegion` (their names are Keycloak attribute names and did not
-  change). A physiotherapist sets CREFITO, number, region, UF and CBO in the profile.
+  change). Since 2026-12-04 the form also asks the UF (`crpUf`, a select), written to `CouncilUf` (chapter 15). A
+  physiotherapist sets CREFITO, number, region, UF and CBO in the profile.
 
 ---
 

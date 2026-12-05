@@ -25,6 +25,9 @@ const { useI18n, ofTypeI18n } = i18nBuilder
       updatePasswordSubhead: 'Choose a new password for your Anamnys account.',
       totpSubhead: 'Protect your account with a code from an authenticator app.',
       updateEmailSubhead: 'We will send a confirmation link to the new address.',
+      otpDeviceLegend: 'Which device are you using?',
+      otpDeviceUnnamed: 'Authenticator without a name',
+      updateProfileSubhead: 'Confirm your professional details to continue.',
     },
     // The realm's defaultLocale/supportedLocales (keycloak/realms/anamnys-providers.json)
     // is pt-BR, matching every other app in this repo — Keycloak's own built-in message
@@ -42,6 +45,9 @@ const { useI18n, ofTypeI18n } = i18nBuilder
       updatePasswordSubhead: 'Escolha uma nova senha para sua conta Anamnys.',
       totpSubhead: 'Proteja sua conta com um código gerado por um aplicativo autenticador.',
       updateEmailSubhead: 'Enviaremos um link de confirmação para o novo endereço.',
+      otpDeviceLegend: 'Qual dispositivo você está usando?',
+      otpDeviceUnnamed: 'Autenticador sem nome',
+      updateProfileSubhead: 'Confirme seus dados profissionais para continuar.',
     },
   })
   .build();

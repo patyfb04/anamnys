@@ -57,6 +57,43 @@ branding difference is meant to be handled inside the theme by switching on
 `kcContext.realm.name` (a CSS variable or similar), not by tripling the component code for
 what would otherwise be a cosmetic difference.
 
+### Later additions (2026-12-04)
+
+The list above is the original scope. Today the Anamnys shell also covers registration, e-mail
+verification, password update, TOTP setup and e-mail update (see the comment in `KcPage.tsx`). Three
+behaviours were added on top:
+
+- **Page messages.** `Template` renders `kcContext.message` (`TemplateMessage.tsx`): a rejected new
+  password, a temporary lockout, an expired link. Before, only per-field errors were shown and such a
+  page simply reloaded. Keycloak sends the summary as HTML, so it goes through `kcSanitize`, as in
+  Keycloakify's stock template. Each page passes `displayMessage={false}` when it already shows the same
+  error under its own fields (login, OTP, reset, update password, TOTP setup), registration shows it only
+  for `global` errors, the e-mail verification page hides the warning that repeats its own instructions,
+  and a warning during an application-initiated action is hidden.
+- **Authenticator choice.** With more than one OTP credential, `LoginOtp.tsx` lists the devices by
+  label and posts `selectedCredentialId`; without it Keycloak checked every code against the first
+  credential, so a second device never worked. With one credential the id is posted in a hidden field.
+- **Registration UF.** The providers realm's user profile has `crpUf`, a required select with the 27
+  UFs, mapped to the `crpUf` claim; the first-login provisioner writes it to `Providers.CouncilUf` (only
+  with a complete CRP and a known UF), which TISS guides need. "Região do CRP" now reads "(ex.: 06)".
+  An account registered before the field gets Keycloak's profile check at the next login
+  (`login-update-profile.ftl`, now `LoginUpdateProfile.tsx` in the Anamnys shell); on that login the
+  provisioner fills `CouncilUf` only when it is empty and the council is CRP, so a UF set in the
+  profile is never overwritten.
+
+The realm JSON also changed for all three realms: `otpPolicyAlgorithm: HmacSHA1` with
+`otpPolicyLookAheadWindow: 1` (Google Authenticator and others ignore the algorithm and always generate
+SHA1 codes; a zero window failed codes typed near the end of their 30 s), and `resetCredentialsFlow` is a
+custom flow, "reset credentials keep otp", without the built-in Reset OTP step: "Esqueci a senha" changes
+only the password and leaves the authenticators as they are (user decision 2026-12-04; a lost phone goes
+through support). A realm JSON that lists only this one flow imports fine: Keycloak still adds its
+built-in flows (verified on Keycloak 26.6).
+
+Because realm import only runs on a fresh volume, an existing environment is brought in line with
+`tools/keycloak-realm-sync/2026-12-04-login-fixes.mjs` (idempotent, admin REST API). Any authenticator
+enrolled under SHA256 stops matching after the switch; `--reset-otp-of=<email>` deletes that account's
+OTP credentials and sets `CONFIGURE_TOTP`, so the next login asks for a new QR code.
+
 ## Structure
 
 `src/login/` holds the pieces: `KcContext.ts` (Keycloakify's typed context describing

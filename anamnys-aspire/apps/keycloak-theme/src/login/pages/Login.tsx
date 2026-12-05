@@ -24,7 +24,7 @@ export default function Login({ kcContext, i18n }: Props) {
     : null;
 
   return (
-    <Template kcContext={kcContext} i18n={i18n} headline={msg('loginAccountTitle')} subhead={msgStr('doLogIn')}>
+    <Template kcContext={kcContext} i18n={i18n} displayMessage={!usernameError} headline={msg('loginAccountTitle')} subhead={msgStr('doLogIn')}>
       <h2 className="text-headline-md text-[24px] text-onSurface mb-1">{msg('loginAccountTitle')}</h2>
 
       {usernameError && (

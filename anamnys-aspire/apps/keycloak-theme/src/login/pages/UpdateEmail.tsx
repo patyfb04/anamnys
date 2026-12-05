@@ -32,7 +32,7 @@ export default function UpdateEmail({ kcContext, i18n, UserProfileFormFields, do
   const globalError = messagesPerField.exists('global') ? messagesPerField.get('global') : null;
 
   return (
-    <Template kcContext={kcContext} i18n={i18n} headline={msg('updateEmailTitle')} subhead={msg('updateEmailSubhead')}>
+    <Template kcContext={kcContext} i18n={i18n} displayMessage={!globalError} headline={msg('updateEmailTitle')} subhead={msg('updateEmailSubhead')}>
       <h2 className="text-headline-md text-[24px] text-onSurface mb-1">{msg('updateEmailTitle')}</h2>
       <p className="text-body-md text-onSurfaceVariant mb-5">{msg('updateEmailSubhead')}</p>
 

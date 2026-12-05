@@ -791,23 +791,13 @@ Full account export (F-60; chapter `documentation/24-account-export.md`).
   deployed environment. Keycloak has no production SMTP either: account verification and
   password reset do not work outside dev. Until a domain is verified, Resend's sandbox only
   delivers to the account owner's own address.
-- **Login theme hides Keycloak's global messages** (found 2026-10-08). No page nor
-  `Template.tsx` renders `kcContext.message`, only per-field errors, so errors Keycloak sends
-  as a page message — a rejected new password (password policy), a temporary lockout — show
-  nothing and the page just reloads. Render `kcContext.message` (error/warning/info) in
-  `Template.tsx`.
-- **2FA with several authenticators breaks login** (found 2026-10-08). `LoginOtp.tsx` does
-  not render the credential selector (`otpLogin.userOtpCredentials` / `selectedCredentialId`),
-  so Keycloak always checks the code against the first OTP credential. The forgot-password
-  flow asked to scan a new QR code and added a third OTP credential instead of replacing the
-  old ones, so the phone's current code never matched. Fixed by hand for the dev account
-  (old OTP credentials deleted); still to do: the selector in `LoginOtp.tsx`, and decide
-  whether the reset flow should replace the existing OTP instead of adding one.
-- **OTP policy:** all three realms use `HmacSHA256`; the running providers realm also has
-  `otpPolicyLookAheadWindow: 0` (the realm files do not set it). Google
-  Authenticator and some other apps ignore the algorithm and generate SHA1 codes, and a zero
-  window fails codes typed near the end of their 30 s. Consider `HmacSHA1` with look-ahead 1
-  (Keycloak's defaults); changing the algorithm invalidates existing authenticator setups.
+- ~~**Login theme hides Keycloak's global messages**~~ Resolved 2026-12-04 (S-1): `Template` renders
+  `kcContext.message` through `TemplateMessage.tsx`; pages that already show the field error hide it (chapter 15).
+- ~~**2FA with several authenticators breaks login**~~ Resolved 2026-12-04 (S-1): `LoginOtp.tsx` lists the
+  devices and posts `selectedCredentialId`; "Esqueci a senha" now uses the custom flow "reset credentials keep otp" and
+  never touches the OTP (user decision: a lost authenticator goes through support). Pending: the user's browser check.
+- ~~**OTP policy**~~ Resolved 2026-12-04 (S-1): `HmacSHA1` with look-ahead 1 in all three realms; existing
+  environments are synced with `tools/keycloak-realm-sync/2026-12-04-login-fixes.mjs` (SHA256 enrolments must be redone).
 - **Password history removed from the providers realm** (2026-10-08, user's decision): the
   policy is now `length(12) and notUsername and notEmail`. The owners realm still has
   `passwordHistory(10)`.
@@ -853,7 +843,7 @@ Full account export (F-60; chapter `documentation/24-account-export.md`).
 ### F-1 TISS guides (2026-12-01, chapter 50)
 
 - **Portal acceptance and the hash are unverified.** Every XML validates against the committed 4.03.00 XSD and the hash follows the ANS manual (tags ignored, Latin-1, MD5), but no real operator or portal has received a file. The user must upload a batch to an insurer's portal (or test validator) to confirm it.
-- **Keycloak registration still asks "Número do CRP"** (user decision 2026-11-29). A physiotherapist registers as a CRP and then fixes council type, number, region, UF and CBO in the profile.
+- **Keycloak registration still asks "Número do CRP"** (user decision 2026-11-29; since 2026-12-04 it also asks the UF, `crpUf`, written to `CouncilUf`). A physiotherapist registers as a CRP and then fixes council type, number, region, UF and CBO in the profile.
 - **Every provider must fill the council UF** (state acronym) before a guide can be marked ready; existing providers have none (no backfill, because a CRP region does not map to one state). Already ready guides without UF or CBO are caught only at batch time (422 `missing_values`).
 - **CBO for psychology is limited to 251510 and 251545**, the only psychology CBOs in the TISS domain dm_CBOS 4.03.00; other valid CBO codes would fail the XSD.
 - **Only SP/SADT guides.** Consulta guides, honorários and other types are not built; consultation codes (50001221, 50000144, 50001248, 50000241) are sent as SP/SADT with `tipoAtendimento` 04 and `tipoConsulta` 1 or 2 derived from earlier guides (patient, provider, insurer); an insurer that classifies differently will deny. F-20 should check this.

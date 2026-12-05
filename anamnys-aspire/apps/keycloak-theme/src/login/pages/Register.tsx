@@ -38,7 +38,7 @@ export default function Register({ kcContext, i18n, UserProfileFormFields, doMak
   });
 
   return (
-    <Template kcContext={kcContext} i18n={i18n} headline={msg('registerTitle')} subhead={msgStr('registerSubhead')}>
+    <Template kcContext={kcContext} i18n={i18n} displayMessage={kcContext.messagesPerField.exists('global')} headline={msg('registerTitle')} subhead={msgStr('registerSubhead')}>
       <h2 className="text-headline-md text-[24px] text-onSurface mb-1">{msg('registerTitle')}</h2>
 
       <form
