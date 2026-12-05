@@ -17,9 +17,25 @@
   "maxFailureWaitSeconds": 3600,
   "passwordPolicy": "length(16) and notUsername and notEmail and passwordHistory(10)",
   "otpPolicyType": "totp",
-  "otpPolicyAlgorithm": "HmacSHA256",
+  "otpPolicyAlgorithm": "HmacSHA1",
   "otpPolicyDigits": 6,
   "otpPolicyPeriod": 30,
+  "otpPolicyLookAheadWindow": 1,
+  "resetCredentialsFlow": "reset credentials keep otp",
+  "authenticationFlows": [
+    {
+      "alias": "reset credentials keep otp",
+      "description": "Password reset by e-mail; the OTP credentials stay as they are (a lost authenticator goes through support)",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "reset-credentials-choose-user", "authenticatorFlow": false, "requirement": "REQUIRED", "priority": 10, "userSetupAllowed": false },
+        { "authenticator": "reset-credential-email", "authenticatorFlow": false, "requirement": "REQUIRED", "priority": 20, "userSetupAllowed": false },
+        { "authenticator": "reset-password", "authenticatorFlow": false, "requirement": "REQUIRED", "priority": 30, "userSetupAllowed": false }
+      ]
+    }
+  ],
   "accessTokenLifespan": 300,
   "ssoSessionIdleTimeout": 900,
   "ssoSessionMaxLifespan": 14400,

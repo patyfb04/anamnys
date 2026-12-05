@@ -24,7 +24,7 @@ export default function LoginConfigTotp({ kcContext, i18n }: Props) {
   const deviceNameRequired = totp.otpCredentials.length >= 1;
 
   return (
-    <Template kcContext={kcContext} i18n={i18n} headline={msg('loginTotpTitle')} subhead={msg('totpSubhead')}>
+    <Template kcContext={kcContext} i18n={i18n} displayMessage={!error} headline={msg('loginTotpTitle')} subhead={msg('totpSubhead')}>
       <h2 className="text-headline-md text-[24px] text-onSurface mb-4">{msg('loginTotpTitle')}</h2>
 
       {error && (

@@ -99,8 +99,10 @@ start without it.
 - TLS in front of Keycloak; the realm redirect URIs must match the real app origins.
 - Owners realm: approve staff by assigning a realm role (see CLAUDE.md "Owners-realm
   registration is open; access is not").
-- Review the OTP policy (`HmacSHA256`, look-ahead 0) before the first real users enrol;
-  changing it later invalidates existing authenticators.
+- OTP policy is `HmacSHA1` with look-ahead 1 in all three realms (since 2026-12-04, chapter 15);
+  changing the algorithm later invalidates existing authenticators. "Esqueci a senha" uses the
+  custom flow "reset credentials keep otp", which never touches the OTP: a user who lost the
+  authenticator needs support to remove it (Keycloak admin console, user, Credentials).
 
 ### 2.4 Object storage (SeaweedFS) for exported PDFs
 

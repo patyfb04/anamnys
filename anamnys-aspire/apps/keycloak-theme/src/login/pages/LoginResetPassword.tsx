@@ -19,7 +19,7 @@ export default function LoginResetPassword({ kcContext, i18n }: Props) {
   const error = messagesPerField.existsError('username') ? messagesPerField.get('username') : null;
 
   return (
-    <Template kcContext={kcContext} i18n={i18n} headline={msg('emailForgotTitle')} subhead={msg('emailInstruction')}>
+    <Template kcContext={kcContext} i18n={i18n} displayMessage={!error} headline={msg('emailForgotTitle')} subhead={msg('emailInstruction')}>
       <h2 className="text-headline-md text-[24px] text-onSurface mb-1">{msg('emailForgotTitle')}</h2>
       <p className="text-body-md text-onSurfaceVariant mb-5">{msg('emailInstruction')}</p>
 

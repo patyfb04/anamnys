@@ -48,6 +48,7 @@ public sealed class FirstLoginProvisioner(AnamnysDbContext db, ILogger<FirstLogi
         if (existing is not null)
         {
             await SyncProviderEmailAsync(existing, principal, email, cancellationToken);
+            await FillCouncilUfAsync(existing, principal, cancellationToken);
             return existing.Id;
         }
 
@@ -59,6 +60,8 @@ public sealed class FirstLoginProvisioner(AnamnysDbContext db, ILogger<FirstLogi
         var crpNumber = principal.FindFirstValue("crpNumber");
         var crpRegion = principal.FindFirstValue("crpRegion");
         var hasCrp = crpNumber is not null && crpRegion is not null;
+        // The registration form's UF select (crpUf); absent for accounts registered before it shipped.
+        var crpUf = principal.FindFirstValue("crpUf");
 
         var now = DateTimeOffset.UtcNow;
         var provider = new Provider
@@ -70,6 +73,7 @@ public sealed class FirstLoginProvisioner(AnamnysDbContext db, ILogger<FirstLogi
             CouncilType = hasCrp ? ProfessionalCouncil.Crp : null,
             CouncilNumber = hasCrp ? crpNumber : null,
             CouncilState = hasCrp ? crpRegion : null,
+            CouncilUf = hasCrp && ProfessionalCouncil.IsUf(crpUf) ? crpUf : null,
             CreatedAt = now,
             UpdatedAt = now,
         };
@@ -259,6 +263,21 @@ public sealed class FirstLoginProvisioner(AnamnysDbContext db, ILogger<FirstLogi
     // follows it here. A clash with another row of the same realm (an account deleted and
     // re-created in Keycloak, say) keeps the old value: the login itself must never fail
     // over this. Logged by row id only — an email address is PHI.
+    // An account registered before the UF field picks it on Keycloak's profile check at the next login; it only fills an
+    // empty CRP UF and never overrides what the provider set in the profile.
+    private async Task FillCouncilUfAsync(Provider row, ClaimsPrincipal principal, CancellationToken cancellationToken)
+    {
+        var crpUf = principal.FindFirstValue("crpUf");
+        if (row.CouncilUf is not null || row.CouncilType != ProfessionalCouncil.Crp || !ProfessionalCouncil.IsUf(crpUf))
+        {
+            return;
+        }
+
+        row.CouncilUf = crpUf;
+        row.UpdatedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     private async Task SyncProviderEmailAsync(
         Provider row, ClaimsPrincipal principal, string email, CancellationToken cancellationToken)
     {

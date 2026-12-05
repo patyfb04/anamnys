@@ -25,6 +25,7 @@ public class FirstLoginProvisionerTests
         bool emailVerified = true,
         string? crpNumber = null,
         string? crpRegion = null,
+        string? crpUf = null,
         string? givenName = null,
         string? familyName = null,
         params string[] roles)
@@ -43,6 +44,10 @@ public class FirstLoginProvisionerTests
         if (crpRegion is not null)
         {
             claims.Add(new Claim("crpRegion", crpRegion));
+        }
+        if (crpUf is not null)
+        {
+            claims.Add(new Claim("crpUf", crpUf));
         }
         if (givenName is not null)
         {
@@ -97,6 +102,133 @@ public class FirstLoginProvisionerTests
         row.CouncilNumber.Should().Be("123456");
         row.CouncilState.Should().Be("06");
         row.CboCode.Should().Be("251510");
+    }
+
+    [Fact]
+    public async Task ProvisionAsync_WhenRegistrationCarriesTheCrpUf_PersistsTheCouncilUf()
+    {
+        // Arrange
+        await using var db = NewContext();
+        var provisioner = new FirstLoginProvisioner(db, NullLogger<FirstLoginProvisioner>.Instance);
+
+        // Act
+        await provisioner.ProvisionAsync(
+            PrincipalFor(Guid.NewGuid(), "clinician@example.com", "A Clinician", crpNumber: "123456", crpRegion: "06", crpUf: "SP"),
+            Realms.Providers,
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        var row = await db.Providers.SingleAsync(TestContext.Current.CancellationToken);
+        row.CouncilUf.Should().Be("SP");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("XX")]
+    public async Task ProvisionAsync_WhenTheCrpUfIsMissingOrUnknown_LeavesTheCouncilUfNull(string? crpUf)
+    {
+        // Arrange
+        await using var db = NewContext();
+        var provisioner = new FirstLoginProvisioner(db, NullLogger<FirstLoginProvisioner>.Instance);
+
+        // Act
+        await provisioner.ProvisionAsync(
+            PrincipalFor(Guid.NewGuid(), "clinician@example.com", "A Clinician", crpNumber: "123456", crpRegion: "06", crpUf: crpUf),
+            Realms.Providers,
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        var row = await db.Providers.SingleAsync(TestContext.Current.CancellationToken);
+        row.CouncilType.Should().Be("CRP");
+        row.CouncilUf.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ProvisionAsync_WhenTheTokenCarriesOnlyTheCrpUf_LeavesTheCouncilUfNull()
+    {
+        // Arrange
+        await using var db = NewContext();
+        var provisioner = new FirstLoginProvisioner(db, NullLogger<FirstLoginProvisioner>.Instance);
+
+        // Act
+        await provisioner.ProvisionAsync(
+            PrincipalFor(Guid.NewGuid(), "clinician@example.com", "A Clinician", crpUf: "SP"),
+            Realms.Providers,
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        var row = await db.Providers.SingleAsync(TestContext.Current.CancellationToken);
+        row.CouncilType.Should().BeNull();
+        row.CouncilUf.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ProvisionAsync_WhenAnExistingCrpProviderHasNoUfAndTheTokenCarriesOne_FillsTheCouncilUf()
+    {
+        // Arrange — an account registered before the UF field: Keycloak asks the UF on the next login.
+        await using var db = NewContext();
+        var provisioner = new FirstLoginProvisioner(db, NullLogger<FirstLoginProvisioner>.Instance);
+        var subject = Guid.NewGuid();
+        await provisioner.ProvisionAsync(
+            PrincipalFor(subject, "clinician@example.com", "A Clinician", crpNumber: "123456", crpRegion: "06"),
+            Realms.Providers,
+            TestContext.Current.CancellationToken);
+
+        // Act
+        await provisioner.ProvisionAsync(
+            PrincipalFor(subject, "clinician@example.com", "A Clinician", crpNumber: "123456", crpRegion: "06", crpUf: "BA"),
+            Realms.Providers,
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        var row = await db.Providers.SingleAsync(TestContext.Current.CancellationToken);
+        row.CouncilUf.Should().Be("BA");
+    }
+
+    [Fact]
+    public async Task ProvisionAsync_WhenAnExistingProviderAlreadyHasAUf_KeepsTheProfileValue()
+    {
+        // Arrange
+        await using var db = NewContext();
+        var provisioner = new FirstLoginProvisioner(db, NullLogger<FirstLoginProvisioner>.Instance);
+        var subject = Guid.NewGuid();
+        await provisioner.ProvisionAsync(
+            PrincipalFor(subject, "clinician@example.com", "A Clinician", crpNumber: "123456", crpRegion: "06", crpUf: "SP"),
+            Realms.Providers,
+            TestContext.Current.CancellationToken);
+
+        // Act
+        await provisioner.ProvisionAsync(
+            PrincipalFor(subject, "clinician@example.com", "A Clinician", crpNumber: "123456", crpRegion: "06", crpUf: "BA"),
+            Realms.Providers,
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        var row = await db.Providers.SingleAsync(TestContext.Current.CancellationToken);
+        row.CouncilUf.Should().Be("SP");
+    }
+
+    [Fact]
+    public async Task ProvisionAsync_WhenAnExistingProviderHasNoCouncil_DoesNotSetTheUf()
+    {
+        // Arrange
+        await using var db = NewContext();
+        var provisioner = new FirstLoginProvisioner(db, NullLogger<FirstLoginProvisioner>.Instance);
+        var subject = Guid.NewGuid();
+        await provisioner.ProvisionAsync(
+            PrincipalFor(subject, "clinician@example.com", "A Clinician"),
+            Realms.Providers,
+            TestContext.Current.CancellationToken);
+
+        // Act
+        await provisioner.ProvisionAsync(
+            PrincipalFor(subject, "clinician@example.com", "A Clinician", crpUf: "BA"),
+            Realms.Providers,
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        var row = await db.Providers.SingleAsync(TestContext.Current.CancellationToken);
+        row.CouncilUf.Should().BeNull();
     }
 
     [Fact]

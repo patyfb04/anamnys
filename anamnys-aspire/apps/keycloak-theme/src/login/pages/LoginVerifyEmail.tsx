@@ -19,6 +19,7 @@ export default function LoginVerifyEmail({ kcContext, i18n }: Props) {
 
   return (
     <Template
+      displayMessage={kcContext.message?.type !== 'warning'}
       kcContext={kcContext}
       i18n={i18n}
       headline={msg('emailVerifyTitle')}

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { brandingFor } from './branding';
+import { TemplateMessage } from './TemplateMessage';
 import signUpImage from '../assets/sign-up.jpg';
 import type { KcContext } from './KcContext';
 import type { I18n } from './i18n';
@@ -11,13 +12,15 @@ type Props = {
   headline: ReactNode;
   subhead: ReactNode;
   children: ReactNode;
+  // False where the page already shows the same error under its own fields (keycloakify's convention).
+  displayMessage?: boolean;
 };
 
 // The Anamnys shell for every page this theme overrides (see KcPage.tsx).
 // Ported from apps/provider/src/routes/_auth.tsx.
 // Every other Keycloak page falls through to keycloakify's default Template, which
 // keeps its own default CSS — deliberately not reskinned here.
-export function Template({ kcContext, i18n, headline, subhead, children }: Props) {
+export function Template({ kcContext, i18n, headline, subhead, children, displayMessage = true }: Props) {
   const branding = brandingFor(kcContext.realm.name);
   const { msg } = i18n;
   // The marketing site's origin, from the Keycloak client's baseUrl (see the realm
@@ -103,6 +106,7 @@ export function Template({ kcContext, i18n, headline, subhead, children }: Props
 
           <div className="flex-1 md:flex-[7]">
             <div className="bg-surfaceContainerLowest rounded-radii-xl border border-primary p-4 md:p-6 shadow-xl">
+              {displayMessage && <TemplateMessage kcContext={kcContext} />}
               {children}
             </div>
           </div>
