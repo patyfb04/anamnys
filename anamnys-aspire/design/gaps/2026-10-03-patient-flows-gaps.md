@@ -884,3 +884,17 @@ Full account export (F-60; chapter `documentation/24-account-export.md`).
 - **Table 38 descriptions are trimmed of edge spaces** by the extractor; inner spacing is kept, so they are not byte-exact to the sheet.
 - **The Enviadas tab fetches all guides and filters on the client,** and each call also computes the F-3 warnings of every draft and ready guide. Later: a multi-status filter (`status=submitted,paid,denied`) on `GET tiss-guides`.
 - **The return date is not checked against the submission date:** only against the service date and today, so a statement dated before the guide was submitted is accepted.
+
+## Marcadores de fala
+
+Speech markers (F-47a; chapter `documentation/54-speech-markers.md`).
+
+- **F-47b: no voice separation for single-microphone modes.** In person and speakerphone recordings get only pauses and a whole-session speech rate (attribution `none`); no patient share. Plan: in-process diarization (sherpa-onnx) with a one-time voice sample of the provider; its own spec before it starts (outline in `design/specs/2026-12-04-speech-markers-design.md` section 9).
+- **The chart's dashed mean is computed in the browser,** per place over all points of the series, so it is not split by pause threshold or by attribution as the note's baseline is, and it includes the latest session. After a provider changes the threshold it can differ from the baseline on the note. Fix: return the server baseline in the series endpoint.
+- ~~**Nine tests were unverified:** 8 `TranscriptionHub` tests (including `SendActivity_...`) and 1 `SpeechMarkerEndpointsTests` test stop at login because the dev Keycloak user `dev.provider` has no `crpUf` (required since S-1).~~ Resolved 2026-12-05: CRP attributes set on the dev user; `TranscriptionHub` 11/11 and `SpeechMarkerEndpoints` 8/8 pass.
+- **Not exercised in a browser:** the recorder timeline (no unit test in `apps/provider`), the chart, the note block and the setting; only build and lint.
+- **The note shows nothing for reasons `dictation` and `none`;** only `too_short` has a line. A failed measure on a recording is therefore silent for the provider (only the log shows it).
+- **Cached old worklet:** without the sample count no timeline is sent and the recording gets attribution `none`.
+- **A finalize answered `buffer_expired` loses the timeline already sent;** the 70 % rule then gives attribution `none`.
+- **The voice-activity floor assumes a dip in some seconds of the recording;** audio voiced end to end would raise it to speech level.
+- ~~**The dev database has no F-47a schema until the migration is applied.**~~ Applied to the dev database 2026-12-05.

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { LiveLanguage, LiveNoteFormat } from "@anamnys/shared/lib/types";
 import { liveSessionHub, type LiveMode, type MarkStatus } from "@/lib/signalr";
 import { ChunkLog } from "@/lib/chunkLog";
+import { ActivityTimeline, sendsTimeline } from "@anamnys/shared/lib/speechActivity";
 import {
   AudioMixer,
   CaptureError,
@@ -126,6 +127,11 @@ export function useLiveRecorder() {
   const roomTrackId = useRef<string | null>(null);
   // The own room's mic button: the provider's microphone is silent in the recording (gain 0); the call audio is not.
   const micMuted = useRef(false);
+  // Speech activity timeline (spec 2026-12-04 §4): who was audible per 100 ms slot of the recorded audio, for the own
+  // room and direct capture. Null when this recording sends none (any more).
+  const activity = useRef<ActivityTimeline | null>(null);
+  // The activity batches in flight (one sender at a time; the final send waits for it).
+  const activityFlight = useRef<Promise<void> | null>(null);
 
   const go = useCallback((s: LiveState) => {
     stateRef.current = s;
@@ -184,6 +190,13 @@ export function useLiveRecorder() {
     void a.ctx.close().catch(() => undefined);
   }, [wakeLock]);
 
+  // The timeline is derived from the audio: it goes with it.
+  const dropActivity = useCallback(() => {
+    activity.current?.clear();
+    activity.current = null;
+    activityFlight.current = null;
+  }, []);
+
   // Unrecoverable: stop everything, drop the audio.
   const fail = useCallback((code: LiveError) => {
     generation.current++;
@@ -191,10 +204,11 @@ export function useLiveRecorder() {
     sending.current = false;
     releaseAudio();
     log.current.clear();
+    dropActivity();
     void liveSessionHub.disconnect();
     setError(code);
     go("error");
-  }, [releaseAudio, go]);
+  }, [releaseAudio, go, dropActivity]);
 
   // Server-side refusals are fatal; anything else is connection trouble and retried.
   const failFor = useCallback((e: unknown) => {
@@ -231,6 +245,51 @@ export function useLiveRecorder() {
       if (generation.current === g) sending.current = false;
     }
   }, [reopen, fail, failFor]);
+
+  // Sends the activity slots not sent yet, in order (final: the latest slot too). accepted and gap move on (a gap means
+  // the server already holds those slots); too_long, forbidden and buffer_expired end the timeline for this recording.
+  // Connection trouble keeps the slots for the next send. Never fails the recording; nothing is logged.
+  const sendActivity = useCallback((final: boolean): Promise<void> => {
+    const g = generation.current;
+    const run = async () => {
+      const t = activity.current;
+      if (!t || generation.current !== g || !liveSessionHub.isConnected()) return;
+      try {
+        // Capped batches; one whose answer was lost is resent first, as it was.
+        for (let batch = t.take(final); batch; batch = t.take(final)) {
+          const ack = await liveSessionHub.sendActivity(recordingId.current, batch.fromSlot, batch.slots);
+          if (generation.current !== g || activity.current !== t) return;
+          if (ack.status === "accepted" || ack.status === "gap") t.acked();
+          else { dropActivity(); return; }
+        }
+      } catch {
+        // Connection trouble: the batch in flight stays for the next send.
+      }
+    };
+    const previous = activityFlight.current;
+    if (previous && !final) return previous;
+    // One sender at a time: the final send runs after the one in flight.
+    const next = (previous ?? Promise.resolve()).then(run);
+    activityFlight.current = next;
+    void next.then(() => { if (activityFlight.current === next) activityFlight.current = null; });
+    return next;
+  }, [dropActivity]);
+
+  // A reading of the sources at the recorded position the worklet reports with its level (every ~50 ms of audio, so
+  // timer throttling of a hidden tab does not thin it out). Only while audio flows, only from the room or direct capture:
+  // a stretch with another method gets no slots. A muted microphone is not in the recording, so it reads as absent.
+  // The analysers are read on the main thread when the message is handled but credited to the position the worklet
+  // stamped, so main-thread jank makes a reading late by that much (usually well under one 100 ms slot).
+  const takeActivity = useCallback((samples: unknown) => {
+    const t = activity.current;
+    const a = audio.current;
+    const o = opts.current;
+    if (!t || !a || !o || typeof samples !== "number" || switching.current || stopping.current) return;
+    if (!sendsTimeline(o.mode, currentSource.current)) return;
+    const l = a.mixer.rmsLevels();
+    t.record(samples, { provider: micMuted.current ? null : l.microphone, patient: l.call }, stateRef.current === "recording");
+    if (t.due()) void sendActivity(false);
+  }, [sendActivity]);
 
   const connectHub = useCallback(() => liveSessionHub.connect(
     () => { setConnection("connected"); void reopen().then(() => pump()).catch(failFor); },
@@ -358,6 +417,9 @@ export function useLiveRecorder() {
     micLost.current = false;
     pendingAnnounce.current = false;
     recordingId.current = crypto.randomUUID();
+    dropActivity();
+    // A session may start (or switch) onto the room or direct capture; dictation never sends a timeline.
+    activity.current = o.mode === "session" ? new ActivityTimeline() : null;
     const initial: RecordingSource = o.mode === "dictation" ? "in_person" : o.source;
     opts.current = { ...o, source: initial };
     usedSources.current = [];
@@ -412,6 +474,7 @@ export function useLiveRecorder() {
           if (log.current.bytes + CHUNK_BYTES > MAX_AUDIO_BYTES) void stopRef.current();
         } else if (e.data.type === "level") {
           setLevel(e.data.peak as number);
+          takeActivity(e.data.samples);
         }
       };
       mixer = new AudioMixer(ctx, node);
@@ -452,7 +515,7 @@ export function useLiveRecorder() {
     // The patient's audio may have ended (or not be there yet): the microphone goes on alone.
     if (initial === "room" && !mixer.has(CALL)) setRemoteLost(true);
     void wakeLock.acquire();
-  }, [begin, connectHub, pump, mix, go, step, wakeLock, noteSource, setSwitching]);
+  }, [begin, connectHub, pump, mix, go, step, wakeLock, noteSource, setSwitching, dropActivity, takeActivity]);
 
   const pause = useCallback(() => step("pause"), [step]);
 
@@ -769,10 +832,14 @@ export function useLiveRecorder() {
       if (generation.current !== g) return;
       if (log.current.pending().length === 0 && liveSessionHub.isConnected()) {
         try {
+          // The last activity slots reach the server before the note is made from the audio.
+          await sendActivity(true);
+          if (generation.current !== g) return;
           const ack = await liveSessionHub.finalize(recordingId.current);
           if (generation.current !== g) return;
           if (ack.status === "ok" && ack.noteId) {
             log.current.clear();
+            dropActivity();
             holding.current = false;
             setNoteId(ack.noteId);
             go("done");
@@ -787,7 +854,7 @@ export function useLiveRecorder() {
       }
       await sleep(1000);
     }
-  }, [reopen, failFor, pump, releaseAudio, go, wakeLock]);
+  }, [reopen, failFor, pump, releaseAudio, go, wakeLock, sendActivity, dropActivity]);
 
   useEffect(() => { stopRef.current = stop; }, [stop]);
 
@@ -829,6 +896,7 @@ export function useLiveRecorder() {
     generation.current++;
     holding.current = false;
     log.current.clear();
+    dropActivity();
     void liveSessionHub.disconnect();
     setError(null);
     setSourceError(null);
@@ -838,7 +906,7 @@ export function useLiveRecorder() {
     setSource(null);
     setRemoteLost(false);
     go("idle");
-  }, [go]);
+  }, [go, dropActivity]);
 
   const elapsedMs = samples / SAMPLES_PER_MS;
 
@@ -847,8 +915,9 @@ export function useLiveRecorder() {
     holding.current = false;
     releaseAudio();
     log.current.clear();
+    dropActivity();
     void liveSessionHub.disconnect();
-  }, [releaseAudio]);
+  }, [releaseAudio, dropActivity]);
 
   return {
     state, connection, elapsedMs, level, levels, source, sourceError, error, noteId, busy, remoteLost,

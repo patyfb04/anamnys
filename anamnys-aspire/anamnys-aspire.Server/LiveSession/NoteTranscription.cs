@@ -1,5 +1,6 @@
 using Anamnys.Server.Data;
 using Anamnys.Server.Pseudonymization;
+using Anamnys.Server.SpeechMarkers;
 using Microsoft.EntityFrameworkCore;
 
 namespace Anamnys.Server.LiveSession;
@@ -11,17 +12,39 @@ public enum TranscriptionOutcome { Ready, NoSpeech, Error, PseudonymizationFaile
 // (design/specs/2026-10-10-live-session-transcription-design.md §4.3 and §7; F-27: the transcript goes through the
 // pseudonymisation step before it is written, design/specs/2026-11-17-pseudonymization-design.md §2).
 // Delivery 2 adds the structuring step between the transcript and ReadyForReview.
+// F-47a (design/specs/2026-12-04-speech-markers-design.md §6): for a session recording, the speech intervals are taken from
+// the samples before they are zeroed and the words are counted on the original transcript; the markers are written after the
+// destruction record, and their failure never fails the note. The activity timeline is cleared on every path.
 public static class NoteTranscription
 {
     public static async Task<TranscriptionOutcome> ProcessAsync(
         AnamnysDbContext db, ITranscriber transcriber, PseudonymizationStep pseudonymization, TranscriptionJob job, TimeProvider clock,
         ILogger logger, CancellationToken ct)
     {
+        try
+        {
+            return await TranscribeAsync(db, transcriber, pseudonymization, job, clock, logger, ct);
+        }
+        finally
+        {
+            if (job.Activity is not null)
+            {
+                Array.Clear(job.Activity);
+            }
+        }
+    }
+
+    private static async Task<TranscriptionOutcome> TranscribeAsync(
+        AnamnysDbContext db, ITranscriber transcriber, PseudonymizationStep pseudonymization, TranscriptionJob job, TimeProvider clock,
+        ILogger logger, CancellationToken ct)
+    {
         var samples = job.Audio.ToSamples();
         TranscriptionResult transcript;
+        IReadOnlyList<SpeechInterval>? speech;
         try
         {
             transcript = (await transcriber.TranscribeAsync(samples, job.Language, ct)).Trimmed();
+            speech = SpeechMarkerService.DetectSpeech(samples, job, logger);
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
@@ -47,12 +70,19 @@ public static class NoteTranscription
             await FailAsync(db, job.NoteId, "no_speech", clock.GetUtcNow(), ct);
             return TranscriptionOutcome.NoSpeech;
         }
+        // Counted before the text is handed to pseudonymisation: a replaced name must not change the counts.
+        var words = speech is null ? null : SpeechMarkerService.CountWords(text, transcript.Segments, job.NoteId, logger);
         // The audio was transcribed whatever the step's outcome; the original text lives only in this call (and, on a
         // failure, in the step's in-memory hold). The step resolves the session marks with the segments (instrumented room §3).
         var outcome = await pseudonymization.RunAsync(db, job.NoteId, job.ProviderId, job.Meta.PatientId, text, ct,
             segments: transcript.Segments);
         db.ChangeTracker.Clear();
         await RecordDestructionAsync(db, job, AudioDestruction.Transcribed, clock, logger, ct);
+        // The audio exists no longer: a pseudonymisation retry cannot measure, so a failed step still keeps the measures.
+        if (speech is not null && words is not null && outcome != PseudonymizationOutcome.Gone)
+        {
+            await SpeechMarkerService.TryRecordAsync(db, job, speech, words, clock.GetUtcNow(), logger, ct);
+        }
         return outcome switch
         {
             PseudonymizationOutcome.Done => TranscriptionOutcome.Ready,

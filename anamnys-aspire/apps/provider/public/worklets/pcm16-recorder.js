@@ -13,6 +13,8 @@ class Pcm16Recorder extends AudioWorkletProcessor {
     this.pos = 0;
     this.out = new Int16Array(CHUNK_SAMPLES);
     this.filled = 0;
+    // Every 16 kHz sample produced so far: the recorded-audio position (speech activity slots, spec 2026-12-04 §4).
+    this.total = 0;
     this.paused = false;
     this.levelPeak = 0;
     this.levelFrames = 0;
@@ -45,6 +47,7 @@ class Pcm16Recorder extends AudioWorkletProcessor {
         this.pos -= this.ratio;
         const v = Math.max(-1, Math.min(1, this.acc / this.accCount));
         this.out[this.filled++] = v < 0 ? v * 0x8000 : v * 0x7fff;
+        this.total++;
         this.acc = 0;
         this.accCount = 0;
         if (this.filled === CHUNK_SAMPLES) {
@@ -56,7 +59,7 @@ class Pcm16Recorder extends AudioWorkletProcessor {
     }
     this.levelFrames += channel.length;
     if (this.levelFrames >= sampleRate * LEVEL_INTERVAL_S) {
-      this.port.postMessage({ type: "level", peak: this.levelPeak });
+      this.port.postMessage({ type: "level", peak: this.levelPeak, samples: this.total });
       this.levelPeak = 0;
       this.levelFrames = 0;
     }

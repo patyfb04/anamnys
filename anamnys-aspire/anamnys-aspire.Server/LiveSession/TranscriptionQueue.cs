@@ -4,8 +4,10 @@ namespace Anamnys.Server.LiveSession;
 
 public abstract record NoteJob(Guid NoteId, Guid ProviderId);
 
-// RecordingId and Meta go to the destruction record once the audio is zeroed (F-26).
-public sealed record TranscriptionJob(Guid NoteId, Guid ProviderId, string Language, PcmAudio Audio, Guid RecordingId, RecordingMeta Meta)
+// RecordingId and Meta go to the destruction record once the audio is zeroed (F-26). Activity: the speech activity timeline
+// (F-47a; null without one), cleared with the audio.
+public sealed record TranscriptionJob(
+    Guid NoteId, Guid ProviderId, string Language, PcmAudio Audio, Guid RecordingId, RecordingMeta Meta, byte[]? Activity = null)
     : NoteJob(NoteId, ProviderId);
 
 public sealed record StructureJob(Guid NoteId, Guid ProviderId, string Format) : NoteJob(NoteId, ProviderId);

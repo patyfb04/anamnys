@@ -51,7 +51,7 @@ public class AudioDestructionTests(SharedAppHostFixture fixture)
         await s.SignedAsync(s.Adult, Ct);
         var before = await SnapshotAsync();
         // More than the buffer's first 64 KiB, so the growth path runs too.
-        var rec = await RecordAsync(s, s.Adult, LiveRecordings.SessionMode, chunks: 45);
+        var rec = await RecordAsync(s, s.Adult, LiveRecordings.SessionMode, chunks: 45, source: RecordingSources.Room, activity: true);
         var job = await FinalizeAsync(s, rec);
         float[]? samples = null;
 
@@ -66,8 +66,11 @@ public class AudioDestructionTests(SharedAppHostFixture fixture)
         // Assert
         rec.Grown.Should().NotBeNull();
         samples.Should().NotBeNullOrEmpty().And.OnlyContain(x => x == 0f);
+        // F-47a: the activity timeline (derived from the audio) goes too: the buffer's copy and the job's.
+        job.Activity.Should().NotBeNullOrEmpty().And.OnlyContain(b => b == 0);
         await AssertNoAudioSurvivesAsync(s, rec, before, job.NoteId);
-        await AssertDestructionRowAsync(s, rec, job.NoteId, AudioDestruction.Transcribed, LiveRecordings.SessionMode);
+        await AssertDestructionRowAsync(s, rec, job.NoteId, AudioDestruction.Transcribed, LiveRecordings.SessionMode,
+            sources: [RecordingSources.Room]);
     }
 
     [Fact]
@@ -178,7 +181,7 @@ public class AudioDestructionTests(SharedAppHostFixture fixture)
         await using var s = await ConsentScene.CreateAsync(fixture, Ct);
         await s.SignedAsync(s.Adult, Ct);
         var before = await SnapshotAsync();
-        var rec = await RecordAsync(s, s.Adult, LiveRecordings.SessionMode);
+        var rec = await RecordAsync(s, s.Adult, LiveRecordings.SessionMode, source: RecordingSources.OnlineCapture, activity: true);
         rec.Clock.Advance(LiveSessionRules.BufferIdleTimeout + TimeSpan.FromMinutes(1));
         using var services = Services(s, new FakeTranscriber(_ => "x"));
         var sweeper = new RecordingBufferSweeper(rec.Buffers, services.GetRequiredService<IServiceScopeFactory>(), rec.Clock,
@@ -189,8 +192,10 @@ public class AudioDestructionTests(SharedAppHostFixture fixture)
 
         // Assert
         swept.Should().Be(1);
+        rec.Activity.Should().NotBeNull().And.OnlyContain(b => b == 0);
         await AssertNoAudioSurvivesAsync(s, rec, before, null);
-        await AssertDestructionRowAsync(s, rec, null, AudioDestruction.Abandoned, LiveRecordings.SessionMode, rec.Clock.GetUtcNow());
+        await AssertDestructionRowAsync(s, rec, null, AudioDestruction.Abandoned, LiveRecordings.SessionMode, rec.Clock.GetUtcNow(),
+            sources: [RecordingSources.OnlineCapture]);
     }
 
     [Fact]
@@ -429,9 +434,11 @@ public class AudioDestructionTests(SharedAppHostFixture fixture)
         view.AudioDestroyedAt.Should().Be(finalizedAt);
     }
 
-    // Grown: the buffer's first backing array when the audio outgrew it (null otherwise).
+    // Grown: the buffer's first backing array when the audio outgrew it (null otherwise). Activity: the buffer's live activity
+    // timeline when one was sent (F-47a).
     private sealed record Recording(
-        Guid Id, Guid Patient, RecordingBuffers Buffers, FakeTimeProvider Clock, byte[] Bytes, byte[] Marker, byte[]? Grown);
+        Guid Id, Guid Patient, RecordingBuffers Buffers, FakeTimeProvider Clock, byte[] Bytes, byte[] Marker, byte[]? Grown,
+        byte[]? Activity = null);
 
     private const int ChunkBytes = 1600;
 
@@ -439,7 +446,7 @@ public class AudioDestructionTests(SharedAppHostFixture fixture)
     // buffer's backing bytes. The appointment, when given, goes to the meta only (the check runs without it).
     private static async Task<Recording> RecordAsync(
         ConsentScene s, Guid patient, string mode, int chunks = 2, Guid? appointmentId = null,
-        string source = RecordingSources.InPerson, string? switchTo = null)
+        string source = RecordingSources.InPerson, string? switchTo = null, bool activity = false)
     {
         var clock = new FakeTimeProvider(Later);
         var buffers = new RecordingBuffers(clock);
@@ -475,7 +482,13 @@ public class AudioDestructionTests(SharedAppHostFixture fixture)
             grown.Should().NotBeNull();
             grown!.Should().OnlyContain(b => b == 0);
         }
-        return new Recording(id, patient, buffers, clock, bytes, marker, grown);
+        byte[]? live = null;
+        if (activity)
+        {
+            buffers.AppendActivity(id, s.Provider, 0, Enumerable.Repeat((byte)2, 50).ToArray()).Should().Be(ActivityStatus.Accepted);
+            live = buffers.ActivityBytes(id)!;
+        }
+        return new Recording(id, patient, buffers, clock, bytes, marker, grown, live);
     }
 
     private static async Task<TranscriptionJob> FinalizeAsync(ConsentScene s, Recording rec)
@@ -574,6 +587,9 @@ public class AudioDestructionTests(SharedAppHostFixture fixture)
         rec.Buffers.BackingBytes(rec.Id).Should().BeNull();
         rec.Bytes.Should().OnlyContain(b => b == 0);
         rec.Grown?.Should().OnlyContain(b => b == 0);
+        // F-47a: the activity timeline kept with the buffer is gone and zeroed too.
+        rec.Buffers.ActivityBytes(rec.Id).Should().BeNull();
+        rec.Activity?.Should().OnlyContain(b => b == 0);
 
         // No table can hold audio: the only bytea columns are the known non-audio ones.
         List<string> bytea;

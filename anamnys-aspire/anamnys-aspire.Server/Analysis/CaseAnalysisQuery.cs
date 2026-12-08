@@ -2,6 +2,7 @@ using Anamnys.Server.Excerpts;
 using Anamnys.Server.Data;
 using Anamnys.Server.Data.Entities;
 using Anamnys.Server.Patients;
+using Anamnys.Server.SpeechMarkers;
 using Microsoft.EntityFrameworkCore;
 
 namespace Anamnys.Server.Analysis;
@@ -21,10 +22,12 @@ public sealed record CaseAnalysisPair(Guid A, Guid B, int Sessions);
 // When Available is false only the first three fields, Absences and AbsenceSessions are filled.
 // Absences always cover the patient's whole signed history, whatever the period and its availability (F-12):
 // they are empty only when the whole history has fewer than MinimumSessions signed sessions.
+// SpeechMarkers: the "Marcadores de fala" section (F-47a, design/specs/2026-12-04-speech-markers-design.md §6), filled by the
+// endpoint from SpeechMarkerQueries.CaseSectionAsync whatever the availability and the period (the last value of each kind).
 public sealed record CaseAnalysis(
     bool Available, int SignedSessions, int MinimumSessions,
     IReadOnlyList<CaseAnalysisSession>? Sessions, IReadOnlyList<CaseAnalysisTheme>? Themes, IReadOnlyList<CaseAnalysisPair>? Cooccurrence,
-    IReadOnlyList<ThemeAbsenceItem> Absences, int AbsenceSessions);
+    IReadOnlyList<ThemeAbsenceItem> Absences, int AbsenceSessions, IReadOnlyList<CaseSpeechMarker>? SpeechMarkers = null);
 
 // One patient's longitudinal theme history (design/specs/2026-10-28-case-analysis-design.md §2, §3).
 // Signed notes are the session columns; a note's day is its session's actual start, else its appointment's start,

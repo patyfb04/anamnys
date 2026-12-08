@@ -246,6 +246,8 @@ export interface AudioSource {
   onEnded(cb: () => void): void;
   // Peak level of the last few milliseconds, 0..1.
   level(): number;
+  // RMS level of the same window, 0..1 (speech activity, design/specs/2026-12-04-speech-markers-design.md §4).
+  rms(): number;
   // The settings the browser actually applied to the audio track (null once stopped).
   settings(): MediaTrackSettings | null;
   // True for the own room's incoming call audio: its tracks belong to the peer connection, so stop() never stops them,
@@ -272,8 +274,9 @@ function streamSource(id: string, kind: SourceKind, stream: MediaStream, owned =
     start: async (ctx) => {
       if (stopped) throw new Error("source stopped");
       node = ctx.createMediaStreamSource(stream);
+      // One analyser per source (the meters and the speech activity timeline); about 40 ms at 48 kHz.
       analyser = ctx.createAnalyser();
-      analyser.fftSize = 512;
+      analyser.fftSize = 2048;
       buffer = new Float32Array(analyser.fftSize);
       node.connect(analyser);
       return node;
@@ -301,6 +304,13 @@ function streamSource(id: string, kind: SourceKind, stream: MediaStream, owned =
       let peak = 0;
       for (let i = 0; i < buffer.length; i++) peak = Math.max(peak, Math.abs(buffer[i]));
       return peak;
+    },
+    rms: () => {
+      if (!analyser || !buffer) return 0;
+      analyser.getFloatTimeDomainData(buffer);
+      let sum = 0;
+      for (let i = 0; i < buffer.length; i++) sum += buffer[i] * buffer[i];
+      return Math.sqrt(sum / buffer.length);
     },
     settings: () => (stopped ? null : stream.getAudioTracks()[0]?.getSettings() ?? null),
     remote: !owned,
@@ -453,6 +463,13 @@ export class AudioMixer {
   levels(): Partial<Record<SourceKind, number>> {
     const out: Partial<Record<SourceKind, number>> = {};
     for (const { source } of this.entries.values()) out[source.kind] = Math.max(out[source.kind] ?? 0, source.level());
+    return out;
+  }
+
+  // RMS per kind of source in the mixer (absent kinds are not in the recording).
+  rmsLevels(): Partial<Record<SourceKind, number>> {
+    const out: Partial<Record<SourceKind, number>> = {};
+    for (const { source } of this.entries.values()) out[source.kind] = Math.max(out[source.kind] ?? 0, source.rms());
     return out;
   }
 

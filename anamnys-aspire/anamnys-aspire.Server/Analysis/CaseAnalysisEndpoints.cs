@@ -1,5 +1,6 @@
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
+using Anamnys.Server.SpeechMarkers;
 
 namespace Anamnys.Server.Analysis;
 
@@ -20,9 +21,11 @@ public static class CaseAnalysisEndpoints
             {
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["from"] = ["O início do período deve ser anterior ao fim."] });
             }
-            return await CaseAnalysisQuery.ExecuteAsync(db, providerId, patientId, from, to, ct) is { } analysis
-                ? Results.Ok(analysis)
-                : Results.NotFound();
+            if (await CaseAnalysisQuery.ExecuteAsync(db, providerId, patientId, from, to, ct) is not { } analysis)
+            {
+                return Results.NotFound();
+            }
+            return Results.Ok(analysis with { SpeechMarkers = await SpeechMarkerQueries.CaseSectionAsync(db, providerId, patientId, ct) });
         });
 
         group.MapGet("settings/analysis", async (HttpContext http, AnamnysDbContext db, CancellationToken ct) =>

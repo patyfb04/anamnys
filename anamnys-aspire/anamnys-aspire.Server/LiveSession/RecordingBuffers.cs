@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Anamnys.Server.SpeechMarkers;
 
 namespace Anamnys.Server.LiveSession;
 
@@ -27,6 +28,8 @@ public enum SourceStatus { Added, Expired, Forbidden, NotSession }
 
 public enum ChunkStatus { Accepted, Duplicate, Gap, Expired, Forbidden, TooLong }
 
+public enum ActivityStatus { Accepted, Gap, TooLong, Forbidden, Expired }
+
 public sealed record ChunkResult(ChunkStatus Status, int LastSeq);
 
 // A moment marked while recording: held in memory with the audio and written with the note at finalize (the note does not
@@ -37,13 +40,19 @@ public enum MarkStatus { Ok, NotFound, NotRecording, TooManyMarks, InvalidLabel 
 
 public sealed record MarkResult(MarkStatus Status, Guid? MarkId = null, int? AtMs = null);
 
-public sealed record TakenRecording(RecordingMeta Meta, PcmAudio Audio, List<PendingMark> Marks)
+// Activity: the speech activity timeline (ActivitySlots, one byte per 100 ms slot; null when the browser sent none). It is not
+// audio but is derived from it, so it lives and goes with the audio.
+public sealed record TakenRecording(RecordingMeta Meta, PcmAudio Audio, List<PendingMark> Marks, byte[]? Activity = null)
 {
-    // The recording ends without a note: the audio and the labels held with it go together.
+    // The recording ends without a note: the audio, the labels and the timeline held with it go together.
     public void Discard()
     {
         Audio.Destroy();
         Marks.Clear();
+        if (Activity is not null)
+        {
+            Array.Clear(Activity);
+        }
     }
 }
 
@@ -209,6 +218,36 @@ public sealed class RecordingBuffers(TimeProvider clock, long maxAudioBytes = Li
         }
     }
 
+    // Stores a batch of the activity timeline (design/specs/2026-12-04-speech-markers-design.md §4): slot fromSlot onwards, each
+    // byte's side bits kept and marked Covered. Batches only move forward: one that starts before the end of the last one
+    // (out of order, overlapping or repeated) is ignored as Gap; a forward jump leaves uncovered slots. At most 4 hours of slots.
+    // Only the recording's provider.
+    public ActivityStatus AppendActivity(Guid recordingId, Guid providerId, int fromSlot, ReadOnlySpan<byte> slots)
+    {
+        lock (_lock)
+        {
+            if (!_entries.TryGetValue(recordingId, out var entry))
+            {
+                return ActivityStatus.Expired;
+            }
+            if (entry.Meta.ProviderId != providerId)
+            {
+                return ActivityStatus.Forbidden;
+            }
+            if (fromSlot < entry.ActivityEnd)
+            {
+                return ActivityStatus.Gap;
+            }
+            if ((long)fromSlot + slots.Length > ActivitySlots.MaxSlots)
+            {
+                return ActivityStatus.TooLong;
+            }
+            entry.WriteActivity(fromSlot, slots);
+            entry.Touch(clock.GetUtcNow());
+            return ActivityStatus.Accepted;
+        }
+    }
+
     public RecordingMeta? Peek(Guid recordingId, Guid providerId)
     {
         lock (_lock)
@@ -226,7 +265,7 @@ public sealed class RecordingBuffers(TimeProvider clock, long maxAudioBytes = Li
                 return null;
             }
             _entries.Remove(recordingId);
-            return new TakenRecording(entry.Meta, entry.Detach(), entry.Marks);
+            return new TakenRecording(entry.Meta, entry.Detach(), entry.Marks, entry.DetachActivity());
         }
     }
 
@@ -241,6 +280,7 @@ public sealed class RecordingBuffers(TimeProvider clock, long maxAudioBytes = Li
             foreach (var (id, _) in expired)
             {
                 _entries[id].Marks.Clear();
+                _entries[id].ClearActivity();
                 _entries[id].Detach().Destroy();
                 _entries.Remove(id);
             }
@@ -257,9 +297,64 @@ public sealed class RecordingBuffers(TimeProvider clock, long maxAudioBytes = Li
         }
     }
 
+    // Test hook: the live activity timeline of a recording in progress, so a test can check it is cleared later.
+    internal byte[]? ActivityBytes(Guid recordingId)
+    {
+        lock (_lock)
+        {
+            return _entries.TryGetValue(recordingId, out var entry) ? entry.Activity : null;
+        }
+    }
+
     private sealed class Entry(RecordingMeta meta, DateTimeOffset now)
     {
         private byte[] _bytes = new byte[64 * 1024];
+
+        public byte[]? Activity { get; private set; }
+        // The slot after the last batch received (0 before any).
+        public int ActivityEnd { get; private set; }
+
+        public void WriteActivity(int fromSlot, ReadOnlySpan<byte> slots)
+        {
+            var end = fromSlot + slots.Length;
+            if (Activity is null || Activity.Length < end)
+            {
+                var grown = new byte[Math.Min(Math.Max(end, (Activity?.Length ?? 3000) * 2), ActivitySlots.MaxSlots)];
+                if (Activity is not null)
+                {
+                    Activity.CopyTo(grown, 0);
+                    Array.Clear(Activity);
+                }
+                Activity = grown;
+            }
+            for (var i = 0; i < slots.Length; i++)
+            {
+                Activity[fromSlot + i] = (byte)((slots[i] & (ActivitySlots.Provider | ActivitySlots.Patient)) | ActivitySlots.Covered);
+            }
+            ActivityEnd = end;
+        }
+
+        // Hands the timeline over, trimmed to the slots received (null without any); the live copy is cleared.
+        public byte[]? DetachActivity()
+        {
+            if (Activity is null)
+            {
+                return null;
+            }
+            var taken = Activity.AsSpan(0, ActivityEnd).ToArray();
+            ClearActivity();
+            return taken;
+        }
+
+        public void ClearActivity()
+        {
+            if (Activity is not null)
+            {
+                Array.Clear(Activity);
+            }
+            Activity = null;
+            ActivityEnd = 0;
+        }
 
         // Replaced (never mutated) under the buffers' lock, so a meta handed out earlier stays as it was.
         public RecordingMeta Meta { get; private set; } = meta;

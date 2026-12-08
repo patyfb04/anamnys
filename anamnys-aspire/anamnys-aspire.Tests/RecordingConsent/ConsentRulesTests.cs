@@ -158,6 +158,29 @@ public class ConsentRulesTests
     }
 
     [Fact]
+    public void Render_V2_IsTheCurrentVersionAndAddsTheSpeechMeasuresSentenceToClauseThreeOnly()
+    {
+        // Arrange
+        var data = new ConsentTermData("Ana Silva", new DateOnly(1990, 5, 4), false, "Dra. Teste", "CRP", "123456", "06", null, null);
+        const string sentence = "Do áudio também são extraídas medidas numéricas da fala, como tempo de fala, pausas e velocidade, usadas apenas "
+            + "para acompanhamento clínico; o áudio continua sendo destruído logo após a transcrição.";
+
+        // Act
+        var v1 = ConsentTerm.Render("v1", data);
+        var v2 = ConsentTerm.Render("v2", data);
+
+        // Assert
+        ConsentTerm.CurrentVersion.Should().Be("v2");
+        ConsentTerm.Versions.Should().Equal("v1", "v2");
+        v1.Should().NotContain("medidas numéricas");
+        var lines = v2.Split('\n');
+        lines[1].Should().Be("Versão do termo: v2");
+        lines[Array.IndexOf(lines, "3. O que é gravado") + 1].Should().Be(
+            "Somente o áudio das sessões, presenciais ou online. Não há gravação de vídeo nem de tela. " + sentence);
+        v2.Replace(" " + sentence, "").Replace("Versão do termo: v2", "Versão do termo: v1").Should().Be(v1);
+    }
+
+    [Fact]
     public void Sha256_KnownVector_IsLowerHex()
     {
         // Act

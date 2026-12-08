@@ -14,6 +14,7 @@ import ThemeGridCard from "@/components/analysis/ThemeGridCard";
 import AbsenceCard from "@/components/analysis/AbsenceCard";
 import CooccurrenceCard from "@/components/analysis/CooccurrenceCard";
 import TrajectoryCard from "@/components/analysis/TrajectoryCard";
+import SpeechMarkersAnalysisCard from "@/components/analysis/SpeechMarkersAnalysisCard";
 import PlanCard from "@/components/analysis/PlanCard";
 import QuotesCard from "@/components/analysis/QuotesCard";
 import RecordSearchCard from "@/components/analysis/RecordSearchCard";
@@ -105,6 +106,7 @@ function PatientAnalysis({ patientId, onChange }: { patientId: string; onChange:
           <RecordSearchCard patientId={patientId} />
           <AbsenceCard absences={data.absences ?? []} absenceSessions={data.absenceSessions ?? 4} themes={themes} />
           <TrajectoryCard patientId={patientId} period={period} minimumSessions={data.minimumSessions} />
+          <SpeechMarkersAnalysisCard markers={data.speechMarkers ?? []} />
           <PlanCard patientId={patientId} />
           <DetailCard collapsibleId="analysis-themes" title={t("analysis.themes.title")} icon={<BarChart3 size={20} />}>
             <p className="text-body-md text-onSurfaceVariant">
@@ -118,6 +120,7 @@ function PatientAnalysis({ patientId, onChange }: { patientId: string; onChange:
           <RecordSearchCard patientId={patientId} />
           <AbsenceCard absences={data.absences ?? []} absenceSessions={data.absenceSessions ?? 4} themes={themes} />
           <TrajectoryCard patientId={patientId} period={period} />
+          <SpeechMarkersAnalysisCard markers={data.speechMarkers ?? []} />
           <PlanCard patientId={patientId} />
           <ThemeGridCard patientId={patientId} sessions={data.sessions ?? []} themes={themes} absences={data.absences ?? []} absenceSessions={data.absenceSessions ?? 4} />
           <QuotesCard patientId={patientId} period={period} />

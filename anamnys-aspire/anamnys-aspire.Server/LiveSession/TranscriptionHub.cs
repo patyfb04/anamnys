@@ -1,5 +1,6 @@
 using Anamnys.Server.Auth;
 using Anamnys.Server.Data;
+using Anamnys.Server.SpeechMarkers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 
@@ -82,6 +83,27 @@ public sealed class TranscriptionHub(
             ChunkStatus.TooLong => "too_long",
             _ => "forbidden",
         }, result.LastSeq);
+    }
+
+    // F-47a (design/specs/2026-12-04-speech-markers-design.md §4): a batch of the speech activity timeline, one byte per 100 ms
+    // slot of recorded audio (bit 0 provider, bit 1 patient), kept with the audio buffer. Same ownership check as SendAudioChunk.
+    public ActivityAck SendActivity(Guid recordingId, int fromSlot, byte[] slots)
+    {
+        // A null batch is a client fault: answered as a gap (the client resends from the last accepted slot), never thrown.
+        if (slots is null)
+        {
+            return new ActivityAck("gap");
+        }
+        var status = buffers.AppendActivity(recordingId, ProviderId, fromSlot, slots);
+        Array.Clear(slots);
+        return new ActivityAck(status switch
+        {
+            ActivityStatus.Accepted => "accepted",
+            ActivityStatus.Gap => "gap",
+            ActivityStatus.TooLong => "too_long",
+            ActivityStatus.Expired => "buffer_expired",
+            _ => "forbidden",
+        });
     }
 
     // design/specs/2026-11-27-instrumented-room-design.md §3. Logs carry ids, AtMs and codes only, never the label.

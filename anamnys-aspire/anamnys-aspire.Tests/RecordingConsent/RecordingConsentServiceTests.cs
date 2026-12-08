@@ -79,7 +79,7 @@ public class RecordingConsentServiceTests(SharedAppHostFixture fixture)
         sent.Outcome.Should().Be(ConsentOutcome.Ok);
         again.Outcome.Should().Be(ConsentOutcome.ConsentActive);
         var view = sent.View!;
-        (view.State, view.Version, view.CurrentVersion, view.CanRecord, view.Reason).Should().Be(("sent", "v1", "v1", false, "sent"));
+        (view.State, view.Version, view.CurrentVersion, view.CanRecord, view.Reason).Should().Be(("sent", ConsentTerm.CurrentVersion, ConsentTerm.CurrentVersion, false, "sent"));
         view.LinkExpiresAt.Should().Be(Now.AddDays(7));
         view.Events.Select(e => $"{e.FromState}>{e.ToState} {e.ActorKind}").Should().Equal("not_requested>sent provider");
 
@@ -421,10 +421,10 @@ public class RecordingConsentServiceTests(SharedAppHostFixture fixture)
         var oldRow = await db.RecordingConsents.AsNoTracking().SingleAsync(c => c.Id == old, Ct);
 
         // Assert
-        (before!.Version, before.CurrentVersion, before.CanRecord).Should().Be(("v0", "v1", false));
+        (before!.Version, before.CurrentVersion, before.CanRecord).Should().Be(("v0", ConsentTerm.CurrentVersion, false));
         notOutdated.Outcome.Should().Be(ConsentOutcome.NotOutdated);
         renewed.Outcome.Should().Be(ConsentOutcome.Ok);
-        (renewed.View!.State, renewed.View.Version).Should().Be(("sent", "v1"));
+        (renewed.View!.State, renewed.View.Version).Should().Be(("sent", ConsentTerm.CurrentVersion));
         renewed.View.Id.Should().NotBe(old);
         (oldRow.State, oldRow.ExpiredReason).Should().Be(("EXPIRED", "new_version"));
         s.Sender.Sent.Last().Subject.Should().Be(ConsentEmails.RequestSubject);

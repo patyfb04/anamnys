@@ -2058,6 +2058,19 @@
       "saved": "Configuração salva.",
       "saveFailed": "Não foi possível salvar."
     },
+    "speech": {
+      "title": "Marcadores de fala",
+      "description": "Medidas numéricas da fala do paciente nas sessões gravadas, comparadas com as sessões anteriores do próprio paciente.",
+      "pauseBefore": "Pausa longa a partir de",
+      "pauseAfter": "segundos",
+      "pauseLabel": "Pausa longa a partir de quantos segundos",
+      "pauseHint": "Entre {{min}} e {{max}} segundos. Vale para as próximas sessões; as sessões já medidas não mudam.",
+      "invalidPause": "Use de {{min}} a {{max}} segundos.",
+      "loadFailed": "Não foi possível carregar a configuração.",
+      "save": "Salvar",
+      "saved": "Configuração salva.",
+      "saveFailed": "Não foi possível salvar."
+    },
     "retention": {
       "title": "Guarda",
       "description": "Defina por quantos anos o prontuário é mantido e após quantos dias uma nota sem assinatura aparece em Conformidade.",
@@ -2411,6 +2424,52 @@
         "abandoned": "Áudio da sessão destruído em {{date}} às {{time}}, sem transcrição."
       },
       "online": "Sessão online"
+    }
+  },
+  "speechMarkers": {
+    "title": "Marcadores de fala",
+    "baseline": "({{baseline}})",
+    "noBaseline": "ainda sem base de comparação",
+    "noAttribution": "sem separação de vozes neste modo",
+    "disclaimer": "Medidas descritivas da fala nesta sessão, comparadas apenas com as sessões anteriores do próprio paciente. Não são um diagnóstico.",
+    "recordDisclaimer": "Medidas descritivas da fala, comparadas apenas com as sessões anteriores do próprio paciente. Não são um diagnóstico.",
+    "tooShort": "Sem marcadores de fala nesta sessão: a gravação teve menos de 5 minutos de fala.",
+    "loadFailed": "Não foi possível carregar os marcadores de fala.",
+    "measure": "Medida",
+    "kinds": {
+      "patient_speech_share": "Tempo de fala do paciente",
+      "long_pause_count": "Pausas longas",
+      "long_pause_seconds": "Tempo em pausas longas",
+      "speech_rate_wpm": "Velocidade da fala",
+      "speech_rate_variation": "Variação da velocidade da fala"
+    },
+    "units": {
+      "patient_speech_share": "% do tempo de fala",
+      "long_pause_count": "pausas por sessão",
+      "long_pause_seconds": "segundos por sessão",
+      "speech_rate_wpm": "palavras por minuto",
+      "speech_rate_variation": "coeficiente de variação"
+    },
+    "places": {
+      "in_person": "Presencial",
+      "online": "Online"
+    },
+    "mean": "Média das últimas 5 ({{place}})",
+    "pointNoAttribution": "Ponto vazado: sem separação de vozes neste modo",
+    "empty": "Nenhuma sessão gravada com marcadores de fala ainda.",
+    "chartLabel": "{{measure}} por sessão, presencial e online",
+    "point": "{{date}}, {{place}}: {{value}}",
+    "recordDescription": "Uma medida por sessão gravada, presencial e online em séries separadas. A linha tracejada é a média das últimas 5 sessões de cada tipo.",
+    "case": {
+      "description": "Último valor de cada medida e a média das sessões anteriores do mesmo tipo (presencial ou online).",
+      "empty": "Nenhuma sessão gravada com marcadores de fala ainda.",
+      "measuredOn": "{{place}}, {{date}}",
+      "direction": {
+        "up": "acima da média anterior",
+        "down": "abaixo da média anterior",
+        "same": "dentro de 10% da média anterior"
+      },
+      "openNote": "Abrir a nota"
     }
   },
   "audioRecorder": {
@@ -3191,11 +3250,10 @@
             ]
           },
           {
-            "name": "Histórico de glosas por motivo",
+            "name": "Histórico de glosas, recurso e taxa de recuperação",
             "plans": [
               "completo"
-            ],
-            "comingSoon": true
+            ]
           }
         ]
       }

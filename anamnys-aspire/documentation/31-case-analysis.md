@@ -155,6 +155,7 @@ mapping mirrors the attendance endpoint). The provider app was checked with buil
 - No practice-wide view: the page is per patient.
 - No export of the analysis.
 - Not exercised in a browser: the page is type-checked and built only.
+- Since F-47a the answer also carries a `speechMarkers` section (latest value, baseline and direction per measure; it ignores `from`/`to`). See chapter 54, section 8.
 
 ---
 

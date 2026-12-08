@@ -106,6 +106,7 @@ assuming that because something is *referenced* in the code, it must *exist*.
 51. Insurer Authorizations (F-21)
 52. Pre-Submission Checks (F-20)
 53. Denial History (F-22)
+54. Speech Markers (F-47a)
 
 ## Building a single PDF from these files
 

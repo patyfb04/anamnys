@@ -51,6 +51,7 @@ public class RetentionPanelMigrationTests(SharedAppHostFixture fixture)
             await RunMigrationAsync(db, "2026-12-02-insurer-authorizations.sql"); // the bootstrap script already includes it
             await RunMigrationAsync(db, "2026-12-02-pre-submission-checks.sql"); // the bootstrap script already includes it
             await RunMigrationAsync(db, "2026-12-03-denial-history.sql"); // the bootstrap script already includes it
+            await RunMigrationAsync(db, "2026-12-04-speech-markers.sql"); // the bootstrap script already includes it
         }
         await using var fresh = await ScratchDatabase.CreateAsync(fixture, Ct, "anamnys-db-script.sql");
         await using (var db = await fresh.OpenAsync(Ct))
@@ -209,7 +210,7 @@ public class RetentionPanelMigrationTests(SharedAppHostFixture fixture)
         await RunMigrationAsync(oldDb, "2026-11-12-structured-intake.sql"); // adds the Intakes trigger; the bootstrap script already includes it
         await RunMigrationAsync(oldDb, "2026-11-16-transient-audio.sql"); // adds the AudioDestructionLogs trigger; the bootstrap script already includes it
         await RunMigrationAsync(oldDb, "2026-11-17-pseudonymization.sql"); // adds the pseudonym secret and token triggers; the bootstrap script already includes it
-        foreach (var file in new[] { "2026-11-19-transcript-source.sql", "2026-11-21-own-room.sql", "2026-11-27-session-marks.sql", "2026-11-28-tiss-guides.sql", "2026-12-02-insurer-authorizations.sql", "2026-12-02-pre-submission-checks.sql", "2026-12-03-denial-history.sql" })
+        foreach (var file in new[] { "2026-11-19-transcript-source.sql", "2026-11-21-own-room.sql", "2026-11-27-session-marks.sql", "2026-11-28-tiss-guides.sql", "2026-12-02-insurer-authorizations.sql", "2026-12-02-pre-submission-checks.sql", "2026-12-03-denial-history.sql", "2026-12-04-speech-markers.sql" })
         {
             await RunMigrationAsync(oldDb, file); // the last adds the PatientPlans and TissGuides triggers; the bootstrap script already includes them
         }

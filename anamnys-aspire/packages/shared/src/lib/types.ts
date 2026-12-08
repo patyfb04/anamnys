@@ -1,3 +1,5 @@
+import type { SpeechDirection, SpeechMarkerKind } from "@anamnys/shared/lib/speechFormat";
+
 // ─── Domain types ─────────────────────────────────────────────────────────────
 
 // Patient records (/api/phi/providers/me/patients). See
@@ -1274,6 +1276,27 @@ export interface CaseAnalysis {
   /** Themes recorded repeatedly and not in the last N signed sessions (whole history, F-12). */
   absences?: AnalysisAbsence[] | null;
   absenceSessions?: number;
+  /** "Marcadores de fala" (F-47a): per kind, the patient's last value with its baseline; numbers only. */
+  speechMarkers?: CaseSpeechMarker[] | null;
+}
+
+/** The patient's own earlier mean (last 5 earlier sessions of the same place); null below 3. */
+export interface SpeechBaseline {
+  mean: number;
+  count: number;
+}
+
+/** One kind in the case analysis: the last value, its baseline and where it stands (null without a baseline). */
+export interface CaseSpeechMarker {
+  kind: SpeechMarkerKind;
+  noteId: string;
+  measuredAt: string;
+  value: number;
+  place: "in_person" | "online";
+  attribution: "channels" | "diarization" | "none";
+  thresholdSeconds: number;
+  baseline: SpeechBaseline | null;
+  direction: SpeechDirection | null;
 }
 
 export interface AnalysisAbsence {
