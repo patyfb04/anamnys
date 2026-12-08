@@ -132,7 +132,7 @@ public class RecordingConsentEdgeTests(SharedAppHostFixture fixture)
 
         // Assert
         text.Should().Contain("JoanaSouza").And.Contain("Responsávellegal").And.Contain("mãe").And.Contain("CaioSilva")
-            .And.Contain(consent.TermSha256!).And.Contain("Versãodotermo:v1");
+            .And.Contain(consent.TermSha256!).And.Contain("Versãodotermo:" + ConsentTerm.CurrentVersion);
     }
 
     [Fact]

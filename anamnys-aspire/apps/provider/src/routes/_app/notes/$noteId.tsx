@@ -26,6 +26,8 @@ import SessionScalesCard from "@/components/scales/SessionScalesCard";
 import IntakeShortcut from "@/components/intake/IntakeShortcut";
 import NoteMarks from "@/components/notes/NoteMarks";
 import { marksKey } from "@anamnys/shared/api/sessionMarks";
+import NoteSpeechMarkers from "@/components/notes/NoteSpeechMarkers";
+import { noteSpeechMarkersKey } from "@anamnys/shared/api/speechMarkers";
 import { intakeKey, intakesKey } from "@/components/intake/intakeModel";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -86,6 +88,10 @@ function NotePage() {
   useEffect(() => {
     if (noteStatus) void queryClient.invalidateQueries({ queryKey: marksKey(noteId) });
   }, [noteStatus, purgedAt, structureStatus, noteId, queryClient]);
+  // The speech markers are written just after ReadyForReview; structureStatus is a dependency too, so an empty answer fetched earlier does not stick.
+  useEffect(() => {
+    if (noteStatus) void queryClient.invalidateQueries({ queryKey: noteSpeechMarkersKey(noteId) });
+  }, [noteStatus, structureStatus, noteId, queryClient]);
   // The transcript's default (open while the sections are still pending) is settled once, when it first appears;
   // afterwards only the provider's toggle and a mark click change it.
   const hasTranscript = !!query.data?.rawTranscript;
@@ -289,6 +295,7 @@ function NotePage() {
               title={note.inputMode === "Text" ? t("noteView.originalText") : t("noteView.transcript")}
             />
           )}
+          {(note.status === "ReadyForReview" || !!note.signedAt) && <NoteSpeechMarkers noteId={noteId} />}
         </div>
 
         <div className="flex flex-col gap-6">

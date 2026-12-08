@@ -75,6 +75,7 @@ public class AnamnysDbContext(DbContextOptions<AnamnysDbContext> options) : DbCo
     public DbSet<PseudonymizationBackfill> PseudonymizationBackfills => Set<PseudonymizationBackfill>();
     public DbSet<RoomSession> RoomSessions => Set<RoomSession>();
     public DbSet<SessionMark> SessionMarks => Set<SessionMark>();
+    public DbSet<SpeechMarker> SpeechMarkers => Set<SpeechMarker>();
     public DbSet<Insurer> Insurers => Set<Insurer>();
     public DbSet<InsurerPrice> InsurerPrices => Set<InsurerPrice>();
     public DbSet<InsurerRule> InsurerRules => Set<InsurerRule>();
@@ -630,6 +631,19 @@ public class AnamnysDbContext(DbContextOptions<AnamnysDbContext> options) : DbCo
             e.HasOne<Provider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Note>().WithMany().HasForeignKey(x => x.NoteId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<ExcerptRef>().WithMany().HasForeignKey(x => x.ExcerptRefId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // F-47a. The database also holds the composite (PatientId, ProviderId) and (NoteId, ProviderId) foreign keys
+        // (SpeechMarkers_Patient_fk, SpeechMarkers_Note_fk) and the unique (NoteId, Kind).
+        modelBuilder.Entity<SpeechMarker>(e =>
+        {
+            e.ToTable("SpeechMarkers");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.NoteId, x.Kind }).IsUnique();
+            e.HasIndex(x => new { x.ProviderId, x.PatientId, x.Place, x.Kind, x.MeasuredAt });
+            e.HasOne<Provider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Note>().WithMany().HasForeignKey(x => x.NoteId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // Billing (design/specs/2026-11-28-tiss-guides-design.md §2). The database holds the composite (…, ProviderId) foreign

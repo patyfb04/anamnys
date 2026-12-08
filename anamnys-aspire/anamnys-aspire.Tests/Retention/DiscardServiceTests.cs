@@ -47,6 +47,7 @@ public class DiscardServiceTests(SharedAppHostFixture fixture)
         """SELECT count(*) FROM "PseudonymTokens" WHERE "PatientId" = @pa""",
         """SELECT count(*) FROM "PatientPseudonymSecrets" WHERE "PatientId" = @pa""",
         """SELECT count(*) FROM "SessionMarks" WHERE "NoteId" = ANY(@notes)""",
+        """SELECT count(*) FROM "SpeechMarkers" WHERE "PatientId" = @pa OR "NoteId" = ANY(@notes)""",
     ];
 
     internal sealed record Record(
@@ -115,6 +116,9 @@ public class DiscardServiceTests(SharedAppHostFixture fixture)
             INSERT INTO "ExcerptRefs" ("Id","ProviderId","SourceType","SourceId","Kind","OffsetStart","OffsetEnd","Quote","DatedAt")
             VALUES (@tx, @p, 'transcript', @n, 'exact', 0, 21, @m, now());
             INSERT INTO "SessionMarks" ("ProviderId","NoteId","RecordingId","AtMs","Label","ExcerptRefId") VALUES (@p, @n, gen_random_uuid(), 30000, @m, @tx);
+            -- A speech marker of the signed note (F-47a): it goes with the note and the patient.
+            INSERT INTO "SpeechMarkers" ("ProviderId","PatientId","NoteId","RecordingSource","Place","Attribution","Kind","Value","PauseThresholdSeconds")
+            VALUES (@p, @pa, @n, 'in_person', 'in_person', 'none', 'long_pause_count', 2, 8);
             """, Ct, ("s", session), ("n", signed), ("m", Marker), ("p", provider), ("pa", patient), ("tx", Guid.NewGuid()));
         // Different hours per patient: one provider's appointments never overlap.
         await s.AddAppointmentAsync(provider, patient, new DateTimeOffset(2020, 1, 1, first == "Ana" ? 15 : 17, 0, 0, TimeSpan.Zero), "attended", Ct);

@@ -141,7 +141,7 @@ public class RecordingConsentEndpointTests(SharedAppHostFixture fixture)
             json.RootElement.GetProperty("state").GetString().Should().Be("none");
             json.RootElement.GetProperty("canRecord").GetBoolean().Should().BeFalse();
             json.RootElement.GetProperty("isMinor").GetBoolean().Should().BeFalse();
-            json.RootElement.GetProperty("currentVersion").GetString().Should().Be("v1");
+            json.RootElement.GetProperty("currentVersion").GetString().Should().Be(ConsentTerm.CurrentVersion);
         }
         stranger.Status.Should().Be(404);
         preview.Status.Should().Be(200);

@@ -517,6 +517,9 @@ GET {{Server_HostAddress}}/api/phi/providers/me/disposal-terms/00000000-0000-000
 ### 200 { available, signedSessions, minimumSessions: 6, sessions: [{ noteId, on, sessionId?, appointmentId? }], themes: [{ termId, code, label, parentId?, active, supersededBy: [{ termId, label }], occurrences: [{ noteId, on, excerptId?, section?, quote? }] }], cooccurrence: [{ a, b, sessions }] }
 ### With fewer than 6 signed notes in the period, available is false and only available, signedSessions and minimumSessions are filled.
 ### F-12 adds absences: [{ termId, code, label, parentId?, recordedIn, spanSessions, firstOn, lastOn, sessionsSince, daysSince, lastOccurrence: { noteId, excerptId?, section?, quote? } }] and absenceSessions (N), always over the patient's whole signed history (not the period), ordered by lastOn; empty when available is false.
+### F-47a adds speechMarkers ("Marcadores de fala"), always, whatever the period and availability: per kind the patient's last measure
+### [{ kind, noteId, measuredAt, value, place, attribution, thresholdSeconds, baseline: { mean, count } | null, direction: "up" | "down" | "same" | null }]
+### (same = within ±10 % of the baseline mean; null without a baseline). Numbers only.
 GET {{Server_HostAddress}}/api/phi/providers/me/patients/00000000-0000-0000-0000-000000000000/analysis?from=2025-10-28&to=2026-10-28
 
 ###
@@ -1498,3 +1501,34 @@ GET {{Server_HostAddress}}/api/phi/denial-reasons?q=carteira&limit=20
 ###   pendingAppeals  [{ denialId, guideId, guideNumber, patientId, patientName, insurerId, insurerName, serviceDate, returnedAt, reasonCode,
 ###                   reasonDescription, amount, appealStatus ("none" | "sent"), appealSentAt }], oldest return first, at most 500.
 GET {{Server_HostAddress}}/api/phi/denials/report?from=2026-11-01&to=2026-11-30&insurerId=00000000-0000-0000-0000-000000000000&procedureCode=50000470
+
+###
+### F-47a speech markers (design/specs/2026-12-04-speech-markers-design.md). Hub /hubs/transcription method
+### SendActivity(recordingId, fromSlot, slots: byte[]) -> { status: accepted | gap | too_long | forbidden | buffer_expired }: the activity
+### timeline of a room / online_capture recording, one byte per 100 ms slot of recorded audio (bit 0 provider, bit 1 patient), batches
+### only forward (a batch starting before the end of the last one is "gap"), at most 4 h of slots; owner only; kept in memory with the
+### audio and destroyed with it.
+###
+### Measures of a note. 200 { items: [{ kind, value, attribution, thresholdSeconds, baseline: { mean, count } | null }], reason }.
+### kind: patient_speech_share (0..1) | long_pause_count | long_pause_seconds | speech_rate_wpm | speech_rate_variation; attribution:
+### channels | none (diarization reserved). baseline: mean of the last 5 earlier sessions of the same patient and place (same threshold
+### for the pause kinds; whole-session rates only against whole-session rates), null below 3. reason (items empty only): "dictation" |
+### "too_short" (less than 5 min of speech) | "none"; null with items. 404 for another provider's note. no-store.
+GET {{Server_HostAddress}}/api/phi/notes/00000000-0000-0000-0000-000000000000/speech-markers
+
+###
+### Series of one kind for the record's chart, oldest first. 200 { items: [{ noteId, measuredAt, value, place: in_person | online,
+### attribution }] }. 400 { code: "invalid_kind" } (missing or unknown kind); 404 for another provider's (or a discarded) patient.
+GET {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-000000000000/speech-markers?kind=long_pause_count
+
+###
+### The provider's long-pause threshold (applies to new sessions; each measure keeps the threshold it used). 200 { pauseSeconds }.
+GET {{Server_HostAddress}}/api/phi/settings/speech
+
+###
+### 200 { pauseSeconds }; 400 { code: "invalid_pause" } outside 3..30 (or a missing value). Audited speech_settings_changed (old and new
+### seconds) when it changes.
+PUT {{Server_HostAddress}}/api/phi/settings/speech
+Content-Type: application/json
+
+{ "pauseSeconds": 10 }

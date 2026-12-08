@@ -9,6 +9,7 @@ import RetentionSettingsSection from "../../../components/settings/RetentionSett
 import TranscriptRetentionSection from "../../../components/settings/TranscriptRetentionSection";
 import PseudonymizationBackfillSection from "../../../components/settings/PseudonymizationBackfillSection";
 import AnalysisSettingsSection from "../../../components/settings/AnalysisSettingsSection";
+import SpeechSettingsSection from "../../../components/settings/SpeechSettingsSection";
 import IntakeTemplatesSection from "../../../components/settings/IntakeTemplatesSection";
 import InsurersSection from "../../../components/billing/InsurersSection";
 import FolderTabs from "../../../components/FolderTabs";
@@ -54,6 +55,7 @@ function SettingsPage() {
             <DocumentSettingsSection />
             <RetentionSettingsSection />
             <TranscriptRetentionSection />
+            <SpeechSettingsSection />
             <PseudonymizationBackfillSection />
             <AnalysisSettingsSection />
             <IntakeTemplatesSection />

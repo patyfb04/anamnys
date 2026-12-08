@@ -142,6 +142,34 @@ public class TranscriptionHubTests(SharedAppHostFixture fixture)
     }
 
     [Fact]
+    public async Task SendActivity_OwnRecordingInOrderThenRepeatedOrUnknown_ReturnsTheAckStatus()
+    {
+        // Arrange: a dictation needs no consent; the timeline is kept with any recording of the provider.
+        using var session = await LoginAsProviderAsync();
+        var providerId = await ProviderIdAsync(session);
+        await using var seed = await PatientSearchSeed.CreateAsync(fixture, Ct);
+        var patient = await seed.AddPatientAsync("Hub", "Atividade", providerId: providerId, cancellationToken: Ct);
+        await using var hub = await ConnectAsync(session, "/hubs/transcription");
+        var recordingId = Guid.NewGuid();
+        await hub.InvokeAsync<JsonElement>("BeginRecording", recordingId, patient, (Guid?)null, "DAP", "pt", "dictation", true, "in_person", Ct);
+
+        // Act
+        var first = await hub.InvokeAsync<JsonElement>("SendActivity", recordingId, 0, new byte[] { 1, 2, 3 }, Ct);
+        var repeated = await hub.InvokeAsync<JsonElement>("SendActivity", recordingId, 0, new byte[] { 1, 2, 3 }, Ct);
+        var tooLong = await hub.InvokeAsync<JsonElement>("SendActivity", recordingId, 4 * 60 * 60 * 10, new byte[] { 1 }, Ct);
+        var unknown = await hub.InvokeAsync<JsonElement>("SendActivity", Guid.NewGuid(), 0, new byte[] { 1 }, Ct);
+        await hub.InvokeAsync<JsonElement>("FinalizeStream", recordingId, Ct);
+        var afterFinalize = await hub.InvokeAsync<JsonElement>("SendActivity", recordingId, 10, new byte[] { 1 }, Ct);
+
+        // Assert
+        first.GetProperty("status").GetString().Should().Be("accepted");
+        repeated.GetProperty("status").GetString().Should().Be("gap");
+        tooLong.GetProperty("status").GetString().Should().Be("too_long");
+        unknown.GetProperty("status").GetString().Should().Be("buffer_expired");
+        afterFinalize.GetProperty("status").GetString().Should().Be("buffer_expired");
+    }
+
+    [Fact]
     public async Task SubscribeToNote_OtherProvidersNote_ReturnsNull()
     {
         using var session = await LoginAsProviderAsync();

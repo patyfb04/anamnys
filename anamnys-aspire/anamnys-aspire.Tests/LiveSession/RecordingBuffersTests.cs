@@ -1,4 +1,5 @@
 using Anamnys.Server.LiveSession;
+using Anamnys.Server.SpeechMarkers;
 using FluentAssertions;
 using Microsoft.Extensions.Time.Testing;
 
@@ -120,5 +121,119 @@ public class RecordingBuffersTests
         buffers.BackingBytes(idle).Should().BeNull();
         buffers.Peek(idle, Provider).Should().BeNull();
         buffers.Peek(active, Provider).Should().NotBeNull();
+    }
+
+    [Fact]
+    public void AppendActivity_InOrderBatches_TakeHandsOverTheCoveredSlotsAndClearsTheLiveCopy()
+    {
+        // Arrange
+        var buffers = new RecordingBuffers(new FakeTimeProvider(Start));
+        var id = Guid.NewGuid();
+        buffers.Begin(id, Meta(Provider));
+
+        // Act
+        var first = buffers.AppendActivity(id, Provider, 0, [1, 2, 3]);
+        var jump = buffers.AppendActivity(id, Provider, 5, [0xFE]);
+        var live = buffers.ActivityBytes(id)!;
+        var taken = buffers.Take(id, Provider);
+
+        // Assert
+        first.Should().Be(ActivityStatus.Accepted);
+        jump.Should().Be(ActivityStatus.Accepted);
+        taken!.Activity.Should().Equal(0x81, 0x82, 0x83, 0x00, 0x00, 0x82);
+        live.Should().OnlyContain(b => b == 0);
+    }
+
+    [Fact]
+    public void AppendActivity_OverlappingOrEarlierBatch_IsAGapAndChangesNothing()
+    {
+        // Arrange
+        var buffers = new RecordingBuffers(new FakeTimeProvider(Start));
+        var id = Guid.NewGuid();
+        buffers.Begin(id, Meta(Provider));
+        buffers.AppendActivity(id, Provider, 10, [1, 1]);
+
+        // Act
+        var repeated = buffers.AppendActivity(id, Provider, 10, [2, 2]);
+        var overlapping = buffers.AppendActivity(id, Provider, 11, [2]);
+        var earlier = buffers.AppendActivity(id, Provider, 0, [2]);
+        var next = buffers.AppendActivity(id, Provider, 12, [2]);
+
+        // Assert
+        new[] { repeated, overlapping, earlier }.Should().OnlyContain(s => s == ActivityStatus.Gap);
+        next.Should().Be(ActivityStatus.Accepted);
+        buffers.Take(id, Provider)!.Activity![10..].Should().Equal(0x81, 0x81, 0x82);
+    }
+
+    [Fact]
+    public void AppendActivity_BeyondFourHours_IsTooLong()
+    {
+        // Arrange
+        var buffers = new RecordingBuffers(new FakeTimeProvider(Start));
+        var id = Guid.NewGuid();
+        buffers.Begin(id, Meta(Provider));
+
+        // Act
+        var last = buffers.AppendActivity(id, Provider, ActivitySlots.MaxSlots - 1, [1]);
+        var beyond = buffers.AppendActivity(id, Provider, ActivitySlots.MaxSlots, [1]);
+
+        // Assert
+        last.Should().Be(ActivityStatus.Accepted);
+        beyond.Should().Be(ActivityStatus.TooLong);
+    }
+
+    [Fact]
+    public void AppendActivity_OtherProviderOrUnknownRecording_IsForbiddenOrExpired()
+    {
+        // Arrange
+        var buffers = new RecordingBuffers(new FakeTimeProvider(Start));
+        var id = Guid.NewGuid();
+        buffers.Begin(id, Meta(Provider));
+
+        // Act
+        var foreign = buffers.AppendActivity(id, Other, 0, [1]);
+        var unknown = buffers.AppendActivity(Guid.NewGuid(), Provider, 0, [1]);
+
+        // Assert
+        foreign.Should().Be(ActivityStatus.Forbidden);
+        unknown.Should().Be(ActivityStatus.Expired);
+        buffers.ActivityBytes(id).Should().BeNull();
+    }
+
+    [Fact]
+    public void SweepExpired_IdleRecordingWithATimeline_ClearsTheTimelineWithTheAudio()
+    {
+        // Arrange
+        var clock = new FakeTimeProvider(Start);
+        var buffers = new RecordingBuffers(clock);
+        var id = Guid.NewGuid();
+        buffers.Begin(id, Meta(Provider));
+        buffers.AppendActivity(id, Provider, 0, [1, 2, 3]);
+        var live = buffers.ActivityBytes(id)!;
+        clock.Advance(TimeSpan.FromMinutes(11));
+
+        // Act
+        buffers.SweepExpired();
+
+        // Assert
+        live.Should().OnlyContain(b => b == 0);
+        buffers.ActivityBytes(id).Should().BeNull();
+    }
+
+    [Fact]
+    public void Discard_TakenRecordingWithATimeline_ClearsIt()
+    {
+        // Arrange
+        var buffers = new RecordingBuffers(new FakeTimeProvider(Start));
+        var id = Guid.NewGuid();
+        buffers.Begin(id, Meta(Provider));
+        buffers.AppendActivity(id, Provider, 0, [1, 2]);
+        var taken = buffers.Take(id, Provider)!;
+
+        // Act
+        taken.Discard();
+
+        // Assert
+        taken.Activity.Should().OnlyContain(b => b == 0);
     }
 }

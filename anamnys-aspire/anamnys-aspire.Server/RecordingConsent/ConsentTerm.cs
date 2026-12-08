@@ -27,8 +27,8 @@ public sealed record ConsentTermData(
 // here; the provider controls only the optional "Observações do profissional" paragraph.
 public static class ConsentTerm
 {
-    public const string CurrentVersion = "v1";
-    public static readonly IReadOnlyList<string> Versions = [CurrentVersion];
+    public const string CurrentVersion = "v2";
+    public static readonly IReadOnlyList<string> Versions = ["v1", CurrentVersion];
 
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
     private static readonly TimeZoneInfo Practice = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
@@ -37,7 +37,8 @@ public static class ConsentTerm
 
     public static string Render(string version, ConsentTermData d) => version switch
     {
-        "v1" => RenderV1(d),
+        "v1" => RenderTerm(d, "v1"),
+        "v2" => RenderTerm(d, "v2"),
         _ => throw new ArgumentOutOfRangeException(nameof(version), version, "Unknown consent term version."),
     };
 
@@ -56,7 +57,8 @@ public static class ConsentTerm
     public static string LocalDateTime(DateTimeOffset at) =>
         TimeZoneInfo.ConvertTime(at, Practice).ToString("dd/MM/yyyy 'às' HH:mm", PtBr);
 
-    private static string RenderV1(ConsentTermData d)
+    // v2 (F-47a, design/specs/2026-12-04-speech-markers-design.md §8) is v1 plus one sentence in clause 3; a v1 text stays exactly as it was.
+    private static string RenderTerm(ConsentTermData d, string version)
     {
         var sb = new StringBuilder();
         var signature = d.Signature;
@@ -65,8 +67,8 @@ public static class ConsentTerm
             : d.PatientBirthDate is { } born ? $"nascido(a) em {born.ToString("dd/MM/yyyy", PtBr)}" : "data de nascimento não informada";
 
         sb.AppendLine(Title);
-        // The literal version of this template: a v1 text stays "v1" whatever CurrentVersion becomes.
-        sb.AppendLine("Versão do termo: v1");
+        // The literal version of the template: a v1 text stays "v1" whatever CurrentVersion becomes.
+        sb.AppendLine($"Versão do termo: {version}");
         sb.AppendLine();
 
         sb.AppendLine("1. Partes");
@@ -82,7 +84,8 @@ public static class ConsentTerm
             "O áudio das sessões é gravado somente para que o(a) profissional transcreva o conteúdo e redija o registro clínico "
             + "(prontuário) da sessão. O(A) profissional revisa e assina cada registro. A gravação não é usada para nenhuma outra finalidade.");
         Clause(sb, "3. O que é gravado",
-            "Somente o áudio das sessões, presenciais ou online. Não há gravação de vídeo nem de tela.");
+            "Somente o áudio das sessões, presenciais ou online. Não há gravação de vídeo nem de tela."
+            + (version == "v1" ? "" : " " + SpeechMeasuresSentence));
         Clause(sb, "4. Processamento",
             "A transcrição é feita no próprio servidor do Anamnys. Nenhum serviço externo de inteligência artificial recebe o áudio ou o texto.");
         Clause(sb, "5. Destruição do áudio",
@@ -116,6 +119,11 @@ public static class ConsentTerm
         }
         return sb.ToString().Replace("\r\n", "\n").TrimEnd() + "\n";
     }
+
+    // The sentence v2 adds to clause 3 ("o que é captado"): markers are produced whatever the version signed.
+    public const string SpeechMeasuresSentence =
+        "Do áudio também são extraídas medidas numéricas da fala, como tempo de fala, pausas e velocidade, usadas apenas para "
+        + "acompanhamento clínico; o áudio continua sendo destruído logo após a transcrição.";
 
     private static string PatientLine(string name, string birth) => $"Paciente: {name}, {birth}.";
 

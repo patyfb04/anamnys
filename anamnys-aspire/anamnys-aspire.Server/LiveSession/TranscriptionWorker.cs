@@ -70,6 +70,11 @@ public sealed class TranscriptionWorker(
         finally
         {
             job.Audio.Destroy();
+            // F-47a: the activity timeline goes with the audio (ProcessAsync clears it too).
+            if (job.Activity is not null)
+            {
+                Array.Clear(job.Activity);
+            }
         }
 
         if (!recorded)

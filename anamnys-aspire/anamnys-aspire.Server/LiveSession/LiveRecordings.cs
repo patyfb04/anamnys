@@ -176,7 +176,7 @@ public static class LiveRecordings
                 await db.SaveChangesAsync(write);
                 await tx.CommitAsync(write);
             });
-            queue.Enqueue(new TranscriptionJob(noteId, providerId, meta.Language, taken.Audio, recordingId, meta));
+            queue.Enqueue(new TranscriptionJob(noteId, providerId, meta.Language, taken.Audio, recordingId, meta, taken.Activity));
             return new FinalizeResult(FinalizeStatus.Ok, noteId);
         }
         catch

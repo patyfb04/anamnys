@@ -469,3 +469,5 @@ Limits and known gaps (full list in `design/gaps/2026-10-03-patient-flows-gaps.m
   destruction row (`abandoned`/`failed`, then its final row); no keep-alive is sent. A finalize ack lost across a
   reconnect that is never retried ends with `abandoned` next to `transcribed`.
 - Browser behaviour is verified only by the user's manual checks; the migration is not yet applied to the dev database.
+- Speech markers (F-47a) add a browser activity timeline next to the audio and a voice-activity pass before the samples are zeroed; both follow the
+  guarantees of section 2 (the timeline is zeroed with the job). See chapter 54, section 5.

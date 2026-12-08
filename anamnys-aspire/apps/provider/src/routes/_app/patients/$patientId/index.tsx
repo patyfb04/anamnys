@@ -30,6 +30,7 @@ import DetailCard from "@/components/patients/detail/DetailCard";
 import FolderTabs from "@/components/FolderTabs";
 import { DiagnosesCard, MedicationsCard, ObjectivesCard } from "@/components/patients/detail/ClinicalCards";
 import ScalesCard from "@/components/scales/ScalesCard";
+import SpeechMarkersCard from "@/components/speechMarkers/SpeechMarkersCard";
 import AttendanceCard from "@/components/attendance/AttendanceCard";
 import PatientSeriesCard from "@/components/calendar/PatientSeriesCard";
 import TimelineCard from "@/components/timeline/TimelineCard";
@@ -304,6 +305,7 @@ function PatientDetailPage() {
           <RecordingConsentCard patientId={patientId} readOnly={archived} />
           {/* Full width: each instrument's series gets its own column inside the card. */}
           <ScalesCard patientId={patientId} readOnly={archived} />
+          <SpeechMarkersCard patientId={patientId} />
           <DeclaredFactsCard patientId={patientId} />
         </>
       )}

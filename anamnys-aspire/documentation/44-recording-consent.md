@@ -38,7 +38,7 @@ transcript as source (F-28).
 | Identity | The link goes to the patient's contact e-mail. The signer types the patient's date of birth (must match the record) and their full name as signature. Recorded: date-time, term version, SHA-256 of the signed text, "date of birth matched". No IP. One-time link, 7 days, resendable. |
 | Minors (under 18 today) | The guardian signs through the link with name and relationship. The minor's assent is recorded by the provider (date + optional note). Capture needs both. |
 | Validity | Until revoked, while the patient is in care. Expires on archiving (discharge), when a patient who signed as a minor turns 18, or when the provider asks again after a new term version. |
-| Term text | Fixed, versioned Anamnys text (`v1`) with every mandatory clause; names, council registration (CRP, or CREFITO for a physiotherapist) and dates filled in; one optional "Observações do profissional" paragraph. |
+| Term text | Fixed, versioned Anamnys text (`v1` and `v2`; `v2` is current) with every mandatory clause; names, council registration (CRP, or CREFITO for a physiotherapist) and dates filled in; one optional "Observações do profissional" paragraph. |
 | What is gated | Sessão ao vivo has two modes: "Gravar a sessão" (valid consent, refused by the server otherwise) and "Ditar resumo (só eu falo)" (free, after the provider confirms the patient is not being recorded; audited). |
 | Revocation | By the patient through the revocation link (date of birth asked again), or recorded by the provider (optional reason). Future recordings blocked at once; signed notes untouched; bell notice when the patient revoked. |
 | Signed copy (differs from the spec) | `EmailMessage` has no attachments and the PDF holds the date of birth, so the signed-copy e-mail **links to the revocation page**, which shows the signed term (date of birth masked) and its hash, and takes the revocation. The PDF stays in the private bucket (provider download only). |
@@ -76,8 +76,8 @@ No trigger is added.
 
 ## 4. The term
 
-`ConsentTerm.Render(version, data)` builds the Portuguese text from the versioned template `v1` in code (`RenderV1`
-prints the literal `Versão do termo: v1`, not the current version). Mandatory clauses, with no provider control over
+`ConsentTerm.Render(version, data)` builds the Portuguese text from the versioned template in code (`RenderTerm(data, version)`;
+it prints the literal version of the template it renders, not the current version). Mandatory clauses, with no provider control over
 them: parties (patient name and date of birth; guardian name and relationship for a minor, filled at signing; provider
 name, council type, number and region), purpose (audio recorded only so the provider can transcribe it and draft the clinical
 record; the provider reviews and signs every note), what is captured (audio only), processing (transcription on
@@ -93,6 +93,9 @@ Since 2026-12-01 (chapter 50): the provider line reads "psicólogo(a), CRP núme
 clause 6 (the retention period) ends with "o Conselho Federal de Psicologia)." for a CRP provider (unchanged) and with "as
 normas do Conselho Federal de Fisioterapia e Terapia Ocupacional (COFFITO))." for a CREFITO provider (user decision
 2026-11-29, no resolution number). Terms already sent or signed keep their stored text and hash.
+
+Since 2026-12-05 (F-47a, chapter 54): the current version is `v2`, which adds one sentence to clause 3, "O que é gravado", saying that numeric
+measures of speech are extracted from the audio; `v1` still renders as before. Existing `v1` consents show "Nova versão do termo" (renewal offered) but recording is not blocked: a signed `v1` keeps `canRecord`. The version does not gate the measures. See chapter 54, section 9.
 
 How the signed text is built:
 
