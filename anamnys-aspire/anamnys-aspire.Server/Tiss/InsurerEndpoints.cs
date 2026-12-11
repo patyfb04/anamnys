@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Data.Entities;
 using Anamnys.Server.Patients;
@@ -26,7 +27,8 @@ public static class InsurerEndpoints
         insurers.MapGet("", async (HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ListAsync(http, db, providerId, ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .NoReadLog("settings");
 
         insurers.MapPost("", async (InsurerRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
@@ -51,7 +53,8 @@ public static class InsurerEndpoints
         insurers.MapGet("{id:guid}/prices", async (Guid id, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await GetPricesAsync(http, db, providerId, id, ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .NoReadLog("settings");
 
         insurers.MapPut("{id:guid}/prices", async (Guid id, PricesRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId

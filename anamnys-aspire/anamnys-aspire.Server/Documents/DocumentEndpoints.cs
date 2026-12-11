@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Data.Entities;
 using Anamnys.Server.Notes;
@@ -88,7 +89,7 @@ public static class DocumentEndpoints
                 })
                 .ToList();
             return Results.Ok(kinds);
-        });
+        }).NoReadLog("catalog");
 
         phi.MapGet("providers/me/document-settings", async (HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {
@@ -98,7 +99,7 @@ public static class DocumentEndpoints
             }
             var mode = await db.Providers.AsNoTracking().Where(p => p.Id == providerId).Select(p => p.DocumentCheckMode).SingleAsync(ct);
             return Results.Ok(new { documentCheckMode = mode });
-        });
+        }).NoReadLog("settings");
 
         phi.MapPut("providers/me/document-settings", async (DocumentSettingsRequest request, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {
@@ -125,7 +126,7 @@ public static class DocumentEndpoints
             }
             var list = await ClinicalDocumentService.ListAsync(db, providerId, patientId, ct);
             return list is null ? Results.NotFound() : Results.Ok(list);
-        });
+        }).LogsRead("document");
 
         phi.MapPost("providers/me/patients/{patientId:guid}/documents", async (Guid patientId, CreateDocumentRequest request, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {
@@ -152,7 +153,7 @@ public static class DocumentEndpoints
             return errors.Count > 0
                 ? Results.ValidationProblem(errors)
                 : Results.Ok(await DocumentList.SearchAsync(db, providerId, request, ct));
-        });
+        }).NoReadLog("list");
 
         documents.MapGet("{documentId:guid}",async (Guid documentId, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {
@@ -161,8 +162,12 @@ public static class DocumentEndpoints
                 return Results.Unauthorized();
             }
             var detail = await ClinicalDocumentService.GetAsync(db, providerId, documentId, ct);
+            if (detail is not null)
+            {
+                http.ReadOf(detail.PatientId, documentId);
+            }
             return detail is null ? Results.NotFound() : Results.Ok(detail);
-        });
+        }).LogsRead("document");
 
         documents.MapPut("{documentId:guid}", async (Guid documentId, SaveDocumentRequest request, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {
@@ -216,6 +221,10 @@ public static class DocumentEndpoints
                 return Results.Unauthorized();
             }
             var result = await DocumentExport.ExportAsync(db, store, providerId, documentId, DateTimeOffset.UtcNow, ct);
+            if (result.PatientId is { } patientId)
+            {
+                http.ReadOf(patientId, documentId);
+            }
             return result.Outcome switch
             {
                 ExportOutcome.Ok => Results.Ok(new { url = result.Url, expiresAt = result.ExpiresAt }),
@@ -224,7 +233,7 @@ public static class DocumentEndpoints
                 _ => Results.Json(new { message = "Armazenamento indisponível. Tente de novo em instantes.", code = "storage_unavailable" },
                     statusCode: StatusCodes.Status503ServiceUnavailable),
             };
-        });
+        }).LogsRead("export");
     }
 
     private static IResult ToResult(DocumentResult result) => result.Outcome switch

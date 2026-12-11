@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 
@@ -15,7 +16,8 @@ public static class AvailabilityEndpoints
         me.MapGet("availability", async (HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await GetAvailabilityAsync(http, db, providerId, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .NoReadLog("settings");
 
         me.MapPut("availability", async (
             SaveAvailabilityRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
@@ -32,7 +34,8 @@ public static class AvailabilityEndpoints
         me.MapGet("holiday-settings", async (HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await GetHolidaySettingsAsync(http, db, providerId, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .NoReadLog("settings");
 
         me.MapPut("holiday-settings", async (
             SaveHolidaySettingsRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
@@ -44,7 +47,8 @@ public static class AvailabilityEndpoints
             DateTimeOffset? from, DateTimeOffset? to, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ListBlocksAsync(http, db, providerId, from, to, ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .NoReadLog("settings");
 
         me.MapPost("blocks/preview", async (BlockRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
@@ -67,7 +71,8 @@ public static class AvailabilityEndpoints
             string? from, string? to, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await OverlayAsync(http, db, providerId, from, to, ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .NoReadLog("list");
     }
 
     internal static async Task<IResult> GetAvailabilityAsync(

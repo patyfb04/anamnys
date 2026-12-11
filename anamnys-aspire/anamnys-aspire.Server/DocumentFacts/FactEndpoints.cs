@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.DocumentReading;
 using Anamnys.Server.NoteStructuring;
@@ -42,10 +43,11 @@ public static class FactEndpoints
             {
                 return Results.Unauthorized();
             }
+            http.ReadOf(ReadSubject.ExternalDocument, id);
             return await FactService.ListAsync(db, providerId, id, queue.IsBusy(id), ct) is { } view
                 ? Results.Ok(view)
                 : Results.NotFound();
-        });
+        }).LogsRead("facts");
 
         group.MapPost("external-documents/{id:guid}/facts/{factId:guid}/confirm", async (
             Guid id, Guid factId, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
@@ -99,7 +101,7 @@ public static class FactEndpoints
             return await FactService.DeclaredForPatientAsync(db, providerId, patientId, ct) is { } facts
                 ? Results.Ok(facts)
                 : Results.NotFound();
-        });
+        }).LogsRead("facts");
     }
 
     private static IResult Result(FactOutcome outcome) => outcome switch

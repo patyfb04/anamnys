@@ -10,6 +10,7 @@ import { inputClass } from "@/components/patients/FormField";
 import { useAppointmentMutations, useSeriesMutations, useSeriesQuery } from "@/hooks/useAppointments";
 import RoomLinkActions from "@/components/live-session/room/RoomLinkActions";
 import { useRoomSettings } from "@/components/live-session/room/roomQueries";
+import AppointmentHistorySection from "@/components/accessLog/AppointmentHistorySection";
 import { PRACTICE_ZONE, formatDate, formatTime, formatTimeWithDate, todayIn, zonedParts } from "./calendarTime";
 import { seriesErrorMessage } from "./series";
 import { NEXT_STATUSES, STATUS_STYLE } from "./status";
@@ -214,6 +215,8 @@ export default function AppointmentDetailsModal({ appointment: a, onClose, onEdi
             )}
           </div>
         )}
+
+        <AppointmentHistorySection appointmentId={a.id} />
       </div>
     </Modal>
   );

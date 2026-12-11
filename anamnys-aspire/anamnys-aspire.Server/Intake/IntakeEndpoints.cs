@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 
@@ -15,12 +16,14 @@ public static class IntakeEndpoints
         me.MapGet("intake-templates", async (HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ListTemplatesAsync(http, db, providerId, ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .NoReadLog("settings");
 
         me.MapGet("intake-templates/{id:guid}", async (Guid id, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await GetTemplateAsync(http, db, providerId, id, ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .NoReadLog("settings");
 
         me.MapPost("intake-templates/{id:guid}/adapt", async (
             Guid id, AdaptIntakeTemplateRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
@@ -48,7 +51,8 @@ public static class IntakeEndpoints
         me.MapGet("patients/{patientId:guid}/intakes", async (Guid patientId, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ListAsync(http, db, providerId, patientId, ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .LogsRead("intake");
 
         me.MapPost("patients/{patientId:guid}/intakes", async (
             Guid patientId, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
@@ -59,7 +63,8 @@ public static class IntakeEndpoints
         me.MapGet("intakes/{id:guid}", async (Guid id, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await GetAsync(http, db, providerId, id, ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .LogsRead("intake");
 
         me.MapPut("intakes/{id:guid}/answers", async (
             Guid id, List<IntakeAnswerInput?>? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
@@ -85,7 +90,8 @@ public static class IntakeEndpoints
         me.MapGet("intakes/{id:guid}/transfers", async (Guid id, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ListTransfersAsync(http, db, providerId, id, ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .LogsRead("intake");
 
         me.MapPost("intakes/{id:guid}/transfers/{transferId:guid}/confirm", async (
             Guid id, Guid transferId, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
@@ -184,6 +190,7 @@ public static class IntakeEndpoints
 
     internal static async Task<IResult> GetAsync(HttpContext http, AnamnysDbContext db, Guid providerId, Guid id, CancellationToken ct)
     {
+        http.ReadOf(ReadSubject.Intake, id);
         NoStore(http);
         return await IntakeService.GetAsync(db, providerId, id, ct) is { } intake ? Results.Ok(intake) : Results.NotFound();
     }
@@ -231,6 +238,7 @@ public static class IntakeEndpoints
 
     internal static async Task<IResult> ListTransfersAsync(HttpContext http, AnamnysDbContext db, Guid providerId, Guid id, CancellationToken ct)
     {
+        http.ReadOf(ReadSubject.Intake, id);
         NoStore(http);
         return await IntakeTransfers.ListAsync(db, providerId, id, ct) is { } list ? Results.Ok(list) : Results.NotFound();
     }

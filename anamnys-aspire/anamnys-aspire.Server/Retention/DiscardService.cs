@@ -317,6 +317,10 @@ public static class DiscardService
         // the term: they are not clinical content. The patient row is already locked for this provider above.
         await db.Database.ExecuteSqlAsync($"""DELETE FROM "PseudonymTokens" WHERE "PatientId" = {p}""", ct);
         await db.Database.ExecuteSqlAsync($"""DELETE FROM "PatientPseudonymSecrets" WHERE "PatientId" = {p}""", ct);
+        // S-2: the access log and the appointment history live as long as the record (design/specs/2026-12-06-phi-read-logging-design.md
+        // §8). The patient row is kept, so its cascade does not reach them. Not counted in the term: ids, kinds and times, not content.
+        await db.Database.ExecuteSqlAsync($"""DELETE FROM "AccessLogs" WHERE "PatientId" = {p} AND "ProviderId" = {v}""", ct);
+        await db.Database.ExecuteSqlAsync($"""DELETE FROM "AppointmentHistory" WHERE "PatientId" = {p} AND "ProviderId" = {v}""", ct);
         await Run("clinicalDocuments", $"""DELETE FROM "ClinicalDocuments" WHERE "PatientId" = {p} AND "ProviderId" = {v}""");
         await Run("notes", $"""DELETE FROM "Notes" WHERE "PatientId" = {p} AND "ProviderId" = {v}""");
         await Run("medications", $"""DELETE FROM "MedicationEntries" WHERE "PatientId" = {p}""");

@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 
@@ -17,8 +18,9 @@ public static class SpeechMarkerEndpoints
             {
                 return Results.Unauthorized();
             }
+            http.ReadOf(ReadSubject.Note, noteId);
             return Send(NoteResponse(await SpeechMarkerQueries.ForNoteAsync(db, providerId, noteId, ct)));
-        });
+        }).LogsRead("speech_markers");
 
         phi.MapGet("patients/{patientId:guid}/speech-markers", async (
             Guid patientId, string? kind, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
@@ -33,7 +35,7 @@ public static class SpeechMarkerEndpoints
                 return Send(InvalidKind);
             }
             return Send(SeriesResponse(await SpeechMarkerQueries.ForPatientAsync(db, providerId, patientId, kind!, ct)));
-        });
+        }).LogsRead("speech_markers");
 
         phi.MapGet("settings/speech", async (HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {
@@ -43,7 +45,7 @@ public static class SpeechMarkerEndpoints
                 return Results.Unauthorized();
             }
             return Send(SettingsResponse(await SpeechMarkerService.PauseSecondsAsync(db, providerId, ct)));
-        });
+        }).NoReadLog("settings");
 
         phi.MapPut("settings/speech", async (HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
         {

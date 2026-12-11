@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Availability;
 using Anamnys.Server.Data;
 using Anamnys.Server.Data.Entities;
@@ -29,20 +30,23 @@ public static class AuthorizationEndpoints
             string? status, Guid? insurerId, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ListAllAsync(http, db, providerId, status, insurerId, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .NoReadLog("list");
 
         var group = phi.MapGroup("patients/{patientId:guid}/authorizations");
 
         group.MapGet("", async (Guid patientId, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ListAsync(http, db, providerId, patientId, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .LogsRead("authorizations");
 
         group.MapGet("forecast", async (
             Guid patientId, string? from, string? to, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ForecastAsync(http, db, providerId, patientId, from, to, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .LogsRead("authorizations");
 
         group.MapPost("", async (
             Guid patientId, AuthorizationRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>

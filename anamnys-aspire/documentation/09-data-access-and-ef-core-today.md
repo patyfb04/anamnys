@@ -33,6 +33,11 @@ This is not a coincidence — this project's EF Core model was built to exactly 
 identity needed, and no further, following the "phase 1 includes the data layer" decision
 that design document made explicitly.
 
+(Update 2026-12-07, S-2: `AccessLogs` is no longer break-glass only. It is now written for every provider read of
+patient data, with new columns `PatientId`, `Resource`, `ResourceId`, `WindowStart`, `Count` and `LastAt`, one row per
+provider, actor, patient, item and 15-minute window; a new `AppointmentHistory` table records every appointment change.
+See Chapter 55.)
+
 `OnModelCreating` configures each entity's table name, primary key, and indexes:
 
 ```csharp
@@ -54,7 +59,8 @@ their emails are unique too (for `PatientAccounts`, case-insensitively, on `lowe
 `PatientAccount` by a nullable `AccountId` (`ON DELETE SET NULL`, unique together with
 `ProviderId`). `BreakGlassGrants` and `AccessLogs` get non-unique indexes on
 their respective foreign-key-shaped columns (`StaffId`/`ProviderId`, and `ProviderId`
-respectively) — supporting lookups, not uniqueness constraints.
+respectively) — supporting lookups, not uniqueness constraints. (Since S-2, `AccessLogs` also has a unique key on
+provider, actor, patient, resource, item and window, and a `(ProviderId, PatientId, LastAt)` read index; see Chapter 55.)
 
 ### A concrete example of "the schema knows more than the model"
 

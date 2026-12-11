@@ -7,7 +7,8 @@ namespace Anamnys.Server.Notes;
 
 public enum ExportOutcome { Ok, NotFound, NotSigned, StorageUnavailable }
 
-public sealed record ExportResult(ExportOutcome Outcome, Uri? Url, DateTimeOffset? ExpiresAt);
+// PatientId: the exported note's patient (S-2 read log), set with Ok.
+public sealed record ExportResult(ExportOutcome Outcome, Uri? Url, DateTimeOffset? ExpiresAt, Guid? PatientId = null);
 
 // PDF export of a signed note (design/specs/2026-10-17-note-pdf-export-design.md §5.3): generated and
 // stored on the first export, only presigned afterwards.
@@ -21,6 +22,7 @@ public static class NoteExport
         var outcome = ExportOutcome.NotFound;
         string? key = null;
         string? fileName = null;
+        Guid? patientId = null;
         var strategy = db.Database.CreateExecutionStrategy();
         await strategy.ExecuteAsync(async () =>
         {
@@ -40,6 +42,7 @@ public static class NoteExport
                 return;
             }
             fileName = NotePdfModel.FileNameFor(note.Id);
+            patientId = note.PatientId;
 
             if (note.PdfObjectKey is null)
             {
@@ -80,7 +83,7 @@ public static class NoteExport
         });
 
         return outcome == ExportOutcome.Ok
-            ? new ExportResult(outcome, store.PresignGet(key!, fileName!, LinkLifetime), now + LinkLifetime)
+            ? new ExportResult(outcome, store.PresignGet(key!, fileName!, LinkLifetime), now + LinkLifetime, patientId)
             : new ExportResult(outcome, null, null);
     }
 }

@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 
@@ -16,8 +17,12 @@ public static class ExcerptEndpoints
                 return Results.Unauthorized();
             }
             var passage = await ExcerptService.GetPassageAsync(db, providerId, id, ct);
+            if (passage is not null)
+            {
+                http.ReadOf(passage.PatientId, id);
+            }
             return passage is null ? Results.NotFound() : Results.Ok(PassageBody(passage));
-        });
+        }).LogsRead("excerpt");
     }
 
     internal static void NoStore(HttpContext http) => http.Response.Headers.CacheControl = "no-store";

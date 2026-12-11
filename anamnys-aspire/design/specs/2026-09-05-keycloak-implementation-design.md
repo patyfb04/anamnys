@@ -269,6 +269,8 @@ credential, and Keycloak has no opinion about it.
 
 `AccessLogs` stays exactly as written — its `ActorType` check already admits `'staff'`, and
 its `TicketRef` / `AuthorizedAt` columns are the break-glass record. No amendment needed.
+(Update 2026-12-07: `AccessLogs` is now also written for provider reads, with extra columns for patient, resource and
+15-minute window; see chapter 55. The break-glass columns are unchanged and no break-glass endpoint writes yet.)
 
 ### Identity resolution
 

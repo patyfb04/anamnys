@@ -19,6 +19,7 @@ public static class DocumentExport
         var outcome = ExportOutcome.NotFound;
         string? key = null;
         string? fileName = null;
+        Guid? patientId = null;
         var strategy = db.Database.CreateExecutionStrategy();
         await strategy.ExecuteAsync(async () =>
         {
@@ -38,6 +39,7 @@ public static class DocumentExport
                 return;
             }
             fileName = DocumentPdfModel.FileNameFor(document.Id);
+            patientId = document.PatientId;
 
             if (document.PdfObjectKey is null)
             {
@@ -78,7 +80,7 @@ public static class DocumentExport
         });
 
         return outcome == ExportOutcome.Ok
-            ? new ExportResult(outcome, store.PresignGet(key!, fileName!, LinkLifetime), now + LinkLifetime)
+            ? new ExportResult(outcome, store.PresignGet(key!, fileName!, LinkLifetime), now + LinkLifetime, patientId)
             : new ExportResult(outcome, null, null);
     }
 }

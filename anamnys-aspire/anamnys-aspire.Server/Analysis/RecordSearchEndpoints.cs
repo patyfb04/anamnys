@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 
@@ -25,6 +26,6 @@ public static class RecordSearchEndpoints
             return await RecordSearchQuery.ExecuteAsync(db, providerId, patientId, request.Question!, request.From, request.To, ct, request.Page ?? 1) is { } result
                 ? Results.Ok(result)
                 : Results.NotFound();
-        });
+        }).LogsRead("record");
     }
 }

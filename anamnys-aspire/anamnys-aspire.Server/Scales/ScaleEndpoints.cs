@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 
@@ -14,7 +15,7 @@ public static class ScaleEndpoints
                 return Results.Unauthorized();
             }
             return Results.Ok(await ScaleCatalog.ListAsync(db, providerId, ct));
-        });
+        }).NoReadLog("catalog");
 
         phi.MapPost("providers/me/instruments/{id:guid}/opt-in", async (Guid id, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {
@@ -37,9 +38,10 @@ public static class ScaleEndpoints
             {
                 return Results.Unauthorized();
             }
+            http.ReadOf(id);
             var series = await ScaleRecording.SeriesAsync(db, providerId, id, sessionId, ct);
             return series is null ? Results.NotFound() : Results.Ok(series);
-        });
+        }).LogsRead("scales");
 
         phi.MapPost("providers/me/patients/{id:guid}/scales", async (Guid id, RecordScaleRequest request, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {

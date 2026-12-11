@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 
@@ -20,7 +21,7 @@ public static class TranscriptRetentionEndpoints
             }
             NoStore(http);
             return await TranscriptRetention.GetAsync(db, providerId, clock.GetUtcNow(), ct) is { } dto ? Results.Ok(dto) : Results.NotFound();
-        });
+        }).NoReadLog("settings");
 
         group.MapPut("transcript-retention", async (HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
         {

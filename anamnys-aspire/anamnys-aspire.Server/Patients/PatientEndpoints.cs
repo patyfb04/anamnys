@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Auth;
 using Anamnys.Server.Data;
 using Microsoft.AspNetCore.Authentication;
@@ -31,6 +32,6 @@ public static class PatientEndpoints
 
             var response = await PatientSearchQuery.ExecuteAsync(db, providerId, DateTimeOffset.UtcNow, request, cancellationToken);
             return Results.Ok(response);
-        });
+        }).NoReadLog("list");
     }
 }

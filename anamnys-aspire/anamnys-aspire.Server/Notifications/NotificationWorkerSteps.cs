@@ -47,7 +47,9 @@ public static class NotificationWorkerSteps
                 .Where(p => p.Id == appointment.PatientId && p.ProviderId == appointment.ProviderId)
                 .Select(p => p.ContactEmail != null)
                 .SingleAsync(ct);
+            var from = appointment.Status;
             appointment.Status = AppointmentStatus.Cancelled;
+            AppointmentHistoryLog.AddStatus(db, appointment, AppointmentHistoryLog.System, AppointmentHistoryLog.Cancelled, from, nowUtc);
             appointment.CancelledAt = nowUtc;
             appointment.CancelledBy = "system";
             appointment.CancellationReason = ConfirmationRules.SystemCancellationReason;

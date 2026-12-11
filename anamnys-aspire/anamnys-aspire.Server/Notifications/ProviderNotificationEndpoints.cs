@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 
@@ -17,7 +18,7 @@ public static class ProviderNotificationEndpoints
                 return Results.Unauthorized();
             }
             return Results.Ok(await ProviderNotifications.ListAsync(db, providerId, page ?? 1, ct));
-        });
+        }).NoReadLog("list");
 
         notifications.MapPost("{id:guid}/read", async (Guid id, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {
@@ -49,7 +50,7 @@ public static class ProviderNotificationEndpoints
                 return Results.Unauthorized();
             }
             return Results.Ok(await BookingPolicies.GetAsync(db, providerId, ct));
-        });
+        }).NoReadLog("settings");
 
         policy.MapPut("", async (BookingPolicyRequest request, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {

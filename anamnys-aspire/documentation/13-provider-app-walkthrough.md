@@ -129,6 +129,8 @@ outbox (`TemplateKey` `confirmation`, `reminder_1h` or `cancellation`). A mail f
 therefore never fail the appointment change. A patient without `ContactEmail` gets no rows at
 all.
 
+A confirmation by the patient (link or portal) and an automatic cancellation are also written to the appointment history (chapter 55).
+
 **The worker sends.** `AppointmentNotificationWorker` is a `BackgroundService` that wakes every
 60 seconds and calls `NotificationWorkerSteps`, one transaction per e-mail row, rows taken
 with `FOR UPDATE SKIP LOCKED`:

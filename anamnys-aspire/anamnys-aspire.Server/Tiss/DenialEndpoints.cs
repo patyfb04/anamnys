@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Availability;
 using Anamnys.Server.Data;
 using Anamnys.Server.Data.Entities;
@@ -44,13 +45,15 @@ public static class DenialEndpoints
         phi.MapGet("denial-reasons", async (string? q, int? limit, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is not null
                 ? await ReasonsAsync(http, db, q, limit, ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .NoReadLog("catalog");
 
         phi.MapGet("denials/report", async (
             string? from, string? to, Guid? insurerId, string? procedureCode, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ReportAsync(http, db, providerId, from, to, insurerId, procedureCode, ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .NoReadLog("list");
     }
 
     internal static async Task<IResult> ReturnAsync(

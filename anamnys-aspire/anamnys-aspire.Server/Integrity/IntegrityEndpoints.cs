@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Data.Entities;
 using Anamnys.Server.Patients;
@@ -32,34 +33,42 @@ public static class IntegrityEndpoints
             Guid noteId, HttpContext http, AnamnysDbContext db, ITimestampAuthority tsa, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await SubjectAsync(http, db, tsa, providerId, IntegritySeal.Note, noteId, ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .LogsRead("integrity");
 
         phi.MapGet("documents/{documentId:guid}/integrity", async (
             Guid documentId, HttpContext http, AnamnysDbContext db, ITimestampAuthority tsa, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await SubjectAsync(http, db, tsa, providerId, IntegritySeal.Document, documentId, ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .LogsRead("integrity");
 
         phi.MapGet("providers/me/integrity", async (
             HttpContext http, AnamnysDbContext db, ITimestampAuthority tsa, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ChainAsync(http, db, tsa, providerId, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .NoReadLog("list");
 
         phi.MapGet("providers/me/integrity/report.pdf", async (
             HttpContext http, AnamnysDbContext db, ITimestampAuthority tsa, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ReportAsync(http, db, tsa, providerId, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .NoReadLog("list");
     }
 
     internal static async Task<IResult> SubjectAsync(
         HttpContext http, AnamnysDbContext db, ITimestampAuthority tsa, Guid providerId, string subjectType, Guid subjectId, CancellationToken ct)
     {
         http.Response.Headers.CacheControl = "no-store";
-        return await IntegrityVerifier.VerifySubjectAsync(db, providerId, subjectType, subjectId, tsa, ct) is { } result
-            ? Results.Ok(result)
-            : Results.NotFound();
+        if (await IntegrityVerifier.VerifySubjectAsync(db, providerId, subjectType, subjectId, tsa, ct) is not { } result)
+        {
+            return Results.NotFound();
+        }
+        // S-2 read log: the verifier does not load the note or document; the filter resolves its patient after the 2xx.
+        http.ReadOf(subjectType == IntegritySeal.Note ? ReadSubject.Note : ReadSubject.Document, subjectId);
+        return Results.Ok(result);
     }
 
     internal static async Task<IResult> ChainAsync(

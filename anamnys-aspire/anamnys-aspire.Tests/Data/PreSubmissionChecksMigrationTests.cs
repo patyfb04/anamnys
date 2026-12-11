@@ -44,6 +44,7 @@ public class PreSubmissionChecksMigrationTests(SharedAppHostFixture fixture)
             await RunMigrationAsync(db, MigrationFile);
             await RunMigrationAsync(db, "2026-12-03-denial-history.sql"); // the bootstrap script already includes it
             await RunMigrationAsync(db, "2026-12-04-speech-markers.sql"); // the bootstrap script already includes it
+            await RunMigrationAsync(db, "2026-12-06-phi-read-logging.sql"); // the bootstrap script already includes it
         }
         await using var fresh = await ScratchDatabase.CreateAsync(fixture, Ct, "anamnys-db-script.sql");
         await using (var db = await fresh.OpenAsync(Ct))

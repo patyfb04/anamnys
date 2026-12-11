@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 using Microsoft.AspNetCore.Mvc;
@@ -26,7 +27,7 @@ public static class AppointmentEndpoints
                 return Results.ValidationProblem(errors);
             }
             return Results.Ok(await Appointments.ListAsync(db, providerId, from!.Value, to!.Value, status ?? [], ct));
-        });
+        }).NoReadLog("list");
 
         appointments.MapPost("", async (CreateAppointmentRequest request, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {

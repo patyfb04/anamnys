@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Data.Entities;
 using Anamnys.Server.Patients;
@@ -24,7 +25,8 @@ public static class PatientPlanEndpoints
         plans.MapGet("", async (Guid patientId, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ListAsync(http, db, providerId, patientId, ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .LogsRead("plans");
 
         plans.MapPost("", async (Guid patientId, PlanRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId

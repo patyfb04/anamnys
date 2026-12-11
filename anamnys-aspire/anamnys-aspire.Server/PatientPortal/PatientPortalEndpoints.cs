@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Auth;
 using Anamnys.Server.Data;
 using Microsoft.AspNetCore.Authentication;
@@ -15,7 +16,8 @@ public static class PatientPortalEndpoints
         me.MapGet("providers", async (HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
             await AccountIdAsync(http) is { } accountId
                 ? Results.Ok(await PatientPortalQueries.ProvidersAsync(db, accountId, DateTimeOffset.UtcNow, ct))
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .NoReadLog("own_profile");
 
         me.MapGet("providers/{providerId:guid}/sessions", async (
             Guid providerId, string? scope, int? page, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
@@ -39,7 +41,7 @@ public static class PatientPortalEndpoints
 
             var result = await PatientPortalQueries.SessionsAsync(db, accountId, providerId, parsed.Value, pageNumber, DateTimeOffset.UtcNow, ct);
             return result is null ? Results.NotFound() : Results.Ok(result);
-        });
+        }).NoReadLog("own_profile");
     }
 
     internal static async Task<Guid?> AccountIdAsync(HttpContext http)

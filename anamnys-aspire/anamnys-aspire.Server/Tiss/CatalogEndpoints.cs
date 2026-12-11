@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 using Microsoft.AspNetCore.Builder;
@@ -16,7 +17,8 @@ public static class CatalogEndpoints
         phi.MapGet("tuss-procedures", async (string? profession, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is not null
                 ? await ListAsync(http, db, profession, ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .NoReadLog("catalog");
 
     internal static async Task<IResult> ListAsync(HttpContext http, AnamnysDbContext db, string? profession, CancellationToken ct)
     {

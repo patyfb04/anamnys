@@ -265,7 +265,7 @@ Marked moments and the session panel (H2-3: F-42; built 2026-11-28 on feature/in
   only** (no DB triggers).
 - **Production memory sizing**: Whisper medium + Qwen2.5 7B Q4_K_M (~6 GB) + recording buffers
   must fit in the container; size it, or limit concurrency.
-- **No `AccessLogs` writes for notes yet** (`AuditEntries` are written for note mutations).
+- ~~**No `AccessLogs` writes for notes yet**~~ Resolved 2026-12-07 (S-2): a note read is logged (`LogsRead note`, chapter 55).
 - **Production model directory must be a persistent volume**, or each deploy re-downloads
   the Whisper model and the two Qwen GGUF files (~4.7 GB).
 - **Production `LiveSession:ModelSha256` must be set before deploy.** The `medium` SHA-256
@@ -806,8 +806,26 @@ Full account export (F-60; chapter `documentation/24-account-export.md`).
 
 - **Patient rights (LGPD).** The portal cannot list or remove provider links, and the
   patient cannot delete their account. `Patients.AccountId ON DELETE SET NULL` is ready.
-- **PHI read logging.** `AccessLogs` exists; nothing writes to it. Appointment changes are
-  not audited either (`AuditEntries` requires a note or document).
+- ~~**PHI read logging.**~~ Resolved 2026-12-07 (S-2): provider reads are written to `AccessLogs` and appointment
+  changes to `AppointmentHistory` (chapter 55). Built on `feature/phi-read-logging`, not merged.
+- **No export of the access log.** The provider can only read it on screen (tab "Acessos").
+- **No patient-portal view of the access log** (phase 2).
+- **Break-glass endpoints still do not exist:** `staff` rows are never written, only the columns are ready.
+- **Patient-cookie reads are not logged:** the read-log filter acts only for a provider id.
+- **Discard race:** a read in flight while the patient is discarded can leave one `AccessLogs` row (the writer
+  checks `DiscardedAt`, the discard deletes without a lock, and there are no triggers on the new tables).
+- **Duration-only or modality-only edits are not in the appointment history** (no action fits; a confirmed
+  appointment reset to scheduled by such an edit is recorded as `status_changed`).
+- **A split's regenerated occurrences start a fresh panel history:** they have new ids; the patient tab shows both.
+- **Note creation (marks the session attended) and live finalize do not refresh the "Histórico" panel query;**
+  it refetches the next time the panel opens.
+- **Polling inflates read counts** (S-2, 2026-12-07): screens that poll a `LogsRead` route while work is pending
+  (`DossiersCard`, `DocumentFactsModal`, `ExternalDocumentsCard`, `ReceivedDocumentsList`, `NoteThemes`, the note page)
+  and react-query's refetch on window focus each count as a read, so the "Acessos" tab can say e.g. "abriu o dossiê —
+  40 vezes". The spec counts requests, not views; a fix would skip background refetches (e.g. a header) or not count them.
+- **Access-log paging can shift a row** (S-2, 2026-12-07): pages are ordered by `LastAt`, which a later read in the same
+  15-minute window moves, so a read between two "Carregar mais" clicks can show one line twice or skip one. Acceptable;
+  a keyset cursor would fix it.
 
 ## Qualidade
 
@@ -816,8 +834,8 @@ Full account export (F-60; chapter `documentation/24-account-export.md`).
 - **Tests load `appsettings.Development.json`**, so the server under test downloads
   `ggml-base.bin` on the first transcription job if it is not in the model directory; this
   may slow CI.
-- **`.gitignore` ignores `**/src/routeTree.gen.ts`**, contradicting the CLAUDE.md gotcha that
-  it must stay committed (see also "Documentação"); one of them is wrong.
+- ~~**`.gitignore` ignores `**/src/routeTree.gen.ts`**, contradicting the CLAUDE.md gotcha~~ Resolved 2026-12-07: the
+  CLAUDE.md gotcha now says it is generated and gitignored.
 
 ## Documentação
 
@@ -826,9 +844,8 @@ Full account export (F-60; chapter `documentation/24-account-export.md`).
   Blocked by the workspace's block limit.
 - **`anamnys-aspire/CLAUDE.md`** frames HIPAA/BAA as hard requirements; the product operates
   under the LGPD (processor agreements, art. 39). Align the wording.
-- **`anamnys-aspire/CLAUDE.md` route tree gotcha is stale:** it says each app's
-  `src/routeTree.gen.ts` must stay committed, but `.gitignore` ignores `**/src/routeTree.gen.ts`
-  and no app tracks one. Decide which is right and align the other.
+- ~~**`anamnys-aspire/CLAUDE.md` route tree gotcha is stale**~~ Resolved 2026-12-07: it now says the file is generated
+  and gitignored (clean checkout: bare `npx vite build` first).
 
 ## Concluído
 

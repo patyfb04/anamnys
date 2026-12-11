@@ -106,6 +106,20 @@
       }
     }
   },
+  "accessLog": {
+    "title": "Acessos",
+    "subtitle": "Quem abriu os dados deste paciente e cada mudança nas sessões. Mostra quando foi, nunca o conteúdo.",
+    "periodLabel": "Período",
+    "from": "De",
+    "to": "Até",
+    "invalidRange": "Escolha uma data inicial anterior à final.",
+    "loadFailed": "Não foi possível carregar os acessos.",
+    "empty": "Nenhum acesso neste período.",
+    "loadMore": "Carregar mais",
+    "historyTitle": "Histórico",
+    "historyEmpty": "Nenhuma mudança registrada.",
+    "historyFailed": "Não foi possível carregar o histórico."
+  },
   "attendance": {
     "title": "Comparecimento",
     "loadFailed": "Não foi possível carregar o comparecimento.",
@@ -2260,7 +2274,8 @@
         "resumo": "Resumo",
         "avaliacao": "Avaliação",
         "historico": "Agenda e histórico",
-        "documentos": "Documentos"
+        "documentos": "Documentos",
+        "acessos": "Acessos"
       },
       "noNotes": "Nenhuma nota ainda.",
       "startSession": "Iniciar sessão",

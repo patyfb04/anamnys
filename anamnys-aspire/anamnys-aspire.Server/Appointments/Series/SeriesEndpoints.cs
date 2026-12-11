@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Availability;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
@@ -23,13 +24,15 @@ public static class SeriesEndpoints
             Guid id, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await GetAsync(http, db, providerId, id, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .LogsRead("record");
 
         me.MapGet("patients/{patientId:guid}/appointment-series", async (
             Guid patientId, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ListForPatientAsync(http, db, providerId, patientId, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .LogsRead("record");
 
         me.MapPost("appointment-series/{id:guid}/split/preview", async (
             Guid id, SplitSeriesRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
@@ -73,7 +76,12 @@ public static class SeriesEndpoints
         HttpContext http, AnamnysDbContext db, Guid providerId, Guid id, DateTimeOffset now, CancellationToken ct)
     {
         NoStore(http);
-        return await SeriesService.GetAsync(db, providerId, id, now, ct) is { } series ? Results.Ok(series) : Results.NotFound();
+        if (await SeriesService.GetAsync(db, providerId, id, now, ct) is not { } series)
+        {
+            return Results.NotFound();
+        }
+        http.ReadOf(series.PatientId, id);
+        return Results.Ok(series);
     }
 
     internal static async Task<IResult> ListForPatientAsync(

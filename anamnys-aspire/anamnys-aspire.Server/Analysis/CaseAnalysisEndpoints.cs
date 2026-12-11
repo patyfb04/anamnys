@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 using Anamnys.Server.SpeechMarkers;
@@ -26,7 +27,7 @@ public static class CaseAnalysisEndpoints
                 return Results.NotFound();
             }
             return Results.Ok(analysis with { SpeechMarkers = await SpeechMarkerQueries.CaseSectionAsync(db, providerId, patientId, ct) });
-        });
+        }).LogsRead("analysis");
 
         group.MapGet("settings/analysis", async (HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {
@@ -35,7 +36,7 @@ public static class CaseAnalysisEndpoints
                 return Results.Unauthorized();
             }
             return Results.Ok(await AnalysisSettings.GetAsync(db, providerId, ct));
-        });
+        }).NoReadLog("settings");
 
         group.MapPut("settings/analysis", async (AnalysisSettingsRequest request, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {

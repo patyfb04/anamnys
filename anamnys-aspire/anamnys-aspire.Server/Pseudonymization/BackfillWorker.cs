@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Notes;
 using Microsoft.EntityFrameworkCore;
@@ -72,7 +73,7 @@ public static class BackfillEndpoints
                 return Results.Unauthorized();
             }
             return Results.Ok(await PseudonymizationBackfills.StatusAsync(db, providerId, ct));
-        });
+        }).NoReadLog("settings");
 
         // 202 started (the body is the status); 409 already running.
         phi.MapPost("providers/me/pseudonymization/backfill", async (HttpContext http, AnamnysDbContext db, BackfillWorker worker,

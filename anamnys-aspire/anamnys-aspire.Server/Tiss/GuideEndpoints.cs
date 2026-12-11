@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Availability;
 using Anamnys.Server.Data;
 using Anamnys.Server.Data.Entities;
@@ -43,12 +44,14 @@ public static partial class GuideEndpoints
             string? status, Guid? insurerId, string? from, string? to, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ListAsync(http, db, providerId, status, insurerId, from, to, ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .NoReadLog("list");
 
         guides.MapGet("{id:guid}", async (Guid id, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await GetAsync(http, db, providerId, id, ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .LogsRead("guide");
 
         guides.MapPut("{id:guid}", async (
             Guid id, GuideUpdateRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
@@ -122,6 +125,7 @@ public static partial class GuideEndpoints
 
     internal static async Task<IResult> GetAsync(HttpContext http, AnamnysDbContext db, Guid providerId, Guid id, CancellationToken ct)
     {
+        http.ReadOf(ReadSubject.Guide, id);
         NoStore(http);
         return await DetailAsync(db, providerId, id, ct) is { } detail ? Results.Ok(detail) : Results.NotFound();
     }
