@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { availabilityApi, blocksApi } from "@anamnys/shared/api/availability";
+import { accessLogRootKey, appointmentHistoryRootKey } from "@anamnys/shared/api/accessLog";
 import type { AvailabilityResponse, BlockRequest } from "@anamnys/shared/lib/types";
 
 export const AVAILABILITY_KEY = "availability";
@@ -46,6 +47,9 @@ export function useBlockMutations() {
       queryClient.invalidateQueries({ queryKey: ["appointments"] }),
       queryClient.invalidateQueries({ queryKey: ["attendance"] }),
       queryClient.invalidateQueries({ queryKey: ["timeline"] }),
+      // A block cancels the appointments it covers (block_cancelled in their history).
+      queryClient.invalidateQueries({ queryKey: appointmentHistoryRootKey }),
+      queryClient.invalidateQueries({ queryKey: accessLogRootKey }),
     ]);
   return {
     preview: useMutation({ mutationFn: (r: BlockRequest) => blocksApi.preview(r) }),

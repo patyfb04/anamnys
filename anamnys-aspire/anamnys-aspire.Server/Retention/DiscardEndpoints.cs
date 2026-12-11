@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 using Anamnys.Server.Pseudonymization;
@@ -45,7 +46,7 @@ public static class DiscardEndpoints
                 return Results.Unauthorized();
             }
             return Results.Ok(await DisposalTerms.ListAsync(db, providerId, ct));
-        });
+        }).NoReadLog("list");
 
         group.MapGet("disposal-terms/{termId:guid}/pdf", async (
             Guid termId, HttpContext http, AnamnysDbContext db, INoteFileStore store, CancellationToken ct) =>
@@ -56,7 +57,7 @@ public static class DiscardEndpoints
             }
             var link = await DisposalTerms.PdfLinkAsync(db, store, providerId, termId, DateTimeOffset.UtcNow, ct);
             return link is null ? Results.NotFound() : Results.Ok(new { url = link.Url, expiresAt = link.ExpiresAt });
-        });
+        }).NoReadLog("list");
     }
 
     private static IResult Conflict(string code, string message) => Results.Conflict(new { message, code });

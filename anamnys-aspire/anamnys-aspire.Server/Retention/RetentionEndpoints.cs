@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 
@@ -18,7 +19,7 @@ public static class RetentionEndpoints
                 return Results.Unauthorized();
             }
             return Results.Ok(await ComplianceQuery.GetAsync(db, providerId, DateTimeOffset.UtcNow, ct));
-        });
+        }).NoReadLog("list");
 
         group.MapGet("settings/retention", async (HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {
@@ -27,7 +28,7 @@ public static class RetentionEndpoints
                 return Results.Unauthorized();
             }
             return Results.Ok(await RetentionSettings.GetAsync(db, providerId, ct));
-        });
+        }).NoReadLog("settings");
 
         group.MapPut("settings/retention", async (RetentionSettingsRequest request, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {

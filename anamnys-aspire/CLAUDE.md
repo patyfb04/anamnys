@@ -268,9 +268,11 @@ npx vitest run  # in packages/shared only (or npm test there): the shared unit t
 ## Gotchas
 
 - **Each app's `src/routeTree.gen.ts` (`apps/web`, `apps/provider`, `apps/patient`,
-  `apps/admin`) is generated but MUST stay committed.** `npm run build` runs `tsc -b`
-  *before* Vite generates the route tree, so a clean checkout fails without it. If one is
-  ever missing, regenerate it with a bare `npx vite build` in that app's directory.
+  `apps/admin`) is generated and gitignored** (`**/src/routeTree.gen.ts`; untracked since
+  commit `c59c7df`). `npm run build` runs `tsc -b && vite build`, and Vite generates the
+  route tree, so on a clean checkout `tsc -b` can fail on the missing file: run a bare
+  `npx vite build` in that app's directory first (it creates the file), then `npm run build`.
+  Do not commit it.
 - **Aspire CLI version.** `AspireUseCliBundle` makes the launcher run a bundle matching the
   AppHost SDK version. Trust `aspire --version`, never the Homebrew install path.
 - **TypeScript is held at 6.0.3, not the latest 7.0.2.** No released or canary

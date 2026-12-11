@@ -1532,3 +1532,18 @@ PUT {{Server_HostAddress}}/api/phi/settings/speech
 Content-Type: application/json
 
 { "pauseSeconds": 10 }
+
+###
+### S-2 access log of a patient (record tab "Acessos"; design/specs/2026-12-06-phi-read-logging-design.md §6). Provider session only
+### (401 first), 404 for another provider's or a discarded patient, no-store, not itself logged. from / to: practice-calendar dates
+### (yyyy-MM-dd, inclusive; default the last 90 days up to today; 400 { code: "invalid_range" }); page from 1, 50 per page.
+### 200 { items, page, hasMore }; items newest first (reads by lastAt, appointment changes by when they happened):
+###   { kind: "read" | "appointment", resource, resourceId, actorType, count, firstAt, lastAt, action, fromStartsAt, toStartsAt,
+###     fromStatus, toStatus, appointmentId } - fields that do not apply to the kind are null. Ids, kinds, counts and times only.
+GET {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-000000000000/access-log?from=2026-11-01&to=2026-11-30&page=1
+
+###
+### S-2 history of one appointment (appointment panel "Histórico"). 404 for another provider's appointment, or an unknown id with no
+### history; an occurrence deleted later keeps its history. 200 { items: [{ actorType, action, fromStartsAt, toStartsAt, fromStatus,
+### toStatus, at }] }, oldest first.
+GET {{Server_HostAddress}}/api/phi/appointments/00000000-0000-0000-0000-000000000000/history

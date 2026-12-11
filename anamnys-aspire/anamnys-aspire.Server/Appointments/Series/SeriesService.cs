@@ -117,6 +117,7 @@ public static class SeriesService
         }
         AvailabilityRules.AddAudit(db, providerId, CreatedAction, AuditField,
             $"{series.Id} {series.RecurrenceRule} from {series.StartsOn:yyyy-MM-dd} generated {created.Count} skipped {generation.Skipped.Count}", nowUtc);
+        AppointmentHistoryLog.Add(db, series, AppointmentHistoryLog.Provider, AppointmentHistoryLog.SeriesCreated, null, first.StartsAt, nowUtc);
 
         var saved = await Appointments.SaveAsync(db, ct);
         return saved == AppointmentOutcome.Ok
@@ -257,7 +258,18 @@ public static class SeriesService
                     appointment.SeriesId = next.Id;
                     appointment.SeriesIndex = appointment.SeriesIndex - shift;
                     appointment.Detached = true;
+                    AppointmentHistoryLog.Add(db, appointment, AppointmentHistoryLog.Provider, AppointmentHistoryLog.SeriesSplit,
+                        null, appointment.StartsAt, appointment.Status, appointment.Status, nowUtc);
                 }
+                // A moving occurrence is removed (its history stays, with no start and no status after) and regenerated
+                // under the new series, where the generator records the new one as created.
+                foreach (var appointment in plan.Moving)
+                {
+                    AppointmentHistoryLog.Add(db, appointment, AppointmentHistoryLog.Provider, AppointmentHistoryLog.SeriesSplit,
+                        appointment.StartsAt, null, appointment.Status, null, nowUtc);
+                }
+                AppointmentHistoryLog.Add(db, next, AppointmentHistoryLog.Provider, AppointmentHistoryLog.SeriesSplit,
+                    SeriesPattern.StartOf(old, plan.FromIndex), plan.NewFirstStartsAt, nowUtc);
                 db.Appointments.RemoveRange(plan.Moving);
                 await db.SaveChangesAsync(c);
 
@@ -434,6 +446,7 @@ public static class SeriesService
             }
             AvailabilityRules.AddAudit(db, providerId, EndedAction, AuditField,
                 $"{series.Id} from {fromDate:yyyy-MM-dd} cancelled {cancelled.Count}", nowUtc);
+            AppointmentHistoryLog.Add(db, series, AppointmentHistoryLog.Provider, AppointmentHistoryLog.SeriesEnded, null, null, nowUtc);
             await db.SaveChangesAsync(c);
             return new SeriesResult<EndSeriesResponse>(SeriesOutcome.Ok, new EndSeriesResponse(cancelled.Count));
         }, ct);

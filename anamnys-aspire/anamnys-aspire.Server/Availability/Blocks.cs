@@ -146,7 +146,8 @@ public static class Blocks
             var cancelled = new List<Guid>();
             foreach (var appointment in affected)
             {
-                await Appointments.Appointments.CancelByProviderAsync(db, appointment, CancellationReason, nowUtc, c);
+                await Appointments.Appointments.CancelByProviderAsync(
+                    db, appointment, CancellationReason, nowUtc, c, historyAction: AppointmentHistoryLog.BlockCancelled);
                 cancelled.Add(appointment.Id);
             }
 

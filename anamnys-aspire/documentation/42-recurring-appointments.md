@@ -12,6 +12,8 @@ occurrence that was individually changed, confirmed or already closed (section 6
 once per occurrence (section 8); and no patient name, last name or clinical content reaches logs, audit values or the
 series e-mails (section 9).
 
+Every series and occurrence change (create, split, end, generation) is also written to the appointment history (chapter 55).
+
 ---
 
 ## 1. Purpose and scope

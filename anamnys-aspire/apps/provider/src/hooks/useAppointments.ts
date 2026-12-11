@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { appointmentsApi } from "@anamnys/shared/api/appointments";
 import { appointmentSeriesApi } from "@anamnys/shared/api/appointmentSeries";
+import { accessLogRootKey, appointmentHistoryRootKey } from "@anamnys/shared/api/accessLog";
 import type {
   AppointmentStatus,
   CreateAppointmentRequest,
@@ -33,6 +34,9 @@ export function useAppointmentMutations() {
       queryClient.invalidateQueries({ queryKey: [SERIES_KEY] }),
       queryClient.invalidateQueries({ queryKey: ["attendance"] }),
       queryClient.invalidateQueries({ queryKey: ["timeline"] }),
+      // Every change adds a row to the appointment's "Histórico" and the patient's "Acessos" (S-2).
+      queryClient.invalidateQueries({ queryKey: appointmentHistoryRootKey }),
+      queryClient.invalidateQueries({ queryKey: accessLogRootKey }),
     ]);
   return {
     create: useMutation({ mutationFn: (r: CreateAppointmentRequest) => appointmentsApi.create(r), onSuccess }),
@@ -75,6 +79,8 @@ export function useSeriesMutations() {
       queryClient.invalidateQueries({ queryKey: ["attendance"] }),
       queryClient.invalidateQueries({ queryKey: ["timeline"] }),
       queryClient.invalidateQueries({ queryKey: ["patient"] }),
+      queryClient.invalidateQueries({ queryKey: appointmentHistoryRootKey }),
+      queryClient.invalidateQueries({ queryKey: accessLogRootKey }),
     ]);
   return {
     create: useMutation({ mutationFn: (r: CreateSeriesRequest) => appointmentSeriesApi.create(r), onSuccess }),

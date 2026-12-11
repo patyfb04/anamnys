@@ -118,7 +118,9 @@ public static class AppointmentConfirmations
 
     private static async Task ConfirmAsync(AnamnysDbContext db, Appointment appointment, DateTimeOffset nowUtc, CancellationToken ct)
     {
+        var from = appointment.Status;
         appointment.Status = AppointmentStatus.Confirmed;
+        AppointmentHistoryLog.AddStatus(db, appointment, AppointmentHistoryLog.Patient, AppointmentHistoryLog.Confirmed, from, nowUtc);
         await AppointmentNotifications.OnConfirmedAsync(db, appointment, "patient", nowUtc, ct);
         await db.SaveChangesAsync(ct);
     }

@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 using Anamnys.Server.Storage;
@@ -42,7 +43,7 @@ public static class ExportEndpoints
             return await AccountExportService.LatestAsync(db, providerId, ct) is { } latest
                 ? Results.Ok(latest)
                 : Results.NoContent();
-        });
+        }).NoReadLog("list");
 
         exports.MapPost("{id:guid}/download", async (Guid id, HttpContext http, AnamnysDbContext db, INoteFileStore store, CancellationToken ct) =>
         {
@@ -58,6 +59,6 @@ public static class ExportEndpoints
                 ExportDownloadOutcome.Expired => Results.Conflict(new { message = "Esta exportação expirou. Gere uma nova.", code = "expired" }),
                 _ => Results.Conflict(new { message = "A exportação ainda não está pronta.", code = "not_ready" }),
             };
-        });
+        }).NoReadLog("list");
     }
 }

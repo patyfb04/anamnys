@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 using Anamnys.Server.Storage;
@@ -28,31 +29,36 @@ public static class DossierEndpoints
             Guid patientId, int? page, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ListAsync(http, db, providerId, patientId, page ?? 1, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .LogsRead("dossier");
 
         phi.MapPost("dossiers/{id:guid}/download", async (
             Guid id, HttpContext http, AnamnysDbContext db, INoteFileStore store, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await DownloadAsync(http, db, store, providerId, id, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .LogsRead("dossier");
 
         phi.MapGet("dossiers/{id:guid}/receipt.pdf", async (
             Guid id, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ReceiptAsync(http, db, providerId, id, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .LogsRead("dossier");
 
         phi.MapGet("dossiers/{id:guid}/timestamp.tsr", async (
             Guid id, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await TokenAsync(http, db, providerId, id, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .LogsRead("dossier");
     }
 
     // The ZIP's RFC 3161 token as raw DER, for `openssl ts -verify -data <zip> -in <tsr> -token_in -CAfile <root>`.
     internal static async Task<IResult> TokenAsync(
         HttpContext http, AnamnysDbContext db, Guid providerId, Guid id, DateTimeOffset now, CancellationToken ct)
     {
+        http.ReadOf(ReadSubject.Dossier, id);
         http.Response.Headers.CacheControl = "no-store";
         var result = await DossierService.TokenAsync(db, providerId, id, now, ct);
         if (result.Outcome != DossierOutcome.Ok)
@@ -89,6 +95,7 @@ public static class DossierEndpoints
     internal static async Task<IResult> DownloadAsync(
         HttpContext http, AnamnysDbContext db, INoteFileStore store, Guid providerId, Guid id, DateTimeOffset now, CancellationToken ct)
     {
+        http.ReadOf(ReadSubject.Dossier, id);
         http.Response.Headers.CacheControl = "no-store";
         var result = await DossierService.DownloadAsync(db, store, providerId, id, now, ct);
         return result.Outcome == DossierOutcome.Ok
@@ -99,6 +106,7 @@ public static class DossierEndpoints
     internal static async Task<IResult> ReceiptAsync(
         HttpContext http, AnamnysDbContext db, Guid providerId, Guid id, DateTimeOffset now, CancellationToken ct)
     {
+        http.ReadOf(ReadSubject.Dossier, id);
         http.Response.Headers.CacheControl = "no-store";
         var result = await DossierService.ReceiptAsync(db, providerId, id, now, ct);
         if (result.Outcome != DossierOutcome.Ok)

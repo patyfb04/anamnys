@@ -133,6 +133,8 @@ public static class Appointments
         {
             AvailabilityCheck.AddAudit(db, providerId, appointment.Id, reasons, now);
         }
+        AppointmentHistoryLog.Add(db, appointment, AppointmentHistoryLog.Provider, AppointmentHistoryLog.Created,
+            null, appointment.StartsAt, null, appointment.Status, now);
 
         var outcome = await SaveAsync(db, cancellationToken);
         return new AppointmentWriteResult(outcome, outcome == AppointmentOutcome.Ok ? appointment.Id : null);
@@ -181,6 +183,8 @@ public static class Appointments
         }
 
         var hasEmail = await PatientHasEmailAsync(db, providerId, appointment.PatientId, cancellationToken);
+        var fromStartsAt = appointment.StartsAt;
+        var fromStatus = appointment.Status;
         appointment.StartsAt = startsAt;
         appointment.EndsAt = endsAt;
         appointment.Modality = request.Modality!;
@@ -192,6 +196,17 @@ public static class Appointments
         }
         // A new time needs a new confirmation, even if the old one was already confirmed.
         appointment.Status = AppointmentStatus.Scheduled;
+        // A moved start is a reschedule; a confirmed appointment set back to scheduled by a duration or modality change is
+        // a status change. A duration or modality change alone is not recorded.
+        if (fromStartsAt != startsAt)
+        {
+            AppointmentHistoryLog.Add(db, appointment, AppointmentHistoryLog.Provider, AppointmentHistoryLog.Rescheduled,
+                fromStartsAt, startsAt, fromStatus, appointment.Status, now);
+        }
+        else if (fromStatus != appointment.Status)
+        {
+            AppointmentHistoryLog.AddStatus(db, appointment, AppointmentHistoryLog.Provider, AppointmentHistoryLog.StatusChanged, fromStatus, now);
+        }
         await AppointmentNotifications.OnScheduledAsync(db, appointment, hasEmail, now.ToUniversalTime(), cancellationToken);
         return new AppointmentWriteResult(await SaveAsync(db, cancellationToken), appointment.Id);
     }
@@ -218,11 +233,12 @@ public static class Appointments
             return AppointmentOutcome.NotStarted;
         }
 
-        appointment.Status = to;
-
+        // Cancelled and attended set the status and write the history row in their helpers.
         switch (to)
         {
             case AppointmentStatus.Confirmed:
+                appointment.Status = to;
+                AppointmentHistoryLog.AddStatus(db, appointment, AppointmentHistoryLog.Provider, AppointmentHistoryLog.Confirmed, from, nowUtc);
                 await AppointmentNotifications.OnConfirmedAsync(db, appointment, "provider", nowUtc, cancellationToken);
                 break;
             case AppointmentStatus.Cancelled:
@@ -232,7 +248,14 @@ public static class Appointments
                 await ApplyAttendedAsync(db, appointment, nowUtc, cancellationToken);
                 break;
             case AppointmentStatus.NoShow:
+                appointment.Status = to;
+                AppointmentHistoryLog.AddStatus(db, appointment, AppointmentHistoryLog.Provider, AppointmentHistoryLog.NoShow, from, nowUtc);
                 await AppointmentNotifications.OnLeftActiveAsync(db, appointment.Id, nowUtc, cancellationToken);
+                break;
+            default:
+                // Back to scheduled (undoing confirmed, attended or no-show).
+                appointment.Status = to;
+                AppointmentHistoryLog.AddStatus(db, appointment, AppointmentHistoryLog.Provider, AppointmentHistoryLog.StatusChanged, from, nowUtc);
                 break;
         }
 
@@ -268,12 +291,15 @@ public static class Appointments
 
     // The provider's cancellation: status, who, when and why, and the patient's cancellation notice. Never saves, so
     // callers keep one unit of work (the status change, or a block cancelling the appointments it covers). Ending a
-    // series passes notifyPatient: false, since the patient gets one "series ended" notice instead.
+    // series passes notifyPatient: false, since the patient gets one "series ended" notice instead. historyAction is
+    // block_cancelled when a block cancels it.
     internal static async Task CancelByProviderAsync(
         AnamnysDbContext db, Appointment appointment, string? reason, DateTimeOffset nowUtc, CancellationToken cancellationToken,
-        bool notifyPatient = true)
+        bool notifyPatient = true, string historyAction = AppointmentHistoryLog.Cancelled)
     {
+        var from = appointment.Status;
         appointment.Status = AppointmentStatus.Cancelled;
+        AppointmentHistoryLog.AddStatus(db, appointment, AppointmentHistoryLog.Provider, historyAction, from, nowUtc);
         appointment.CancelledAt = nowUtc;
         appointment.CancelledBy = "provider";
         appointment.CancellationReason = reason;
@@ -285,7 +311,9 @@ public static class Appointments
     // Side effects of an appointment becoming attended; never saves, so callers keep one unit of work.
     internal static async Task ApplyAttendedAsync(AnamnysDbContext db, Appointment appointment, DateTimeOffset nowUtc, CancellationToken cancellationToken)
     {
+        var from = appointment.Status;
         appointment.Status = AppointmentStatus.Attended;
+        AppointmentHistoryLog.AddStatus(db, appointment, AppointmentHistoryLog.Provider, AppointmentHistoryLog.Attended, from, nowUtc);
         await AppointmentNotifications.OnLeftActiveAsync(db, appointment.Id, nowUtc, cancellationToken);
         var patient = await db.Patients
             .SingleAsync(p => p.Id == appointment.PatientId && p.ProviderId == appointment.ProviderId, cancellationToken);

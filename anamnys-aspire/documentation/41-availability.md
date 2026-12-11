@@ -11,6 +11,8 @@ replaced (section 4); nothing is cancelled that the provider did not see in the 
 never run the outside check (section 6); and block reasons and patient names never reach logs or audit values
 (section 5).
 
+Appointment changes are recorded in a history shown in the appointment panel and in the patient's "Acessos" tab (chapter 55).
+
 ---
 
 ## 1. Purpose and scope

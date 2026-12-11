@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Auth;
 using Anamnys.Server.Data;
 using Microsoft.AspNetCore.Authentication;
@@ -24,7 +25,7 @@ public static class ProfileEndpoints
             return provider is null
                 ? Results.NotFound()
                 : Results.Ok(new ProviderProfileResponse(provider.Email, provider.Name, provider.CouncilType, provider.CouncilNumber, provider.CouncilState, provider.CboCode, provider.PracticeCity, provider.CouncilUf));
-        });
+        }).NoReadLog("own_profile");
 
         phi.MapPut("providers/me/profile", async (
             UpdateProviderProfileRequest request,
@@ -76,7 +77,7 @@ public static class ProfileEndpoints
                 ? Results.NotFound()
                 : Results.Ok(new PatientProfileResponse(
                     account.Email, account.FirstName, account.LastName, account.Phone, account.DateOfBirth));
-        });
+        }).NoReadLog("own_profile");
 
         phi.MapPut("patients/me/profile", async (
             UpdatePatientProfileRequest request,

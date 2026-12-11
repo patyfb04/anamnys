@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 
@@ -42,10 +43,11 @@ public static class PatientQuotesEndpoints
             {
                 return Results.Unauthorized();
             }
+            http.ReadOf(ReadSubject.Note, noteId);
             return await PatientQuotesQuery.ForNoteAsync(db, providerId, noteId, ct) is { } items
                 ? Results.Ok(new { items })
                 : Results.NotFound();
-        });
+        }).LogsRead("quotes");
 
         group.MapGet("patients/{patientId:guid}/quotes", async (
             Guid patientId, DateOnly? from, DateOnly? to, Guid? termId, int? page, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
@@ -61,7 +63,7 @@ public static class PatientQuotesEndpoints
             return await PatientQuotesQuery.ListAsync(db, providerId, patientId, from, to, termId, page, ct) is { } quotes
                 ? Results.Ok(quotes)
                 : Results.NotFound();
-        });
+        }).LogsRead("quotes");
     }
 
     private static IResult ToResult(QuoteOutcome outcome) => outcome switch

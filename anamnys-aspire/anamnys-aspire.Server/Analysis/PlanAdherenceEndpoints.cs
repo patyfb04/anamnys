@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 
@@ -20,7 +21,7 @@ public static class PlanAdherenceEndpoints
             return await PlanAdherenceQuery.ExecuteAsync(db, providerId, patientId, ct) is { } adherence
                 ? Results.Ok(adherence)
                 : Results.NotFound();
-        });
+        }).LogsRead("analysis");
 
         group.MapPost("patients/{patientId:guid}/plan/review", async (Guid patientId, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {

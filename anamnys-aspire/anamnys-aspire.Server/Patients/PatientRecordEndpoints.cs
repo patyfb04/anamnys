@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Auth;
 using Anamnys.Server.Data;
 using Microsoft.AspNetCore.Authentication;
@@ -38,7 +39,7 @@ public static class PatientRecordEndpoints
             }
             var detail = await PatientRecords.GetAsync(db, providerId, patientId, DateTimeOffset.UtcNow, ct);
             return detail is null ? Results.NotFound() : Results.Ok(detail);
-        });
+        }).LogsRead("record");
 
         patients.MapPut("{patientId:guid}", async (Guid patientId, UpdatePatientRequest request, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {

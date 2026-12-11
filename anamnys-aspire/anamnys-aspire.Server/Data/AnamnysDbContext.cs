@@ -14,6 +14,7 @@ public class AnamnysDbContext(DbContextOptions<AnamnysDbContext> options) : DbCo
     public DbSet<Staff> Staff => Set<Staff>();
     public DbSet<BreakGlassGrant> BreakGlassGrants => Set<BreakGlassGrant>();
     public DbSet<AccessLog> AccessLogs => Set<AccessLog>();
+    public DbSet<AppointmentHistoryEntry> AppointmentHistory => Set<AppointmentHistoryEntry>();
     public DbSet<Appointment> Appointments => Set<Appointment>();
     public DbSet<AppointmentSeries> AppointmentSeries => Set<AppointmentSeries>();
     public DbSet<Note> Notes => Set<Note>();
@@ -143,6 +144,19 @@ public class AnamnysDbContext(DbContextOptions<AnamnysDbContext> options) : DbCo
             e.ToTable("AccessLogs");
             e.HasKey(x => x.Id);
             e.HasIndex(x => x.ProviderId);
+            e.HasIndex(x => new { x.ProviderId, x.PatientId, x.LastAt });
+            e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // S-2 (design/specs/2026-12-06-phi-read-logging-design.md §3). The database holds the composite (PatientId, ProviderId) key.
+        modelBuilder.Entity<AppointmentHistoryEntry>(e =>
+        {
+            e.ToTable("AppointmentHistory");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.ProviderId, x.AppointmentId, x.At });
+            e.HasIndex(x => new { x.ProviderId, x.PatientId, x.At });
+            e.HasOne<Provider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Appointment>(e =>

@@ -180,8 +180,13 @@ if you're ever asked to build a feature that touches any of it.
   landing in object storage) and `Dossiers` (a generated patient dossier bundle with a
   `Manifest` and an `IntegrityVerified` flag — plausibly the artifact a `ShareLink` actually
   points at).
-- **Access accountability**: `AccessLogs` and `BreakGlassGrants` — covered fully in Chapters
-  6 and 9, and already wired into EF Core.
+- **Access accountability**: `AccessLogs` and `BreakGlassGrants` — covered in Chapters
+  6 and 9, and already wired into EF Core. Since S-2 (Chapter 55) `AccessLogs` is not
+  break-glass only: it records every provider read of patient data (new columns
+  `PatientId`, `Resource`, `ResourceId`, `WindowStart`, `Count`, `LastAt`; one row per
+  15-minute window), and the new `AppointmentHistory` table records every appointment change
+  (actor, action, start and status before and after; no free text). Both go with the
+  patient record on discard.
 
 ## The provider marketplace
 

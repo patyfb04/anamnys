@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.LiveSession;
 using Anamnys.Server.Patients;
@@ -49,7 +50,8 @@ public static class RoomEndpoints
             Guid id, HttpContext http, AnamnysDbContext db, OwnRoomOptions options, TurnCredentials turn, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await GetAsync(http, db, options, turn, providerId, id, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .NoReadLog("settings");
 
         room.MapPost("link", async (
             Guid id, RoomLinkRequest? body, HttpContext http, AnamnysDbContext db, OwnRoomOptions options, IDataProtectionProvider dataProtection,
@@ -76,7 +78,8 @@ public static class RoomEndpoints
         phi.MapGet("providers/me/room-settings", async (HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await GetSettingsAsync(http, db, providerId, ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .NoReadLog("settings");
 
         phi.MapPut("providers/me/room-settings", async (
             RoomSettingsRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>

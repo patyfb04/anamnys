@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.LiveSession;
 using Anamnys.Server.Patients;
@@ -32,7 +33,7 @@ public static class NoteEndpoints
             return errors.Count > 0
                 ? Results.ValidationProblem(errors)
                 : Results.Ok(await NoteList.SearchAsync(db, providerId, request, ct));
-        });
+        }).NoReadLog("list");
 
         notes.MapPost("", async (CreateNoteRequest request, HttpContext http, AnamnysDbContext db, TranscriptionQueue queue, CancellationToken ct) =>
         {
@@ -63,7 +64,7 @@ public static class NoteEndpoints
             }
             var candidates = await NoteCreation.CandidatesAsync(db, providerId, patientId, DateTimeOffset.UtcNow, ct);
             return candidates is null ? Results.NotFound() : Results.Ok(candidates);
-        });
+        }).LogsRead("note");
 
         notes.MapGet("{noteId:guid}", async (Guid noteId, HttpContext http, AnamnysDbContext db, PseudonymizationHolds holds, CancellationToken ct) =>
         {
@@ -72,8 +73,12 @@ public static class NoteEndpoints
                 return Results.Unauthorized();
             }
             var note = await NoteQueries.GetAsync(db, providerId, noteId, ct, holds);
+            if (note is not null)
+            {
+                http.ReadOf(note.PatientId, noteId);
+            }
             return note is null ? Results.NotFound() : Results.Ok(note);
-        });
+        }).LogsRead("note");
 
         notes.MapPost("{noteId:guid}/restructure", async (Guid noteId, RestructureRequest request, HttpContext http,
             AnamnysDbContext db, TranscriptionQueue queue, CancellationToken ct) =>
@@ -151,6 +156,10 @@ public static class NoteEndpoints
                 return Results.Unauthorized();
             }
             var result = await NoteExport.ExportAsync(db, store, providerId, noteId, DateTimeOffset.UtcNow, ct);
+            if (result.PatientId is { } patientId)
+            {
+                http.ReadOf(patientId, noteId);
+            }
             return result.Outcome switch
             {
                 ExportOutcome.Ok => Results.Ok(new { url = result.Url, expiresAt = result.ExpiresAt }),
@@ -159,6 +168,6 @@ public static class NoteEndpoints
                 _ => Results.Json(new { message = "Armazenamento indisponível. Tente de novo em instantes.", code = "storage_unavailable" },
                     statusCode: StatusCodes.Status503ServiceUnavailable),
             };
-        });
+        }).LogsRead("export");
     }
 }

@@ -180,6 +180,10 @@ public static class SeriesGenerator
                     CreatedAt = nowUtc,
                 };
                 db.Appointments.Add(appointment);
+                // Generated occurrences are the system's, also within a provider's create or split (whose series-level
+                // row names the provider).
+                AppointmentHistoryLog.Add(db, appointment, AppointmentHistoryLog.System, AppointmentHistoryLog.Created,
+                    null, appointment.StartsAt, null, appointment.Status, nowUtc);
                 AppointmentNotifications.OnSeriesOccurrence(db, appointment, hasEmail, nowUtc, lead);
                 created.Add(appointment);
             }

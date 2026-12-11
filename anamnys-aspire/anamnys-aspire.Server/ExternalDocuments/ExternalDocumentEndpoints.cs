@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.DocumentFacts;
 using Anamnys.Server.Patients;
@@ -139,7 +140,7 @@ public static class ExternalDocumentEndpoints
             return await ExternalDocumentService.ListAsync(db, providerId, patientId, ct) is { } items
                 ? Results.Ok(items.Select(i => i with { Extracting = facts.IsBusy(i.Id) }))
                 : Results.NotFound();
-        });
+        }).LogsRead("external_document");
 
         group.MapPost("external-documents/search", async (
             ExternalDocumentSearchRequest? request, HttpContext http, AnamnysDbContext db, FactQueue facts, CancellationToken ct) =>
@@ -156,7 +157,7 @@ public static class ExternalDocumentEndpoints
             }
             var found = await ExternalDocumentService.SearchAsync(db, providerId, request, ct);
             return Results.Ok(found with { Items = found.Items.Select(i => i with { Extracting = facts.IsBusy(i.Id) }).ToList() });
-        });
+        }).NoReadLog("list");
 
         group.MapPost("external-documents/{id:guid}/open", async (Guid id, HttpContext http, AnamnysDbContext db, INoteFileStore store, CancellationToken ct) =>
         {
@@ -164,6 +165,7 @@ public static class ExternalDocumentEndpoints
             {
                 return Results.Unauthorized();
             }
+            http.ReadOf(ReadSubject.ExternalDocument, id);
             var result = await ExternalDocumentService.OpenAsync(db, store, providerId, id, DateTimeOffset.UtcNow, ct);
             return result.Outcome switch
             {
@@ -171,7 +173,7 @@ public static class ExternalDocumentEndpoints
                 ExternalDocumentOutcome.NotFound => Results.NotFound(),
                 _ => Results.Conflict(new { message = "O documento ainda não está disponível.", code = "not_available" }),
             };
-        });
+        }).LogsRead("external_document");
 
         group.MapDelete("external-documents/{id:guid}", async (Guid id, HttpContext http, AnamnysDbContext db, INoteFileStore store, CancellationToken ct) =>
         {

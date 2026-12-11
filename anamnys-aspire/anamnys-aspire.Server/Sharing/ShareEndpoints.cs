@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Threading.RateLimiting;
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.ExternalDocuments;
 using Anamnys.Server.Notifications;
@@ -91,10 +92,11 @@ public static class ShareEndpoints
             {
                 return Results.Unauthorized();
             }
+            http.ReadOf(ReadSubject.Document, documentId);
             return await ShareService.ListAsync(db, providerId, documentId, clock.GetUtcNow(), ct) is { } shares
                 ? Results.Ok(shares)
                 : Results.NotFound();
-        });
+        }).LogsRead("share");
 
         // Query: status (active, the default, or all), page and an optional patientId (an opaque id). No patient data in the URL.
         group.MapGet("shares", async (string? status, int? page, Guid? patientId, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
@@ -109,7 +111,7 @@ public static class ShareEndpoints
             }
             http.Response.Headers.CacheControl = "no-store";
             return Results.Ok(await ShareService.ListOverviewAsync(db, providerId, status != "all", page ?? 1, clock.GetUtcNow(), ct, patientId));
-        });
+        }).NoReadLog("list");
 
         group.MapPost("documents/{documentId:guid}/disclosure-authorizations", async (
             Guid documentId, HttpContext http, AnamnysDbContext db, INoteFileStore store, IVirusScanner scanner, TimeProvider clock, CancellationToken ct) =>
@@ -214,6 +216,7 @@ public static class ShareEndpoints
             {
                 return Results.Unauthorized();
             }
+            http.ReadOf(ReadSubject.Disclosure, authorizationId);
             var term = await ShareService.OpenTermAsync(db, store, providerId, authorizationId, clock.GetUtcNow(), ct);
             if (term.Outcome != ShareOutcome.Ok)
             {
@@ -223,7 +226,7 @@ public static class ShareEndpoints
             http.Response.Headers.XContentTypeOptions = "nosniff";
             http.Response.Headers.ContentDisposition = "inline";
             return Results.Bytes(term.Content!, term.ContentType);
-        });
+        }).LogsRead("share");
 
         group.MapPost("share-links/{linkId:guid}/revoke", async (Guid linkId, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
         {

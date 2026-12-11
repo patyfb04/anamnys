@@ -48,6 +48,9 @@ public class DiscardServiceTests(SharedAppHostFixture fixture)
         """SELECT count(*) FROM "PatientPseudonymSecrets" WHERE "PatientId" = @pa""",
         """SELECT count(*) FROM "SessionMarks" WHERE "NoteId" = ANY(@notes)""",
         """SELECT count(*) FROM "SpeechMarkers" WHERE "PatientId" = @pa OR "NoteId" = ANY(@notes)""",
+        // S-2: the access log and the appointment history go with the record.
+        """SELECT count(*) FROM "AccessLogs" WHERE "PatientId" = @pa""",
+        """SELECT count(*) FROM "AppointmentHistory" WHERE "PatientId" = @pa""",
     ];
 
     internal sealed record Record(
@@ -124,6 +127,11 @@ public class DiscardServiceTests(SharedAppHostFixture fixture)
         await s.AddAppointmentAsync(provider, patient, new DateTimeOffset(2020, 1, 1, first == "Ana" ? 15 : 17, 0, 0, TimeSpan.Zero), "attended", Ct);
         // A cancelled future appointment does not block the discard and is deleted with the rest.
         await s.AddAppointmentAsync(provider, patient, Now.AddDays(30), "cancelled", Ct);
+        await s.ExecuteAsync(
+            """
+            INSERT INTO "AccessLogs" ("ProviderId","ActorType","Actor","Scope","PatientId","Resource","ResourceId") VALUES (@p, 'provider', @p::text, 'note', @pa, 'note', @n);
+            INSERT INTO "AppointmentHistory" ("ProviderId","PatientId","AppointmentId","ActorType","Action","ToStatus") VALUES (@p, @pa, gen_random_uuid(), 'provider', 'attended', 'attended');
+            """, Ct, ("p", provider), ("pa", patient), ("n", signed));
 
         var plan = Guid.NewGuid();
         await s.ExecuteAsync(

@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 
@@ -21,8 +22,9 @@ public static class MarkEndpoints
             {
                 return Results.Unauthorized();
             }
+            http.ReadOf(ReadSubject.Note, noteId);
             return Send(ListResponse(await SessionMarkService.ListAsync(db, providerId, noteId, ct)));
-        });
+        }).LogsRead("marks");
 
         marks.MapPatch("{id:guid}", async (
             Guid noteId, Guid id, RelabelMarkRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>

@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 
@@ -23,6 +24,6 @@ public static class AttendanceEndpoints
             return await AttendanceQuery.SummaryAsync(db, providerId, patientId, from, to, DateTimeOffset.UtcNow, ct) is { } summary
                 ? Results.Ok(summary)
                 : Results.NotFound();
-        });
+        }).LogsRead("attendance");
     }
 }

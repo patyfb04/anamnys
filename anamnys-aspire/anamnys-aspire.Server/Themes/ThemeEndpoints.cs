@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 
@@ -47,7 +48,7 @@ public static class ThemeEndpoints
                 status = t.Status,
                 successorIds = t.SuccessorIds,
             }));
-        });
+        }).NoReadLog("settings");
 
         var themes = phi.MapGroup("providers/me/notes/{noteId:guid}/themes");
 
@@ -57,6 +58,7 @@ public static class ThemeEndpoints
             {
                 return Results.Unauthorized();
             }
+            http.ReadOf(ReadSubject.Note, noteId);
             var items = await NoteThemeService.ListAsync(db, providerId, noteId, ct);
             return items is null
                 ? Results.NotFound()
@@ -74,7 +76,7 @@ public static class ThemeEndpoints
                     excerptId = i.ExcerptId,
                     excerptKind = i.ExcerptKind,
                 }));
-        });
+        }).LogsRead("note");
 
         themes.MapPost("", async (
             Guid noteId, AddThemeRequest request, HttpContext http, AnamnysDbContext db, ThemeLocateQueue locates, CancellationToken ct) =>
@@ -97,6 +99,7 @@ public static class ThemeEndpoints
             {
                 return Results.Unauthorized();
             }
+            http.ReadOf(ReadSubject.Note, noteId);
             var result = await NoteThemeService.SuggestAsync(
                 db, suggester, providerId, noteId, loggers.CreateLogger(typeof(ThemeEndpoints)), ct);
             return result.Outcome switch
@@ -109,7 +112,7 @@ public static class ThemeEndpoints
                 _ => Results.Json(new { message = "Não foi possível sugerir temas agora. Tente de novo em instantes.", code = "suggest_failed" },
                     statusCode: StatusCodes.Status503ServiceUnavailable),
             };
-        });
+        }).LogsRead("note");
 
         themes.MapDelete("{tagId:guid}", async (Guid noteId, Guid tagId, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {

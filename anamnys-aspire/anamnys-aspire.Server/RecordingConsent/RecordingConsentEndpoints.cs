@@ -1,3 +1,4 @@
+using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Data;
 using Anamnys.Server.Email;
 using Anamnys.Server.Patients;
@@ -18,13 +19,15 @@ public static class RecordingConsentEndpoints
             Guid patientId, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await GetAsync(http, db, providerId, patientId, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .LogsRead("consent");
 
         me.MapGet("patients/{patientId:guid}/recording-consent/preview", async (
             Guid patientId, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await PreviewAsync(http, db, providerId, patientId, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .LogsRead("consent");
 
         me.MapPost("patients/{patientId:guid}/recording-consent", async (
             Guid patientId, SendConsentRequest? body, HttpContext http, AnamnysDbContext db, IConfiguration configuration, TimeProvider clock,
@@ -64,7 +67,8 @@ public static class RecordingConsentEndpoints
             Guid id, HttpContext http, AnamnysDbContext db, INoteFileStore store, ILoggerFactory loggers, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await DocumentAsync(http, db, store, loggers.CreateLogger(typeof(RecordingConsentEndpoints)), providerId, id, ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized())
+            .LogsRead("consent");
     }
 
     internal static async Task<IResult> GetAsync(
@@ -133,6 +137,7 @@ public static class RecordingConsentEndpoints
     internal static async Task<IResult> DocumentAsync(
         HttpContext http, AnamnysDbContext db, INoteFileStore store, ILogger logger, Guid providerId, Guid id, CancellationToken ct)
     {
+        http.ReadOf(ReadSubject.RecordingConsent, id);
         NoStore(http);
         var document = await RecordingConsentService.DocumentAsync(db, store, logger, providerId, id, ct);
         if (document.Outcome != ConsentOutcome.Ok)
