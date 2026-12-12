@@ -24,8 +24,8 @@ public class ScaleCatalogTests(SharedAppHostFixture fixture)
         // Assert
         var regimes = items.ToDictionary(i => i.Code, i => i.Regime);
         regimes["PHQ-9"].Should().Be(ScaleRegime.Available);
-        regimes["MOM-D"].Should().Be(ScaleRegime.Available);
-        regimes["MOM-A"].Should().Be(ScaleRegime.Available);
+        regimes["MOM-D"].Should().Be(ScaleRegime.Unavailable);
+        regimes["MOM-A"].Should().Be(ScaleRegime.Unavailable);
         regimes["GAD-7"].Should().Be(ScaleRegime.NeedsOptIn);
         regimes["PCL-5"].Should().Be(ScaleRegime.NeedsOptIn);
         string[] unavailable = ["DASS-21", "HAD", "ROSENBERG", "EPDS", "MBI", "BSQ", "BDI-2", "BAI", "ORS", "SRS"];
