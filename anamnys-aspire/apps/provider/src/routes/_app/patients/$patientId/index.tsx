@@ -50,11 +50,10 @@ import ThemeFilter from "@/components/themes/ThemeFilter";
 import NoteStatusBadge from "@/components/patients/NoteStatusBadge";
 import PatientPlansCard from "@/components/billing/PatientPlansCard";
 import PortalAccessBlock from "@/components/patients/detail/PortalAccessBlock";
-import AccessLogCard from "@/components/accessLog/AccessLogCard";
 import { ageFrom, formatDate, formatDay, formatTime } from "@/components/patients/format";
 
-export type PatientTab = "resumo" | "avaliacao" | "historico" | "documentos" | "acessos";
-const TABS: PatientTab[] = ["resumo", "avaliacao", "historico", "documentos", "acessos"];
+export type PatientTab = "resumo" | "avaliacao" | "historico" | "documentos";
+const TABS: PatientTab[] = ["resumo", "avaliacao", "historico", "documentos"];
 
 export const Route = createFileRoute("/_app/patients/$patientId/")({
   validateSearch: (search: Record<string, unknown>): { tab?: PatientTab } => ({
@@ -327,7 +326,6 @@ function PatientDetailPage() {
         </>
       )}
 
-      {tab === "acessos" && <AccessLogCard patientId={patientId} />}
       </FolderTabs>
 
       {editing && (
