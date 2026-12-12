@@ -33,8 +33,10 @@ FILES_INTERVAL=600
 WAL_STALE_SECONDS=300
 LOOP_SECONDS=60
 KEEP_FULL=30
-VERSIONS_DAYS=30
 PERMANENT_MONTHS=12
+# Object versions live as long as the monthly fulls (plus 2 days of margin), so a monthly restore gets its objects back
+# (S-3, 2026-12-12; ruling I-4 of 2026-11-08 reversed).
+VERSIONS_MONTHS=$PERMANENT_MONTHS
 COUNT_TABLES="Providers Patients Notes NoteSections ClinicalDocuments ExternalDocuments IntegritySeals IntegrityAnchors AuditEntries Dossiers ShareLinks"
 
 STATE_DIR="${HOME:-/var/lib/backup-agent}"
@@ -227,7 +229,7 @@ run_retention() {
     purge_versions "$started"
 }
 
-# Object version folders older than 30 days. Folder names are encrypted in the bucket, so the listing and the purge go
+# Object version folders older than the monthly fulls (12 months plus 2 days). Folder names are encrypted in the bucket, so the listing and the purge go
 # through the crypt remote, which shows the decrypted UTC timestamps (AAAA-MM-DDTHHMM). Every folder must decrypt and
 # match the pattern, and the crypt view must show as many folders as the raw bucket: otherwise the run fails rather
 # than recording an ok that purged nothing.
@@ -248,7 +250,7 @@ purge_versions() {
         record_run retention "$started" failed "" rclone_list_versions ""
         return 1
     fi
-    versions_cutoff=$(date -u -d "$VERSIONS_DAYS days ago" +%Y%m%d%H%M)
+    versions_cutoff=$(date -u -d "-$VERSIONS_MONTHS months -2 days" +%Y%m%d%H%M)
     found=0
     purged=0
     while read -r version; do

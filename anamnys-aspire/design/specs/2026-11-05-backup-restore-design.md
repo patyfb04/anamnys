@@ -20,7 +20,7 @@ procedure).
 | What is protected | The single PostgreSQL server (both databases, `anamnysdb` and `keycloakdb`) and every object in SeaweedFS (note and document PDFs, external documents, authorization terms, dossiers, exports). |
 | RPO | Database: 1 minute (WAL shipped at least every 60 s). Objects: 15 minutes (incremental copy every 10 minutes). |
 | RTO | 2 hours to restore everything on a new server, measured in the drill. |
-| Retention | Point-in-time restore over the last 30 days; 12 monthly full backups (kept, but `restore.sh` cannot restore one older than the 30-day window: a manual procedure, recorded as a gap; see 4.1). |
+| Retention | Point-in-time restore over the last 30 days; 12 monthly full backups, restored with `restore.sh --backup <name>` (S-3, 2026-12-12); object versions kept as long (12 months plus 2 days), so the objects come back with the month. |
 | Encryption | Everything is encrypted before it leaves the server: WAL-G with a libsodium key, rclone with a crypt remote. |
 | Monitoring | A server job checks freshness every 15 minutes and e-mails the administrator (Resend), deduplicated, with no clinical data. |
 | Drill | A scripted drill restores into a throwaway environment, verifies (F-45 chain, row counts, file hashes, Keycloak), measures RPO/RTO and writes a dated record. Monthly; first run now, locally. |

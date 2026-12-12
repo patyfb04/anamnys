@@ -5,7 +5,13 @@
 # throwaway Docker network, verifies it with anamnys-aspire.RestoreCheck, measures RPO and RTO against the goals and
 # writes design/drills/AAAA-MM-DD-restore-drill.md. The throwaway environment is always torn down.
 #
-#   scripts/restore-drill.sh [--target-time "AAAA-MM-DD HH:MM:SS-03"] [--origin <name>]
+#   scripts/restore-drill.sh [--target-time "AAAA-MM-DD HH:MM:SS-03" | --backup <name|latest-monthly>] [--origin <name>]
+#
+# --backup (S-3): restores one full backup to its consistency point (restore.sh --backup), the path used for a monthly
+# full older than the 30-day point-in-time window. "latest-monthly" picks the newest permanent (monthly) backup. RPO is
+# not measured (the restore goes back to the backup by design) and the row counts are not compared (the snapshot is
+# taken after the backup finished, so rows written in between would read as lost); the verdict is restore + RestoreCheck
+# + RTO.
 #
 # Default target: the live database's now() minus 5 minutes. Access to the live setup: the backup bucket (read), the
 # live object store (read, RestoreCheck's drill-only SHA-256 comparison) and the live database (one read-only
@@ -48,7 +54,7 @@ say() {
 }
 
 usage() {
-    echo 'usage: restore-drill.sh [--target-time "AAAA-MM-DD HH:MM:SS-03"] [--origin <name>]' >&2
+    echo 'usage: restore-drill.sh [--target-time "AAAA-MM-DD HH:MM:SS-03" | --backup <name|latest-monthly>] [--origin <name>]' >&2
     exit 2
 }
 
@@ -59,14 +65,17 @@ dk() {
 }
 
 TARGET=""
+BACKUP=""
 ORIGIN=local
 while [ $# -gt 0 ]; do
     case "$1" in
         --target-time) [ $# -ge 2 ] || usage; TARGET=$2; shift 2 ;;
+        --backup) [ $# -ge 2 ] || usage; BACKUP=$2; shift 2 ;;
         --origin) [ $# -ge 2 ] || usage; ORIGIN=$2; shift 2 ;;
         *) usage ;;
     esac
 done
+if [ -n "$TARGET" ] && [ -n "$BACKUP" ]; then usage; fi
 
 : "${BACKUP_S3_BUCKET:=anamnys-backup}"
 : "${SOURCE_S3_BUCKET:=notes}"
@@ -161,7 +170,7 @@ setup_failed() {
         echo "|---|---|"
         echo "| Date | $TODAY |"
         echo "| Origin | $ORIGIN |"
-        echo "| Target time | ${TARGET:-not set} |"
+        echo "| Target | ${BACKUP:+backup }${BACKUP:-${TARGET:-not set}} |"
         echo "| Failed at | $1 |"
         echo
         echo "## Verdict"
@@ -205,6 +214,28 @@ psql_restored() {
         -X -q -t -A -v ON_ERROR_STOP=1 --no-password -h "$PG" -p 5432 -d "$ANAMNYS_DB" "$@"
 }
 
+# The backup bucket as restore.sh reads it (WAL-G and rclone), from a container.
+export_backup_env() {
+    export WALG_S3_PREFIX="s3://$BACKUP_S3_BUCKET/pg" AWS_ENDPOINT="$BACKUP_S3_ENDPOINT_C"
+    export AWS_ACCESS_KEY_ID="$BACKUP_S3_ACCESS_KEY" AWS_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_KEY"
+    export WALG_LIBSODIUM_KEY="$BACKUP_ENCRYPTION_KEY"
+    export BACKUP_S3_ENDPOINT="$BACKUP_S3_ENDPOINT_C" BACKUP_S3_BUCKET
+    export RESTORE_AGENT_IMAGE="$DRILL_AGENT_IMAGE"
+}
+
+CLOCK_NOTE=""
+LIVE_CHANGE=""
+TARGET_EPOCH=""
+if [ -n "$BACKUP" ]; then
+    if [ "$BACKUP" = latest-monthly ]; then
+        say "finding the newest monthly (permanent) backup"
+        (export_backup_env; exec sh "$SCRIPT_DIR/restore.sh" --list-backups) > "$WORK/list.txt" 2> "$WORK/list.err" \
+            || setup_failed "listing the backups"
+        BACKUP=$(awk '$3 == "monthly" { name = $1 } END { print name }' "$WORK/list.txt")
+        [ -n "$BACKUP" ] || setup_failed "no monthly (permanent) backup in the bucket"
+    fi
+    say "backup $BACKUP (restored to its consistency point; RPO not measured)"
+else
 # --- Target and the newest live change at or before it (live clock: the WAL timestamps come from it).
 say "reading the live database clock"
 if [ -z "$TARGET" ]; then
@@ -236,10 +267,10 @@ if [ -n "$LIVE_CHANGE" ]; then
 else
     say "target $TARGET; no live change at or before it"
 fi
-CLOCK_NOTE=""
 if [ "${SKEW#-}" -gt 60 ]; then
     CLOCK_NOTE="Host clock and Docker (database) clock differ by $SKEW s; times here use the database clock."
     say "NOTE: $CLOCK_NOTE"
+fi
 fi
 
 # --- RTO clock starts: throwaway environment, restore, RestoreCheck.
@@ -265,19 +296,17 @@ until curl -fsS "http://127.0.0.1:$S3_PORT/healthz" > /dev/null 2>&1; do
 done
 
 say "restore (scripts/restore.sh) into $PG"
+if [ -n "$BACKUP" ]; then set -- --backup "$BACKUP"; else set -- --target-time "$TARGET"; fi
 (
-    export WALG_S3_PREFIX="s3://$BACKUP_S3_BUCKET/pg" AWS_ENDPOINT="$BACKUP_S3_ENDPOINT_C"
-    export AWS_ACCESS_KEY_ID="$BACKUP_S3_ACCESS_KEY" AWS_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_KEY"
-    export WALG_LIBSODIUM_KEY="$BACKUP_ENCRYPTION_KEY"
-    export BACKUP_S3_ENDPOINT="$BACKUP_S3_ENDPOINT_C" BACKUP_S3_BUCKET
+    export_backup_env
     export RESTORE_NETWORK="$NET" RESTORE_PG_CONTAINER="$PG" RESTORE_PG_VOLUME="$PG-data"
     # The destination bucket is always passed (restore.sh has no default and refuses a non-empty bucket): the live
     # bucket name, but in the throwaway store just created, so it is new and empty.
     export RESTORE_PG_PUBLISH=127.0.0.1::5432 RESTORE_S3_ENDPOINT="http://$S3:8333" RESTORE_S3_BUCKET="$SOURCE_S3_BUCKET"
-    export RESTORE_PG_IMAGE="$DRILL_PG_IMAGE" RESTORE_AGENT_IMAGE="$DRILL_AGENT_IMAGE"
+    export RESTORE_PG_IMAGE="$DRILL_PG_IMAGE"
     export RESTORE_COUNTS_FILE="$WORK/counts.json" RESTORE_SUMMARY_FILE="$WORK/summary.txt" RESTORE_TIMEOUT="$DRILL_TIMEOUT"
     # --foreground: restore.sh stays in the drill's process group, so Ctrl-C stops it too (not only the drill).
-    exec timeout --foreground "$DRILL_TIMEOUT" sh "$SCRIPT_DIR/restore.sh" --target-time "$TARGET"
+    exec timeout --foreground "$DRILL_TIMEOUT" sh "$SCRIPT_DIR/restore.sh" "$@"
 )
 RESTORE_EXIT=$?
 summary() {
@@ -298,7 +327,8 @@ if [ "$RESTORE_EXIT" -eq 0 ]; then
     PG_PORT=$(dk 30 port "$PG" 5432/tcp | head -n 1 | sed 's/.*://')
     pw_quoted=$(printf '%s' "$PGPASSWORD" | sed 's/"/""/g')
     # The snapshot is required: without it row_counts would be "skipped" and keycloak only "> 0 users" (vacuous).
-    [ -s "$WORK/counts.json" ] || add_reason "no row-count snapshot (meta/counts/<backup>.json) for the backup used"
+    [ -n "$BACKUP" ] || [ -s "$WORK/counts.json" ] \
+        || add_reason "no row-count snapshot (meta/counts/<backup>.json) for the backup used"
     say "running RestoreCheck"
     (
         export RESTORECHECK_CONNECTION="Host=127.0.0.1;Port=$PG_PORT;Database=$ANAMNYS_DB;Username=$PGUSER;Password=\"$pw_quoted\""
@@ -312,7 +342,9 @@ if [ "$RESTORE_EXIT" -eq 0 ]; then
         export RESTORECHECK_SOURCE_S3_ACCESS_KEY="$SOURCE_S3_ACCESS_KEY" RESTORECHECK_SOURCE_S3_SECRET_KEY="$SOURCE_S3_SECRET_KEY"
         # File paths (not secrets) as arguments, so Git Bash translates them for the native dotnet.
         # --counts always: a missing or empty file is a RestoreCheck setup failure, never a skipped check.
-        set -- --tsa-root "$REPO_DIR/anamnys-aspire.AppHost/integrity/freetsa-cacert.pem" --counts "$WORK/counts.json"
+        # --backup: no --counts (the snapshot is taken after the backup's consistency point; see the header).
+        set -- --tsa-root "$REPO_DIR/anamnys-aspire.AppHost/integrity/freetsa-cacert.pem"
+        [ -n "$BACKUP" ] || set -- "$@" --counts "$WORK/counts.json"
         unset MSYS_NO_PATHCONV
         exec timeout 3600 dotnet run --no-build --no-launch-profile --project "$REPO_DIR/anamnys-aspire.RestoreCheck" -- "$@"
     ) > "$WORK/check.json" 2> "$WORK/check.err"
@@ -320,6 +352,7 @@ if [ "$RESTORE_EXIT" -eq 0 ]; then
     [ "$CHECK_EXIT" -ne 0 ] || RTO=$(( $(date +%s) - RTO_START ))
     say "RestoreCheck exit $CHECK_EXIT"
 
+  if [ -z "$BACKUP" ]; then
     # RPO (database) input from the restored database: the newest change recovered at or before the target.
     R_CHANGE=$(printf '%s\n' "$CHANGE_SQL" | psql_restored -v t="$TARGET" 2> "$WORK/restored.err") \
         || { R_CHANGE=""; add_reason "could not read the restored database for RPO (database)"; }
@@ -332,6 +365,7 @@ if [ "$RESTORE_EXIT" -eq 0 ]; then
          WHERE \"Kind\" = 'files' AND \"Outcome\" = 'ok'
            AND date_trunc('minute', \"StartedAt\" AT TIME ZONE 'UTC') < date_trunc('minute', :'t'::timestamptz AT TIME ZONE 'UTC');" \
         | psql_live -v t="$TARGET" 2> "$WORK/live2.err") || { SYNC_USED=""; add_reason "could not read the live BackupRuns for RPO (objects)"; }
+  fi
 else
     say "restore failed (exit $RESTORE_EXIT)"
     add_reason "scripts/restore.sh failed (exit $RESTORE_EXIT)"
@@ -344,7 +378,7 @@ fi
 # taken as the target itself (an idle period before the target is not data loss): RPO 0.
 RPO_DB=""
 RPO_DB_NOTE=""
-if [ "$RESTORE_EXIT" -eq 0 ]; then
+if [ "$RESTORE_EXIT" -eq 0 ] && [ -z "$BACKUP" ]; then
     if [ -z "$LIVE_CHANGE" ]; then
         RPO_DB=0
         RPO_DB_NOTE="no change in the live database at or before the target"
@@ -371,7 +405,7 @@ if [ -n "$OVERLAID_COUNT" ] && [ "$OVERLAID_COUNT" -gt 0 ]; then
     OVERLAY_DONE=sim
 fi
 PITR_NOTE=""
-if [ "$RESTORE_EXIT" -eq 0 ] && { [ "$REPLAYED" != sim ] || [ "$OVERLAY_DONE" != sim ]; }; then
+if [ -z "$BACKUP" ] && [ "$RESTORE_EXIT" -eq 0 ] && { [ "$REPLAYED" != sim ] || [ "$OVERLAY_DONE" != sim ]; }; then
     PITR_NOTE="point-in-time replay not exercised"
     say "NOTE: $PITR_NOTE (WAL replay after the full: $REPLAYED; version folders overlaid: ${OVERLAID_COUNT:-0})"
 fi
@@ -387,8 +421,13 @@ OK_RPO_DB=$(meets "$RPO_DB" "$GOAL_RPO_DB")
 OK_RPO_FILES=$(meets "$RPO_FILES" "$GOAL_RPO_FILES")
 VERDICT=reprovado
 [ "$OK_RTO" = sim ] || [ -z "$RTO" ] || add_reason "RTO above the goal"
-[ "$OK_RPO_DB" = sim ] || add_reason "RPO (database) not measured or above the goal"
-[ "$OK_RPO_FILES" = sim ] || add_reason "RPO (objects) not measured or above the goal"
+if [ -z "$BACKUP" ]; then
+    [ "$OK_RPO_DB" = sim ] || add_reason "RPO (database) not measured or above the goal"
+    [ "$OK_RPO_FILES" = sim ] || add_reason "RPO (objects) not measured or above the goal"
+else
+    OK_RPO_DB="não se aplica"
+    OK_RPO_FILES="não se aplica"
+fi
 if [ -z "$REASONS" ] && [ "$OK_RTO" = sim ] && [ "$RESTORE_EXIT" -eq 0 ] && [ "$CHECK_EXIT" -eq 0 ]; then
     VERDICT=aprovado
 fi
@@ -416,7 +455,11 @@ record_path
     echo "|---|---|"
     echo "| Date | $TODAY |"
     echo "| Origin | $ORIGIN |"
-    echo "| Target time | $TARGET |"
+    if [ -n "$BACKUP" ]; then
+        echo "| Target | consistency point of backup $BACKUP (restore.sh --backup; S-3) |"
+    else
+        echo "| Target time | $TARGET |"
+    fi
     echo "| Backup used | $(summary backup) (finished $(summary backup_finished)) |"
     echo "| Recovery mode | $(summary mode) (timeline $(summary timeline)) |"
     echo "| Objects restored | $(summary objects) (version folders overlaid: $(summary versions_overlaid)) |"
@@ -458,7 +501,13 @@ record_path
     echo "**$VERDICT**"
     [ -z "$REASONS" ] || { echo; echo "Reasons:"; echo "$REASONS" | sed '/^$/d'; }
     echo
-    echo "\`aprovado\` only when every check passed and RPO and RTO meet the goals (1 min, 15 min, 2 h)."
+    if [ -n "$BACKUP" ]; then
+        echo "\`aprovado\` only when the restore and every RestoreCheck check passed and the RTO meets the goal (2 h);"
+        echo "a restore of a full backup goes back to that backup by design, so RPO does not apply, and the row counts"
+        echo "are not compared (the snapshot is taken after the backup finished)."
+    else
+        echo "\`aprovado\` only when every check passed and RPO and RTO meet the goals (1 min, 15 min, 2 h)."
+    fi
 } > "$DRILL_RECORD_FILE"
 
 say "RPO database $(fmt "$RPO_DB") ($OK_RPO_DB), RPO objects $(fmt "$RPO_FILES") ($OK_RPO_FILES), RTO $(fmt "$RTO") ($OK_RTO)"

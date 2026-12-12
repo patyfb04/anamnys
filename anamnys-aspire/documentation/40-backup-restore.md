@@ -107,14 +107,20 @@ Reading the numbers:
 - **Database:** point-in-time restore over the last 30 days (`wal-g delete retain FULL 30 --confirm` after every full)
   plus the first full of each month kept as permanent for 12 months (older permanent backups are unmarked and
   deleted).
-- **Objects:** `current/` holds the latest state; `versions/<ts>/` folders older than 30 days are purged. The purge
+- **Objects:** `current/` holds the latest state; `versions/<ts>/` folders are kept as long as the monthly fulls
+  (12 months plus 2 days, `VERSIONS_MONTHS` in `backup-agent/agent.sh`; S-3, 2026-12-12, was 30 days) and purged after
+  that, so a monthly restore gets its objects back too. Only deleted or overwritten objects take extra space. Data of a
+  discarded patient therefore stays in the backup up to 12 months, as it already did in the monthly database fulls. The purge
   refuses to record success when version folder names do not decrypt (`versions_undecryptable`) or have an unexpected
   shape (`versions_unrecognized`).
-- **`restore.sh` restores only inside the 30-day point-in-time window.** The monthly permanent fulls are kept for 12
-  months, but `restore.sh` has no way to restore one of them on its own: it always recovers to a target time (or the
-  latest), which needs the WAL after the full, and that WAL is gone after 30 days. A target older than 30 days fails
-  ("a gap or a fetch failure"). Restoring a monthly full needs a manual procedure (`wal-g backup-fetch <name>` into a
-  new volume and recovery with `recovery_target = 'immediate'`); this is a known gap (section 12).
+- **Point in time inside 30 days; a monthly full beyond that (S-3).** `--target-time` and `--latest` need the WAL after
+  the full, which is gone after 30 days, so a target older than that fails ("a gap or a fetch failure"). For an older
+  moment, restore a monthly full with `restore.sh --backup <name>` (names from `restore.sh --list-backups`): the
+  database comes back to the backup's consistency point (`recovery_target = 'immediate'`, only the WAL written during
+  the backup, which WAL-G keeps with a permanent backup) and the objects to the backup's finish minute, with the same
+  version overlay as a target time. Precision: the moment of that month's first full (03:00), not any moment of the month.
+  A monthly backup carries the schema of its date: before RestoreCheck and before starting the server, apply in order
+  every file in `design/migrations/` dated after the backup (the application expects the current schema).
 
 ---
 
@@ -225,6 +231,9 @@ Git Bash or any Linux shell with Docker.
 
    ```sh
    sh scripts/restore.sh --target-time "2026-11-10 14:32:00-03"     # or: sh scripts/restore.sh --latest
+   # older than 30 days (S-3): list the backups, then restore a monthly one
+   sh scripts/restore.sh --list-backups      # "<name> <finished, UTC> <monthly|daily>", oldest first; needs only the WAL-G variables
+   sh scripts/restore.sh --backup base_000000010000000000000042
    ```
 
    It converts the target to UTC; checks that the destination bucket is empty (before the database restore and again
@@ -322,7 +331,7 @@ export SOURCE_S3_ACCESS_KEY="$(get storage-access-key)"
 export SOURCE_S3_SECRET_KEY="$(get storage-secret-key)"
 export PGPASSWORD="$(get postgres-password)"
 unset S
-sh scripts/restore-drill.sh            # optional: --origin <name>, --target-time "..."
+sh scripts/restore-drill.sh            # optional: --origin <name>, --target-time "..." or --backup <name|latest-monthly>
 ```
 
 Optional overrides: `BACKUP_S3_ENDPOINT`, `SOURCE_S3_ENDPOINT`, `LIVE_PG_PORT` (otherwise read from the running
@@ -397,8 +406,10 @@ in doubt, see section 6.
   retrying the segment).
 - With the destination unreachable at the very first start of a fresh volume, only the documentation and the bounds
   (`timeout 60`, `PGCTLTIMEOUT=300`) exist; it was not measured because the Docker clock jumped during the attempt.
-- `restore.sh` cannot restore a monthly permanent full older than the 30-day window (section 4): it has only
-  `--target-time` and `--latest`. A manual procedure is needed until a `--backup <name>` option exists.
+- A monthly restore (`--backup`) relies on WAL-G keeping the WAL written during a permanent backup after
+  `delete retain FULL 30`; a local drill cannot age a backup past 30 days, so this is proven only by the first drill
+  run against a backup older than 30 days (`restore-drill.sh --backup latest-monthly` once one exists). The
+  `--backup` drill does not compare row counts (the snapshot is taken after the backup finished) and measures no RPO.
 - The object restore's check "restored objects >= objects in `current/`" holds because the destination bucket must be
   empty (`restore.sh` refuses one with any object).
 - After a key rotation, no moment between the redeploy and the first new-key full can be restored point-in-time

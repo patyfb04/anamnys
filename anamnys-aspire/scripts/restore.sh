@@ -1,10 +1,18 @@
 #!/bin/sh
 # shellcheck disable=SC2016 # single-quoted scripts run inside containers; their $ expand there, on purpose
 # Anamnys restore (design/specs/2026-11-05-backup-restore-design.md §4.1): rebuilds PostgreSQL (both databases) and the
-# object store from the backup bucket, on a new server, to a point in time or to the latest state.
+# object store from the backup bucket, on a new server, to a point in time, to the latest state, or to the moment a given
+# full backup (typically a monthly one, older than the 30-day point-in-time window) became consistent.
 #
 #   scripts/restore.sh --target-time "AAAA-MM-DD HH:MM:SS-03"
 #   scripts/restore.sh --latest
+#   scripts/restore.sh --backup <name>     (S-3) e.g. a monthly full kept for 12 months
+#   scripts/restore.sh --list-backups      prints "<name> <finished, UTC> <monthly|daily>", oldest first; restores nothing
+#
+# --backup: recovery_target = 'immediate' (PostgreSQL stops as soon as the backup is consistent, using only the WAL
+# written during the backup, which WAL-G keeps with a permanent backup), and the objects are restored as at the backup's
+# finish time (UTC minute), with the same version overlay as a target time. The object versions are kept as long as the
+# monthly fulls (backup-agent/agent.sh), so a monthly restore gets its objects back too.
 #
 # Steps:
 #   1. Pick the newest full backup that finished before the target (--latest: the newest), wal-g backup-fetch it into a
@@ -78,7 +86,7 @@ die() {
 }
 
 usage() {
-    echo 'usage: restore.sh --target-time "AAAA-MM-DD HH:MM:SS-03" | --latest' >&2
+    echo 'usage: restore.sh --target-time "AAAA-MM-DD HH:MM:SS-03" | --latest | --backup <name> | --list-backups' >&2
     exit 2
 }
 
@@ -91,6 +99,8 @@ dk() {
 
 TARGET=""
 LATEST=0
+BACKUP_REQUESTED=""
+LIST_BACKUPS=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --target-time)
@@ -102,11 +112,28 @@ while [ $# -gt 0 ]; do
             LATEST=1
             shift
             ;;
+        --backup)
+            [ $# -ge 2 ] || usage
+            BACKUP_REQUESTED=$2
+            shift 2
+            ;;
+        --list-backups)
+            LIST_BACKUPS=1
+            shift
+            ;;
         *) usage ;;
     esac
 done
-if [ "$LATEST" -eq 1 ] && [ -n "$TARGET" ]; then usage; fi
-if [ "$LATEST" -eq 0 ] && [ -z "$TARGET" ]; then usage; fi
+modes=$LATEST
+[ -z "$TARGET" ] || modes=$((modes + 1))
+[ -z "$BACKUP_REQUESTED" ] || modes=$((modes + 1))
+modes=$((modes + LIST_BACKUPS))
+[ "$modes" -eq 1 ] || usage
+if [ -n "$BACKUP_REQUESTED" ]; then
+    case "$BACKUP_REQUESTED" in
+        *[!A-Za-z0-9_]*) echo 'restore.sh: --backup takes a WAL-G backup name, e.g. base_000000010000000000000042 (see --list-backups)' >&2; exit 2 ;;
+    esac
+fi
 if [ -n "$TARGET" ]; then
     case "$TARGET" in
         [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\ [0-9][0-9]:[0-9][0-9]:[0-9][0-9][+-][0-9][0-9]) ;;
@@ -128,9 +155,12 @@ fi
 export AWS_REGION AWS_S3_FORCE_PATH_STYLE WALG_LIBSODIUM_KEY_TRANSFORM WALG_COMPRESSION_METHOD
 
 missing=""
-for name in WALG_S3_PREFIX AWS_ENDPOINT AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY WALG_LIBSODIUM_KEY \
-    BACKUP_S3_ENDPOINT BACKUP_S3_BUCKET BACKUP_S3_ACCESS_KEY BACKUP_S3_SECRET_KEY BACKUP_ENCRYPTION_KEY \
-    RESTORE_NETWORK RESTORE_S3_ENDPOINT RESTORE_S3_BUCKET RESTORE_S3_ACCESS_KEY RESTORE_S3_SECRET_KEY; do
+# --list-backups only reads the WAL-G listing (RESTORE_NETWORK optional: the network the listing container joins).
+required="WALG_S3_PREFIX AWS_ENDPOINT AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY WALG_LIBSODIUM_KEY"
+[ "$LIST_BACKUPS" -eq 1 ] || required="$required BACKUP_S3_ENDPOINT BACKUP_S3_BUCKET BACKUP_S3_ACCESS_KEY
+    BACKUP_S3_SECRET_KEY BACKUP_ENCRYPTION_KEY RESTORE_NETWORK RESTORE_S3_ENDPOINT RESTORE_S3_BUCKET RESTORE_S3_ACCESS_KEY
+    RESTORE_S3_SECRET_KEY"
+for name in $required; do
     eval "value=\${$name:-}"
     # shellcheck disable=SC2154 # value is assigned by the eval above
     [ -n "$value" ] || missing="$missing $name"
@@ -150,7 +180,7 @@ trap cleanup_work EXIT
 trap 'exit 130' INT TERM
 
 # Images: given, or built from this repository (the same Dockerfiles the AppHost builds).
-if [ -z "${RESTORE_PG_IMAGE:-}" ]; then
+if [ -z "${RESTORE_PG_IMAGE:-}" ] && [ "$LIST_BACKUPS" -eq 0 ]; then
     RESTORE_PG_IMAGE=anamnys-postgres-backup:restore
     log "building $RESTORE_PG_IMAGE from postgres/"
     dk 1800 build -q -t "$RESTORE_PG_IMAGE" "$REPO_DIR/postgres" > "$WORK/build-pg.log" 2>&1 \
@@ -171,6 +201,29 @@ RCLONE_ENV="-e BACKUP_S3_ENDPOINT -e BACKUP_S3_BUCKET -e BACKUP_S3_ACCESS_KEY -e
 export BACKUP_S3_ENDPOINT BACKUP_S3_BUCKET BACKUP_S3_ACCESS_KEY BACKUP_S3_SECRET_KEY BACKUP_ENCRYPTION_KEY
 export RESTORE_S3_ENDPOINT RESTORE_S3_BUCKET RESTORE_S3_ACCESS_KEY RESTORE_S3_SECRET_KEY
 export WALG_S3_PREFIX AWS_ENDPOINT AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY WALG_LIBSODIUM_KEY
+
+# The full backups as "<name>\t<finish epoch>\t<finish time>\t<true|false permanent>", unsorted, to stdout.
+walg_backups() {
+    network=""
+    [ -z "${RESTORE_NETWORK:-}" ] || network="--network $RESTORE_NETWORK"
+    # shellcheck disable=SC2086
+    dk 300 run --rm $network $WALG_ENV --entrypoint sh "$RESTORE_AGENT_IMAGE" -c '
+set -eu
+wal-g backup-list --detail --json > /tmp/list.json 2> /tmp/list.err || { cat /tmp/list.err >&2; exit 1; }
+[ -s /tmp/list.json ] || exit 0
+jq -r "if type == \"array\" then .[] else empty end
+       | [.backup_name,
+          (.finish_time | sub(\"\\\\.[0-9]+\"; \"\") | sub(\"(Z|[+-][0-9]{2}:[0-9]{2})$\"; \"Z\") | fromdateiso8601),
+          .finish_time, (.is_permanent // false)] | @tsv" /tmp/list.json
+'
+}
+
+if [ "$LIST_BACKUPS" -eq 1 ]; then
+    walg_backups > "$WORK/backups.tsv" 2> "$WORK/backups.err" || die "wal-g backup-list"
+    sort -t "$(printf '\t')" -k2,2n "$WORK/backups.tsv" \
+        | awk -F '\t' '{ printf "%s %s %s\n", $1, $3, ($4 == "true" ? "monthly" : "daily") }'
+    exit 0
+fi
 
 # The agent's rclone config (crypt remotes backupcrypt: and metacrypt:) plus restoredst:, the new object store, all
 # defined by RCLONE_CONFIG_* inside the container. Used as: agent_sh <seconds> '<shell commands>'.
@@ -250,7 +303,7 @@ if [ -n "$TARGET" ]; then
         2> "$WORK/date.err") || die "could not read the target time"
     log "target $TARGET (UTC minute $TARGET_MINUTE)"
 else
-    log "target: latest"
+    if [ -n "$BACKUP_REQUESTED" ]; then log "target: the consistency point of backup $BACKUP_REQUESTED"; else log "target: latest"; fi
 fi
 export TARGET_EPOCH TARGET_MINUTE
 
@@ -269,16 +322,12 @@ agent_sh 300 "$DEST_EMPTY_CHECK" > /dev/null 2> "$WORK/dest-check.err" \
 
 # 1. The full backup: the newest that finished before the target (or the newest).
 log "listing full backups"
-agent_sh 300 '
-wal-g backup-list --detail --json > /tmp/list.json 2> /tmp/list.err || { cat /tmp/list.err >&2; exit 1; }
-[ -s /tmp/list.json ] || exit 0
-jq -r "if type == \"array\" then .[] else empty end
-       | [.backup_name,
-          (.finish_time | sub(\"\\\\.[0-9]+\"; \"\") | sub(\"(Z|[+-][0-9]{2}:[0-9]{2})$\"; \"Z\") | fromdateiso8601),
-          .finish_time] | @tsv" /tmp/list.json
-' > "$WORK/backups.tsv" 2> "$WORK/backups.err" || die "wal-g backup-list"
+walg_backups > "$WORK/backups.tsv" 2> "$WORK/backups.err" || die "wal-g backup-list"
 sort -t "$(printf '\t')" -k2,2n "$WORK/backups.tsv" > "$WORK/backups-sorted.tsv"
-if [ -n "$TARGET_EPOCH" ]; then
+if [ -n "$BACKUP_REQUESTED" ]; then
+    awk -F '\t' -v n="$BACKUP_REQUESTED" '$1 == n' "$WORK/backups-sorted.tsv" > "$WORK/candidates.tsv"
+    [ -s "$WORK/candidates.tsv" ] || die "no full backup named $BACKUP_REQUESTED (see --list-backups)"
+elif [ -n "$TARGET_EPOCH" ]; then
     awk -F '\t' -v t="$TARGET_EPOCH" '$2 < t' "$WORK/backups-sorted.tsv" > "$WORK/candidates.tsv"
 else
     cp "$WORK/backups-sorted.tsv" "$WORK/candidates.tsv"
@@ -289,12 +338,21 @@ BACKUP_FINISHED=$(tail -n 1 "$WORK/candidates.tsv" | cut -f3)
 BACKUP_FINISHED_EPOCH=$(tail -n 1 "$WORK/candidates.tsv" | cut -f2)
 export BACKUP_NAME
 log "full backup $BACKUP_NAME (finished $BACKUP_FINISHED)"
+if [ -n "$BACKUP_REQUESTED" ]; then
+    # The objects go back to the backup's finish minute (UTC); the database to its consistency point, at or before it.
+    TARGET_MINUTE=$(dk 120 run --rm --entrypoint date "$RESTORE_AGENT_IMAGE" -u -d "@$BACKUP_FINISHED_EPOCH" \
+        +%Y-%m-%dT%H%M 2> "$WORK/date.err") || die "could not read the backup finish time"
+    export TARGET_MINUTE
+    log "objects as at UTC minute $TARGET_MINUTE"
+fi
 
 # 2. Fetch into a new volume, write the recovery settings, start, wait for promotion.
 dk 60 volume create "$RESTORE_PG_VOLUME" > /dev/null || die "creating volume $RESTORE_PG_VOLUME"
 CREATED_VOLUME=1
 log "fetching the full backup into volume $RESTORE_PG_VOLUME"
-if [ -n "$TARGET" ]; then
+if [ -n "$BACKUP_REQUESTED" ]; then
+    RECOVERY_TARGET_LINE="recovery_target = 'immediate'"
+elif [ -n "$TARGET" ]; then
     RECOVERY_TARGET_LINE="recovery_target_time = '$TARGET'"
 else
     RECOVERY_TARGET_LINE=""
@@ -365,10 +423,15 @@ wait_promoted() {
 
 MODE=latest
 [ -z "$TARGET" ] || MODE=target
+[ -z "$BACKUP_REQUESTED" ] || MODE=backup
 log "starting PostgreSQL in recovery ($RESTORE_PG_CONTAINER)"
 start_postgres || die "starting PostgreSQL"
 wait_promoted
 result=$?
+if [ "$result" -eq 3 ] && [ "$MODE" = backup ]; then
+    # The WAL written during the backup is missing: not kept with the backup, or a fetch failure.
+    die "the WAL needed to make backup $BACKUP_NAME consistent could not be fetched (log: $WORK/postgres.log)"
+fi
 if [ "$result" -eq 3 ]; then
     # The first run replayed every archived record up to "redo done at <LSN>" and found no commit after the target.
     # The retry is bounded to exactly that point (recovery_target_lsn, inclusive), so WAL archived since then (the
