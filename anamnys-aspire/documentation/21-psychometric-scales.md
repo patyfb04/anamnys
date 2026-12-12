@@ -29,12 +29,16 @@ renders items for any instrument, and `ScaleApplications."RawAnswers"` is never 
 plots the score between the instrument's `MinScore` and `MaxScore` with no bands.
 
 `Score` is one integer per application. Multidimensional instruments (several scores per
-application, such as COPSOQ with 11 or SF-36 with 8) do not fit; that is backlog F-67 and the
-model must change before one is added.
+application, such as COPSOQ with 11 or SF-36 with 8) do not fit. Backlog F-67 (support for them) was dropped by the
+user on 2026-12-12 as overengineering: the only candidate with a free commercial licence was COPSOQ, an
+occupational instrument. If one is ever needed, moving the existing scores into per-dimension rows is a data copy.
 
 ---
 
 ## 2. The catalog and the three regimes
+
+**Licence rule (user, 2026-12-12).** An instrument is recordable only when its licence allows free commercial use
+(Anamnys is a paid service). Non-commercial, academic-only or paid licences are out, whatever the SATEPSI status.
 
 The catalog has 15 rows in `Instruments`, seeded by `design/migrations/2026-10-18-scales.sql`
 (copied from the original reference seed, with the explanation text the provider sees). The
@@ -42,9 +46,9 @@ regime is **computed**, not stored: `ScaleCatalog.RegimeFor(instrument, optedIn)
 
 | Regime | Rule | Instruments | Recording |
 |---|---|---|---|
-| `available` | `Enabled = true` | PHQ-9, MOM-D, MOM-A | allowed |
+| `available` | `Enabled = true` | PHQ-9 | allowed |
 | `needs_opt_in` / `opted_in` | not enabled, `SatepsiStatus = 'sem_classificacao'` and `LicenseMode <> 'vedado_digital'`; `opted_in` when the provider has a non-revoked opt-in | GAD-7, PCL-5 | allowed only when `opted_in` |
-| `unavailable` | everything else | DASS-21, HAD, ROSENBERG, EPDS, MBI, BSQ, BDI-2, BAI, ORS, SRS | never; no confirmation unlocks it |
+| `unavailable` | everything else | MOM-D, MOM-A, DASS-21, HAD, ROSENBERG, EPDS, MBI, BSQ, BDI-2, BAI, ORS, SRS | never; no confirmation unlocks it (applications recorded before stay visible and removable) |
 
 `ScaleCatalog.ListAsync` orders by regime (available, opted in, needs opt-in, unavailable), then
 code. `unavailable` rows are kept in the database on purpose, with the reason written down, so
@@ -95,7 +99,10 @@ Per-instrument notes worth keeping:
 - **MOM-D / MOM-A** (the two inventories of *A Mente Vencendo o Humor*, Greenberger & Padesky):
   on the non-private list and designed for serial application in CBT, which is the product's
   use. Guilford and the official site forbid reproduction on a site or platform and any commercial
-  use, hence score only. The authors state that **no norms or cut-offs exist**; here that is an
+  use. Until 2026-12-12 the product recorded their score only; since then (user rule: only instruments whose
+  licence allows free commercial use; migration `design/migrations/2026-12-12-mom-licence.sql`) they are
+  `Enabled = false`, `LicenseMode = 'vedado_digital'`, unavailable, and applications recorded before stay
+  in the series and can be removed. The authors state that **no norms or cut-offs exist**; here that is an
   advantage, because the value is the patient's own curve, never a comparison with a population.
   The Brazilian translation (Artmed, 2nd ed., 2017) is editorial; no published Brazilian
   psychometric study.

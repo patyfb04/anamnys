@@ -188,6 +188,32 @@ public class ScaleRecordingTests(SharedAppHostFixture fixture)
         after.Explanation.Should().Be(dass.StatusExplanation);
     }
 
+    [Theory]
+    [InlineData("MOM-D")]
+    [InlineData("MOM-A")]
+    public async Task RecordAsync_MindOverMoodInventory_IsUnavailableButEarlierApplicationsStayInTheSeries(string code)
+    {
+        // Arrange
+        await using var seed = await PatientSearchSeed.CreateAsync(fixture, Ct);
+        var patient = await seed.AddPatientAsync("Ana", "Silva", cancellationToken: Ct);
+        await using var db = seed.CreateDbContext();
+        var mom = await InstrumentAsync(db, code);
+        await seed.ExecuteSqlAsync(
+            """INSERT INTO "ScaleApplications" ("PatientId", "InstrumentId", "Score", "AppliedAt", "AppliedBy") VALUES (@pa, @i, 12, now() - interval '30 days', @p)""",
+            Ct, ("pa", patient), ("i", mom.Id), ("p", seed.ProviderId));
+
+        // Act
+        var result = await ScaleRecording.RecordAsync(db, seed.ProviderId, patient, Request(mom.Id, 10), Now, Ct);
+        var series = (await ScaleRecording.SeriesAsync(db, seed.ProviderId, patient, null, Ct))!;
+
+        // Assert
+        mom.Enabled.Should().BeFalse();
+        mom.LicenseMode.Should().Be("vedado_digital");
+        result.Outcome.Should().Be(RecordOutcome.Unavailable);
+        result.Explanation.Should().Be(mom.StatusExplanation);
+        series.Should().ContainSingle().Which.Entries.Select(e => e.Score).Should().Equal(12);
+    }
+
     [Fact]
     public async Task RecordAsync_ArchivedPatient_ReturnsArchived()
     {
@@ -326,21 +352,22 @@ public class ScaleRecordingTests(SharedAppHostFixture fixture)
         var session = await AddSessionAsync(seed, patient);
         await using var db = seed.CreateDbContext();
         var phq = await InstrumentAsync(db, "PHQ-9");
-        var momD = await InstrumentAsync(db, "MOM-D");
+        var gad = await InstrumentAsync(db, "GAD-7");
+        await ScaleCatalog.OptInAsync(db, seed.ProviderId, gad.Id, Now, Ct);
         await ScaleRecording.RecordAsync(db, seed.ProviderId, patient, Request(phq.Id, 9, Now.AddDays(-2)), Now, Ct);
         await ScaleRecording.RecordAsync(db, seed.ProviderId, patient, Request(phq.Id, 4, Now.AddDays(-9)), Now, Ct);
-        await ScaleRecording.RecordAsync(db, seed.ProviderId, patient, Request(momD.Id, 3, Now.AddDays(-1), session), Now, Ct);
+        await ScaleRecording.RecordAsync(db, seed.ProviderId, patient, Request(gad.Id, 3, Now.AddDays(-1), session), Now, Ct);
 
         // Act
         var all = (await ScaleRecording.SeriesAsync(db, seed.ProviderId, patient, null, Ct))!;
         var forSession = await ScaleRecording.SeriesAsync(db, seed.ProviderId, patient, session, Ct);
 
         // Assert
-        all.Select(s => s.Code).Should().Equal("MOM-D", "PHQ-9");
+        all.Select(s => s.Code).Should().Equal("GAD-7", "PHQ-9");
         all[1].Entries.Select(e => e.Score).Should().Equal(4, 9);
         all[1].MinScore.Should().Be(0);
         all[1].MaxScore.Should().Be(27);
-        forSession!.Should().ContainSingle().Which.Code.Should().Be("MOM-D");
+        forSession!.Should().ContainSingle().Which.Code.Should().Be("GAD-7");
     }
 
     [Fact]
