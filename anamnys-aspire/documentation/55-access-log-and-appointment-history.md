@@ -24,9 +24,9 @@ Agreed with the user on 2026-12-06. Proves access to a record (LGPD art. 37, CFP
 
 | Topic | Decision |
 |---|---|
-| Who sees it | The provider, on the patient record (tab "Acessos"). The patient portal view waits for phase 2. |
+| Who sees it | Nobody on screen for now: the user removed the patient-record tab "Acessos" on 2026-12-10 (not useful day to day for a solo provider). The log keeps being written and the endpoint stays, for the dossier, incident response and a future audit view. The patient portal view waits for phase 2. |
 | Granularity | One row per actor, patient, item and 15-minute window; repeated reads raise a counter. |
-| Appointment changes | A "Histórico" section in the appointment panel and the same entries in the "Acessos" tab. |
+| Appointment changes | A "Histórico" section in the appointment panel. |
 | Retention | As long as the patient's record exists; deleted by the discard (section 8). |
 
 ## 2. What is and is not logged
@@ -183,7 +183,7 @@ when the start moved; `FromStatus` is null on creation, `ToStatus` null on remov
 
 `status_changed` is the action for any status change no other action names (decided 2026-12-06: the first version recorded
 the undo to `scheduled` as `rescheduled` with no `FromStartsAt`). `rescheduled` therefore always has a `FromStartsAt`.
-A series row has `AppointmentId` null, `SeriesId` set, and appears only in the patient's "Acessos" tab.
+A series row has `AppointmentId` null, `SeriesId` set, and is not shown on screen since the "Acessos" tab was removed (2026-12-10); it stays in the log.
 
 ## 7. Endpoints
 
@@ -211,7 +211,7 @@ row (section 11).
 
 ## 9. Provider UI
 
-- **Tab "Acessos"** in the patient record (`apps/provider/src/routes/_app/patients/$patientId/index.tsx`, last tab,
+- **Tab "Acessos" (removed from the patient record on 2026-12-10; the component is kept, unwired, for a future audit view)** (was the last tab of `apps/provider/src/routes/_app/patients/$patientId/index.tsx`,
   `?tab=acessos`): `components/accessLog/AccessLogCard.tsx`. Period filter "De" and "Até" (default the last 90 days), an
   inline message and no request when the start is after the end, 50 per page through `useInfiniteQuery` with "Carregar mais".
   Appointment entries also show a muted "dd/MM HH:mm" for when the change happened. A single note or document read links to
