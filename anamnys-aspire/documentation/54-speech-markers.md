@@ -5,7 +5,7 @@ patient's own earlier sessions, and shows it on the note, the patient record and
 2026-12-05 (delivery F-47a, branch `feature/speech-markers`, not merged at the time of writing). Design:
 `design/specs/2026-12-04-speech-markers-design.md` (its "As built" section lists where the code differs from the design).
 Builds on chapter 45 (recording buffers, transient audio), chapter 44 (consent term), chapter 46 (pseudonymisation) and
-chapter 31 (case analysis). F-47b (voice separation for the single-microphone modes) is not built.
+chapter 31 (case analysis). F-47b (voice separation for the single-microphone modes) was dropped by the user on 2026-12-13.
 
 What a future change has to respect:
 
@@ -31,7 +31,7 @@ Agreed with the user on 2026-12-04. Replaces the dropped emotion detection.
 |---|---|
 | Scope | Recordings of the session mode ("Gravar a sessão"). Dictation never produces markers (it is the provider's own voice). |
 | Always on | No opt-in. The consent term has a new version (v2) that mentions the measures; the version does not gate anything. |
-| Separation | F-47a uses the two audio channels the browser already has (own room, tab capture). In person and speakerphone have one microphone: only pauses and the whole-session speech rate. F-47b will add diarization for those. |
+| Separation | F-47a uses the two audio channels the browser already has (own room, tab capture). In person and speakerphone have one microphone: only pauses and the whole-session speech rate. F-47b (diarization for those) was dropped on 2026-12-13. |
 | Baseline | Mean of the last 5 earlier sessions of the same place, shown only with at least 3. |
 | Long pause | 8 s by default, 3 to 30 s per provider. |
 | Shown on | Session note, patient record (chart), case analysis. |
@@ -102,7 +102,7 @@ a slot that was never received (for example a stretch recorded on the speaker me
 - The row records the recording source (with channel attribution, the first `room` or `online_capture` source of the
   recording; otherwise the first source) and its **place**: `in_person` for an in-person recording, `online` for the others.
 
-Attribution values: `channels`, `none`; `diarization` is reserved for F-47b.
+Attribution values: `channels`, `none`; `diarization` was reserved for F-47b, dropped on 2026-12-13.
 
 ## 3. The long-pause setting
 
@@ -268,7 +268,7 @@ The recorder wiring has no unit test (no Vitest in `apps/provider`).
 
 Full list in `design/gaps/2026-10-03-patient-flows-gaps.md`, section "Marcadores de fala". Highlights:
 
-- **F-47b is pending.** In person and speakerphone recordings have no voice separation: only pauses and a whole-session speech rate, attribution `none`.
+- **F-47b was dropped (2026-12-13).** In person and speakerphone recordings have no voice separation: only pauses and a whole-session speech rate, attribution `none`.
 - **The chart's dashed mean is computed in the browser**, per place, over all points of the series, **including the session just recorded**. It is not split by pause
   threshold or by attribution as the note's baseline is, so after a provider changes the threshold it can differ from the number on the note.
 - ~~**Hub and HTTP tests were blocked**~~ Resolved 2026-12-05: the dev Keycloak user `dev.provider` had no CRP attributes (`crpUf` is required since S-1), so

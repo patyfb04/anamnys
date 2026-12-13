@@ -149,7 +149,7 @@ extraídas medidas numéricas da fala, como tempo de fala, pausas e velocidade, 
 o áudio continua sendo destruído logo após a transcrição." Terms already sent or signed keep their stored text (as in
 chapter 44); markers are produced regardless of the version.
 
-## 9. F-47b outline (own spec later)
+## 9. F-47b outline — DROPPED by the user on 2026-12-13 (cost and fragility outweigh the gain)
 
 - sherpa-onnx (`org.k2fsa.sherpa.onnx` NuGet, CPU) with the pyannote segmentation 3.0 ONNX model and a speaker-embedding
   ONNX model, downloaded on first use and verified by SHA-256 like Whisper and Qwen; threads capped by configuration.
