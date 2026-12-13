@@ -56,7 +56,7 @@ The migration carries the full reasoning in comments. It must not be reverted.
   5. The schema cannot guarantee "only a human applies this term"; it would be a convention.
 
   If risk ever needs structure, it enters as a safety plan created and signed by the
-  professional, never as a term extractable from this vocabulary.
+  professional, never as a term extractable from this vocabulary. That is now built (F-65, chapter 56): the only way risk enters the record.
 - **`violencia_domestica` is not seeded**, for a different reason: it is a reported fact, not a
   clinical conclusion, but (1) absence detection would invert the signal (a report that stops is
   a known feature of the cycle); (2) there is a legal duty to notify (Lei 10.778/2003 art. 1º, as

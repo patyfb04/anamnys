@@ -101,6 +101,7 @@ describe("accessLogLine for reads", () => {
     ["excerpt", "o trecho de origem"],
     ["integrity", "a verificação de integridade"],
     ["share", "o compartilhamento"],
+    ["safety_plan", "o plano de segurança"],
   ])("names the resource %s", (resource, object) => {
     expect(accessLogLine(read({ resource }), NOW)).toBe(`Você abriu ${object} em 12/11 às 14:02`);
   });

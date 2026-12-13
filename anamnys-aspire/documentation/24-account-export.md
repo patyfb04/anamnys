@@ -87,6 +87,7 @@ anamnys-exportacao-AAAA-MM-DD/
     notas/notas.json, notas/notas.csv
     documentos/AAAA-MM-DD-<tipo>[-N][-substituido].pdf
     documentos/documentos.json
+    plano-de-seguranca-vN.pdf  each signed safety plan version (F-65), superseded ones too; drafts are not exported
     escalas.csv, diagnosticos.csv, medicacoes.csv, objetivos.csv, temas.csv
     pontos-para-retomar.csv  follow-ups (F-14): description, created, origin note, resolved, resolving note, quote
     falas-registradas.csv    patient quotes (F-15): id, quote, note, note date, section key, theme, recorded
@@ -103,6 +104,9 @@ anamnys-exportacao-AAAA-MM-DD/
   signing snapshot with `NotePdf` / `DocumentPdf` and not stored. If a signed document's PDF is neither
   stored nor renderable, its `pdf` field is `null` and the page shows "PDF indisponível"; the text stays in
   `documentos.json` and `paciente.html`.
+- **Safety plan (F-65, user decision 2026-12-12):** each signed or superseded version is rendered with `SafetyPlanPdf`
+  (never stored) as `plano-de-seguranca-v{version}.pdf` in the patient folder and linked from `paciente.html`
+  ("Plano de segurança"). Drafts are not loaded. The plan is not in `paciente.json` or any CSV: its content is the PDF.
 - **Pending AI theme proposals** are exported but flagged (`proposto: true`; "(proposta da IA)" in the HTML).
 - Folder names carry only the sequence and initials, never the full name.
 

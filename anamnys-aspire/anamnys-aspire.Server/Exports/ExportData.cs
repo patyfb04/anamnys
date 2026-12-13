@@ -62,6 +62,9 @@ public sealed record AccountData(
     public IReadOnlyDictionary<Guid, IReadOnlyDictionary<string, string>> SectionTitles { get; init; } =
         new Dictionary<Guid, IReadOnlyDictionary<string, string>>();
 
+    // Signed and superseded safety plan versions (F-65) by patient; drafts are never loaded.
+    public ILookup<Guid, SafetyPlan> SafetyPlansByPatient { get; init; } = Array.Empty<SafetyPlan>().ToLookup(p => p.PatientId);
+
     // The title of one section of a note: its intake template's title, else the fixed title.
     public string SectionTitle(Guid noteId, string key) =>
         SectionTitles.GetValueOrDefault(noteId)?.GetValueOrDefault(key) ?? NotePdfModel.SectionTitle(key);
@@ -211,6 +214,13 @@ public static class ExportData
                 select new ExportTerm(t, p.FirstName + " " + p.LastName))
             .ToListAsync(ct);
 
+        var safetyPlans = await (
+            from s in db.SafetyPlans.AsNoTracking()
+            join p in db.Patients on s.PatientId equals p.Id
+            where s.ProviderId == providerId && p.ProviderId == providerId && s.Status != SafetyPlanStatus.Draft
+            orderby s.Version
+            select s).ToListAsync(ct);
+
         return new AccountData(
             provider,
             AssignFolders(patients),
@@ -231,6 +241,7 @@ public static class ExportData
             terms)
         {
             SectionTitles = await IntakeNote.SectionTitlesByNoteAsync(db, providerId, notes.Select(n => n.Id).ToList(), ct),
+            SafetyPlansByPatient = safetyPlans.ToLookup(s => s.PatientId),
         };
     }
 

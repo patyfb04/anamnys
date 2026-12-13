@@ -9,12 +9,13 @@ public sealed record NoReadLogMetadata(string Reason);
 
 public static class ReadLogKinds
 {
-    // The AccessLogs.Resource check in design/migrations/2026-12-06-phi-read-logging.sql holds the same list.
+    // The AccessLogs.Resource check holds the same list (design/migrations/2026-12-06-phi-read-logging.sql; safety_plan added by
+    // 2026-12-12-safety-plan.sql).
     public static readonly IReadOnlySet<string> Resources = new HashSet<string>(StringComparer.Ordinal)
     {
         "record", "note", "transcript", "marks", "document", "external_document", "facts", "intake", "scales", "analysis",
         "quotes", "speech_markers", "timeline", "attendance", "plans", "authorizations", "guide", "consent", "dossier", "excerpt",
-        "integrity", "share", "export",
+        "integrity", "share", "export", "safety_plan",
     };
 
     // list: many patients at once; settings: the provider's own settings; catalog: reference data; own_profile: the signed-in

@@ -311,6 +311,8 @@ public static class DiscardService
         await Run("intakeTransfers", $"""DELETE FROM "IntakeTransfers" WHERE "IntakeId" IN (SELECT "Id" FROM "Intakes" WHERE "PatientId" = {p} AND "ProviderId" = {v})""");
         await Run("intakeResponses", $"""DELETE FROM "IntakeResponses" WHERE "PatientId" = {p}""");
         await Run("intakes", $"""DELETE FROM "Intakes" WHERE "PatientId" = {p} AND "ProviderId" = {v}""");
+        // F-65: every version of the safety plan (draft, signed, superseded) goes with the record.
+        await Run("safetyPlans", $"""DELETE FROM "SafetyPlans" WHERE "PatientId" = {p} AND "ProviderId" = {v}""");
         // F-26: the audio destruction records of the patient's recordings (ids and codes only; the audio never existed here).
         await Run("audioDestructionLogs", $"""DELETE FROM "AudioDestructionLogs" WHERE "PatientId" = {p} AND "ProviderId" = {v}""");
         // F-27: the pseudonym tokens and the patient's secret (fingerprints and a protected key, no text). Not counted in

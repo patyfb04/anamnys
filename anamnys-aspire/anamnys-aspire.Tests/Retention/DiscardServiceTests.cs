@@ -51,6 +51,8 @@ public class DiscardServiceTests(SharedAppHostFixture fixture)
         // S-2: the access log and the appointment history go with the record.
         """SELECT count(*) FROM "AccessLogs" WHERE "PatientId" = @pa""",
         """SELECT count(*) FROM "AppointmentHistory" WHERE "PatientId" = @pa""",
+        // F-65: every version of the safety plan goes with the record.
+        """SELECT count(*) FROM "SafetyPlans" WHERE "PatientId" = @pa""",
     ];
 
     internal sealed record Record(
@@ -131,7 +133,10 @@ public class DiscardServiceTests(SharedAppHostFixture fixture)
             """
             INSERT INTO "AccessLogs" ("ProviderId","ActorType","Actor","Scope","PatientId","Resource","ResourceId") VALUES (@p, 'provider', @p::text, 'note', @pa, 'note', @n);
             INSERT INTO "AppointmentHistory" ("ProviderId","PatientId","AppointmentId","ActorType","Action","ToStatus") VALUES (@p, @pa, gen_random_uuid(), 'provider', 'attended', 'attended');
-            """, Ct, ("p", provider), ("pa", patient), ("n", signed));
+            INSERT INTO "SafetyPlans" ("ProviderId","PatientId","Version","Status","WarningSigns","SignedAt","SignedByName","ReviewOn")
+            VALUES (@p, @pa, 1, 'signed', @m, '2019-06-01', 'Dra. Teste', '2019-12-01');
+            INSERT INTO "SafetyPlans" ("ProviderId","PatientId","Version","Status","WarningSigns") VALUES (@p, @pa, 2, 'draft', @m);
+            """, Ct, ("p", provider), ("pa", patient), ("n", signed), ("m", Marker));
 
         var plan = Guid.NewGuid();
         await s.ExecuteAsync(
@@ -237,7 +242,7 @@ public class DiscardServiceTests(SharedAppHostFixture fixture)
             ["notes"] = 2, ["clinicalDocuments"] = 1, ["externalDocuments"] = 1, ["sessions"] = 1, ["appointments"] = 2,
             ["transcripts"] = 1, ["scaleApplications"] = 1, ["medications"] = 1, ["diagnoses"] = 1, ["treatmentPlans"] = 1,
             ["planObjectives"] = 1, ["auditEntries"] = 2, ["notifications"] = 3, ["appointmentSeries"] = 1, ["invitations"] = 1, ["followUpItems"] = 1,
-            ["patientQuotes"] = 1, ["audioDestructionLogs"] = 1, ["excerptRefs"] = 4, ["sessionMarks"] = 1,
+            ["patientQuotes"] = 1, ["audioDestructionLogs"] = 1, ["excerptRefs"] = 4, ["sessionMarks"] = 1, ["safetyPlans"] = 2,
         });
 
         // The patient row keeps only the name and the discard date.

@@ -250,6 +250,21 @@ public static class ExportHtml
             sb.Append("</div>\n");
         }
 
+        // F-65: signed versions only, newest last; the content is in the PDF.
+        sb.Append("<h2>Plano de segurança</h2>\n");
+        if (export.SafetyPlanPdfs.Count == 0)
+        {
+            sb.Append("<p class=\"muted\">Nenhum registro.</p>\n");
+        }
+        foreach (var p in export.SafetyPlanPdfs)
+        {
+            var badge = p.Plan.Status == Data.Entities.SafetyPlanStatus.Superseded
+                ? " <span class=\"badge superseded\">Substituída</span>"
+                : "";
+            sb.Append($"<p>Versão {p.Plan.Version}{badge} · assinada em {E(ExportFormat.Display(p.Plan.SignedAt!.Value))}")
+                .Append($" · <a href=\"{E(p.Path)}\">PDF</a></p>\n");
+        }
+
         return Page($"Paciente {j.Pasta}", sb.ToString());
     }
 

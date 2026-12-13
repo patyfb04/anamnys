@@ -88,6 +88,7 @@ public class AnamnysDbContext(DbContextOptions<AnamnysDbContext> options) : DbCo
     public DbSet<InsurerAuthorization> InsurerAuthorizations => Set<InsurerAuthorization>();
     public DbSet<TissGuide> TissGuides => Set<TissGuide>();
     public DbSet<TissBatch> TissBatches => Set<TissBatch>();
+    public DbSet<SafetyPlan> SafetyPlans => Set<SafetyPlan>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -772,5 +773,26 @@ public class AnamnysDbContext(DbContextOptions<AnamnysDbContext> options) : DbCo
             e.HasOne<InsurerAuthorization>().WithMany().HasForeignKey(x => x.AuthorizationId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<TussProcedure>().WithMany().HasForeignKey(x => x.ProcedureCode).OnDelete(DeleteBehavior.Restrict);
         });
+
+        // F-65 (design/specs/2026-12-12-safety-plan-design.md §2). The database holds the composite (PatientId, ProviderId) key and
+        // the partial unique indexes (one draft, one signed per patient).
+        modelBuilder.Entity<SafetyPlan>(e =>
+        {
+            e.ToTable("SafetyPlans");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.PatientId, x.Version }).IsUnique();
+            e.Property(x => x.Contacts).HasColumnType("jsonb").HasConversion(
+                v => JsonSerializer.Serialize(v, SafetyPlanJson),
+                v => JsonSerializer.Deserialize<List<SafetyPlanContact>>(v, SafetyPlanJson) ?? new(),
+                new ValueComparer<List<SafetyPlanContact>>(
+                    (a, b) => a != null && b != null && a.SequenceEqual(b),
+                    v => v.Aggregate(0, (h, c) => HashCode.Combine(h, c)),
+                    v => v.ToList()));
+            e.HasOne<Provider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Cascade);
+        });
     }
+
+    // SafetyPlans.Contacts holds camelCase { name, phone, note }.
+    private static readonly JsonSerializerOptions SafetyPlanJson = new(JsonSerializerDefaults.Web);
 }
