@@ -597,7 +597,6 @@ Safety plan (F-65; chapter `documentation/56-safety-plan.md`).
 - **No review reminder or notification.** Past the review date only the "Revisão vencida" badge shows.
 - **A draft over a signed plan does not show the signed text beside it.** The form replaces the signed view while a draft exists.
 - **The PDF link is a plain link.** No blob download, so a failure shows the browser's error, not an in-app message.
-- **Not exercised in a browser;** build, lint and unit tests only.
 
 ## Integridade dos registros
 

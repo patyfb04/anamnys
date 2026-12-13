@@ -93,7 +93,7 @@ Patient record, tab "Resumo", block "Plano de segurança" (`SafetyPlanCard.tsx`,
   service, endpoints including the seven 401 routes, PDF, discard with plan rows, read-log coverage); `*MigrationTests*` 232/232
   with the new file at the end of 31 chains.
 - Shared Vitest 222 (11 new in `safetyPlan.test.ts`, one row added to `accessLogFormat.test.ts`); provider build and lint clean.
-- Not run: the browser check, and the migration is not yet applied to the dev database.
+- Browser-tested by the user on 2026-12-13; the migration is applied to the dev database.
 
 ## 7. Limits and known gaps
 
