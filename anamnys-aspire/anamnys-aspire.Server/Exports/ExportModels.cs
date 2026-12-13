@@ -2,6 +2,7 @@ using Anamnys.Server.Data.Entities;
 using Anamnys.Server.Documents;
 using Anamnys.Server.Notes;
 using Anamnys.Server.Profile;
+using Anamnys.Server.SafetyPlans;
 
 namespace Anamnys.Server.Exports;
 
@@ -69,7 +70,11 @@ public sealed record NotePdfPlan(ExportNote Note, string Path);
 
 public sealed record DocumentPdfPlan(ClinicalDocument Document, string Path);
 
-public sealed record PatientExport(ExportPatient Patient, PacienteJson Json, IReadOnlyList<NotePdfPlan> NotePdfs, IReadOnlyList<DocumentPdfPlan> DocumentPdfs);
+public sealed record SafetyPlanPdfPlan(SafetyPlan Plan, string Path);
+
+public sealed record PatientExport(
+    ExportPatient Patient, PacienteJson Json, IReadOnlyList<NotePdfPlan> NotePdfs, IReadOnlyList<DocumentPdfPlan> DocumentPdfs,
+    IReadOnlyList<SafetyPlanPdfPlan> SafetyPlanPdfs);
 
 public static class ExportViews
 {
@@ -174,7 +179,11 @@ public static class ExportViews
                     ExportFormat.Local(x.Quote.RecordedAt)))
                 .ToList());
 
-        return new PatientExport(entry, json, notePdfs, documentPdfs);
+        var safetyPlanPdfs = data.SafetyPlansByPatient[patient.Id]
+            .Select(p => new SafetyPlanPdfPlan(p, SafetyPlanService.FileName(p.Version)))
+            .ToList();
+
+        return new PatientExport(entry, json, notePdfs, documentPdfs, safetyPlanPdfs);
     }
 
     private static NotaJson Note(AccountData data, ExportNote note, string? pdf) =>

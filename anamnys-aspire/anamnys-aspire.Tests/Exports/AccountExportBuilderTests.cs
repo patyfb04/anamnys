@@ -321,6 +321,34 @@ public class AccountExportBuilderTests(SharedAppHostFixture fixture)
         (await db.Notes.AsNoTracking().SingleAsync(n => n.Id == account.SignedNoteId, Ct)).PdfObjectKey.Should().BeNull();
     }
 
+    // F-65: every signed version of the safety plan (signed and superseded) is a PDF in the patient's folder; the draft is not.
+    [Fact]
+    public async Task BuildAsync_SafetyPlanVersions_OnlySignedOnesExportedAsPdf()
+    {
+        // Arrange
+        await using var account = await SeedAccountAsync();
+        await account.Seed.ExecuteSqlAsync(
+            """
+            INSERT INTO "SafetyPlans" ("ProviderId","PatientId","Version","Status","SignedAt","SignedByName","SignedByCrp","SupersededAt")
+            VALUES (@p, @a, 1, 'superseded', @s1, 'Dra. Teste', '12345/06', @s2),
+                   (@p, @a, 2, 'signed', @s2, 'Dra. Teste', '12345/06', NULL);
+            INSERT INTO "SafetyPlans" ("ProviderId","PatientId","Version","Status") VALUES (@p, @a, 3, 'draft');
+            """,
+            Ct, ("p", account.Seed.ProviderId), ("a", account.AnaId), ("s1", Now.AddDays(-20)), ("s2", Now.AddDays(-4)));
+
+        // Act
+        var entries = await BuildAsync(account);
+
+        // Assert
+        var folder = $"{Root}/pacientes/002-AS";
+        entries.Keys.Where(k => k.Contains("plano-de-seguranca")).Should()
+            .BeEquivalentTo($"{folder}/plano-de-seguranca-v1.pdf", $"{folder}/plano-de-seguranca-v2.pdf");
+        Encoding.ASCII.GetString(entries[$"{folder}/plano-de-seguranca-v1.pdf"], 0, 4).Should().Be("%PDF");
+        Encoding.ASCII.GetString(entries[$"{folder}/plano-de-seguranca-v2.pdf"], 0, 4).Should().Be("%PDF");
+        Text(entries[$"{folder}/paciente.html"]).Should().Contain("href=\"plano-de-seguranca-v1.pdf\"")
+            .And.Contain("href=\"plano-de-seguranca-v2.pdf\"").And.NotContain("plano-de-seguranca-v3");
+    }
+
     // QuestPDF compresses page content, so the raw-byte scan of a rendered PDF cannot see its text. The
     // PDFs are therefore also covered at their only input: the models built from AccountData, which never
     // selects RawTranscript nor audit values.

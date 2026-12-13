@@ -6,6 +6,7 @@ using Anamnys.Server.Data.Entities;
 using Anamnys.Server.Documents;
 using Anamnys.Server.Notes;
 using Anamnys.Server.Retention;
+using Anamnys.Server.SafetyPlans;
 using Anamnys.Server.Storage;
 
 namespace Anamnys.Server.Exports;
@@ -51,6 +52,11 @@ public sealed class AccountExportBuilder(AnamnysDbContext db, INoteFileStore sto
                     continue;
                 }
                 await BytesAsync(archive, $"{folder}/{pdf.Path}", bytes, ct);
+            }
+            var patientName = $"{entry.Patient.FirstName} {entry.Patient.LastName}".Trim();
+            foreach (var pdf in patient.SafetyPlanPdfs)
+            {
+                await BytesAsync(archive, $"{folder}/{pdf.Path}", SafetyPlanPdf.Render(SafetyPlanService.PdfModel(pdf.Plan, patientName)), ct);
             }
             if (unavailable.Count > 0)
             {

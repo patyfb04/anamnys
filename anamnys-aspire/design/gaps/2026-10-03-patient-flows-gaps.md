@@ -589,6 +589,16 @@ Protected sharing (F-17 + F-18; chapter `documentation/37-protected-sharing.md`)
 - **Wrong passwords accumulate with no reset, by decision.** Five over the life of the link block it, even if a right password came in between.
 - **Not exercised in a browser;** build and lint only, and no `.http` run against a live AppHost.
 
+## Plano de segurança
+
+Safety plan (F-65; chapter `documentation/56-safety-plan.md`).
+
+- **No integrity seal on the plan.** Signed versions are protected only by the module code and tests, not by a hash chain or trigger.
+- **No review reminder or notification.** Past the review date only the "Revisão vencida" badge shows.
+- **A draft over a signed plan does not show the signed text beside it.** The form replaces the signed view while a draft exists.
+- **The PDF link is a plain link.** No blob download, so a failure shows the browser's error, not an in-app message.
+- **Not exercised in a browser;** build, lint and unit tests only.
+
 ## Integridade dos registros
 
 Integrity chain (F-45; chapter `documentation/38-integrity-chain.md`).

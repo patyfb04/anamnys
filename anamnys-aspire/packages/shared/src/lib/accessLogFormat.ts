@@ -92,6 +92,7 @@ const RESOURCES: Record<string, string> = {
   excerpt: "o trecho de origem",
   integrity: "a verificação de integridade",
   share: "o compartilhamento",
+  safety_plan: "o plano de segurança",
 };
 
 const LISTS: Record<string, string> = {

@@ -1547,3 +1547,51 @@ GET {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-000000000000
 ### history; an occurrence deleted later keeps its history. 200 { items: [{ actorType, action, fromStartsAt, toStartsAt, fromStatus,
 ### toStatus, at }] }, oldest first.
 GET {{Server_HostAddress}}/api/phi/appointments/00000000-0000-0000-0000-000000000000/history
+
+###
+### F-65 safety plan of a patient (record tab "Resumo"; design/specs/2026-12-12-safety-plan-design.md §4). Provider session only
+### (401 first), 404 for another provider's or a discarded patient (and for a version of another patient), every answer no-store.
+### Plan = { id, version, status: draft | signed | superseded, warningSigns, copingStrategies, contacts: [{ name, phone, note }],
+###   meansRestriction, reviewOn (yyyy-MM-dd | null), signedAt, signedByName, signedByCrp, supersededAt, reviewOverdue }
+### reviewOverdue: signed and reviewOn before today (America/Sao_Paulo). Read logged (resource safety_plan).
+### 200 { current: Plan | null (the signed version), draft: Plan | null, history: [{ id, version, signedAt, supersededAt }] }
+### (history: the superseded versions, newest first).
+GET {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-000000000000/safety-plan
+
+###
+### One version (any status). 200 Plan; 404 for an unknown id or another patient's version. Read logged.
+GET {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-000000000000/safety-plan/versions/00000000-0000-0000-0000-000000000000
+
+###
+### PDF of a signed or superseded version (not stored): application/pdf, attachment "plano-de-seguranca-v{version}.pdf"; 404 for a
+### draft. Read logged.
+GET {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-000000000000/safety-plan/versions/00000000-0000-0000-0000-000000000000/pdf
+
+###
+### Starts a draft. 201 Plan: version = last + 1; a copy of the signed version, or (first plan) empty sections and the suggested
+### contacts CVV 188, SAMU 192 and "CAPS de referência". 409 { code: "draft_exists" }; 409 { code: "archived" } (archived patient).
+POST {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-000000000000/safety-plan/draft
+
+###
+### Saves the draft (whole replacement). 200 Plan. 409 { code: "no_draft" } | { code: "archived" }. 422 validation problem, keys:
+### warningSigns / copingStrategies / meansRestriction (at most 4,000 characters each), contacts (at most 20, each with a name,
+### at most 200 characters per field), reviewOn (yyyy-MM-dd).
+PUT {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-000000000000/safety-plan/draft
+Content-Type: application/json
+
+{
+  "warningSigns": "Isolamento, insônia.",
+  "copingStrategies": "Caminhar, ligar para a irmã.",
+  "contacts": [{ "name": "CVV", "phone": "188", "note": "Centro de Valorização da Vida, 24 horas" }],
+  "meansRestriction": "Medicamentos guardados pela família.",
+  "reviewOn": "2027-01-15"
+}
+
+###
+### Discards the draft only. 204; 409 { code: "no_draft" }.
+DELETE {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-000000000000/safety-plan/draft
+
+###
+### Signs the draft: name and CRP from the provider profile; the previous signed version becomes superseded. 200 Plan.
+### 409 { code: "no_draft" } | { code: "archived" }. 422 keys: sections (all text sections empty), reviewOn (missing or before today).
+POST {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-000000000000/safety-plan/draft/sign

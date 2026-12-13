@@ -33,6 +33,7 @@ import ScalesCard from "@/components/scales/ScalesCard";
 import SpeechMarkersCard from "@/components/speechMarkers/SpeechMarkersCard";
 import AttendanceCard from "@/components/attendance/AttendanceCard";
 import PatientSeriesCard from "@/components/calendar/PatientSeriesCard";
+import SafetyPlanCard from "@/components/safetyPlan/SafetyPlanCard";
 import TimelineCard from "@/components/timeline/TimelineCard";
 import DocumentsCard from "@/components/documents/DocumentsCard";
 import DossiersCard from "@/components/dossiers/DossiersCard";
@@ -295,6 +296,7 @@ function PatientDetailPage() {
         <MedicationsCard patientId={patientId} items={patient.medications} readOnly={archived} onChanged={refresh} />
         <ObjectivesCard patientId={patientId} items={patient.objectives} readOnly={archived} onChanged={refresh} />
         <PatientPlansCard patientId={patientId} readOnly={archived} />
+        <SafetyPlanCard patientId={patientId} readOnly={archived} />
       </div>
       </>
       )}

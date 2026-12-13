@@ -1599,3 +1599,47 @@ export interface IntakeTransfer {
   decidedAt: string | null;
   resultId: string | null;
 }
+
+// Safety plan (design/specs/2026-12-12-safety-plan-design.md §4). Dates are "yyyy-MM-dd", instants ISO with offset.
+export interface SafetyPlanContact {
+  name: string;
+  phone: string | null;
+  note: string | null;
+}
+
+export interface SafetyPlan {
+  id: string;
+  version: number;
+  status: "draft" | "signed" | "superseded";
+  warningSigns: string;
+  copingStrategies: string;
+  contacts: SafetyPlanContact[];
+  meansRestriction: string;
+  reviewOn: string | null;
+  signedAt: string | null;
+  signedByName: string | null;
+  signedByCrp: string | null;
+  supersededAt: string | null;
+  reviewOverdue: boolean;
+}
+
+export interface SafetyPlanHistoryItem {
+  id: string;
+  version: number;
+  signedAt: string | null;
+  supersededAt: string | null;
+}
+
+export interface SafetyPlanOverview {
+  current: SafetyPlan | null;
+  draft: SafetyPlan | null;
+  history: SafetyPlanHistoryItem[];
+}
+
+export interface SafetyPlanDraftInput {
+  warningSigns: string;
+  copingStrategies: string;
+  contacts: SafetyPlanContact[];
+  meansRestriction: string;
+  reviewOn: string | null;
+}

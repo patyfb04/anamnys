@@ -25,6 +25,7 @@ using Anamnys.Server.Profile;
 using Anamnys.Server.Pseudonymization;
 using Anamnys.Server.RecordingConsents;
 using Anamnys.Server.Retention;
+using Anamnys.Server.SafetyPlans;
 using Anamnys.Server.Scales;
 using Anamnys.Server.Sharing;
 using Anamnys.Server.SpeechMarkers;
@@ -99,6 +100,7 @@ public static class PhiApi
         phi.MapIntegrityEndpoints();
         phi.MapDossierEndpoints();
         phi.MapIntakeEndpoints();
+        phi.MapSafetyPlanEndpoints();
         phi.MapRecordingConsentEndpoints();
         phi.MapRoomEndpoints();
         phi.MapInsurerEndpoints();

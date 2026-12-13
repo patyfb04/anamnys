@@ -47,7 +47,7 @@ Not logged:
 
 ## 3. Data
 
-- `AccessLogs` (existing, was never written) gains `PatientId`, `Resource` (check on the 23 kinds, default `record`),
+- `AccessLogs` (existing, was never written) gains `PatientId`, `Resource` (check on the 24 kinds, default `record`),
   `ResourceId` (the note, document, intake...; null for the record itself), `WindowStart`, `Count` (at least 1) and `LastAt`.
   Composite foreign key `(PatientId, ProviderId)` to `Patients`, `ON DELETE CASCADE`. Unique index `AccessLogs_Window_key`
   `(ProviderId, ActorType, Actor, PatientId, Resource, ResourceId, WindowStart)` `NULLS NOT DISTINCT`, which the upsert
@@ -71,7 +71,7 @@ is one statement, `INSERT ... SELECT FROM "Patients" WHERE` the patient belongs 
 Files in `anamnys-aspire.Server/AccessLog/` (namespace `Anamnys.Server.AccessLogs`, plural, to avoid the entity name):
 
 - `ReadLogMetadata.cs`: `.LogsRead(kind)` and `.NoReadLog(reason)` endpoint extensions; both **throw** on an unknown kind or
-  reason (`ReadLogKinds.Resources` holds the 23 kinds, `ReadLogKinds.Reasons` the five: `list`, `settings`, `catalog`,
+  reason (`ReadLogKinds.Resources` holds the 24 kinds, `ReadLogKinds.Reasons` the five: `list`, `settings`, `catalog`,
   `own_profile`, `access_log`).
 - `ReadLogFilter.cs`: `AddReadLog()` is added once to the `/api/phi` group. After the handler, only for a `LogsRead` route, a
   2xx result and a signed-in provider (`PatientRecordEndpoints.ProviderIdAsync`), it writes through `IAccessLogWriter`.
@@ -117,7 +117,7 @@ the note and document exports, external-document open, account-export download, 
 5. If it is a POST that returns patient content, also add it to `ContentPosts` in `ReadLogCoverageTests`.
 6. Run `*ReadLogCoverage*` and `*ReadLogFilter*` (pure, seconds).
 
-### Route to kind (96 declared routes at the time of writing)
+### Route to kind (96 declared routes when S-2 shipped; F-65 added the safety-plan routes)
 
 | Kind | Routes (under `/api/phi`) |
 |---|---|
@@ -140,6 +140,7 @@ the note and document exports, external-document open, account-export download, 
 | `excerpt` | `providers/me/excerpts/{id}` |
 | `plans`, `authorizations` | `patients/{patientId}/plans/`, `patients/{patientId}/authorizations/` and `/forecast` |
 | `guide` | `tiss-guides/{id}` |
+| `safety_plan` | `patients/{id}/safety-plan`, `.../versions/{id}`, `.../versions/{id}/pdf` (F-65, chapter 56) |
 | `dossier` | `patients/{id}/dossiers`, `dossiers/{id}/receipt.pdf`, `.../timestamp.tsr`, `POST dossiers/{id}/download` |
 
 `transcript` is a valid kind that no route uses yet (the transcript is read inside the note). The F-47a case-analysis

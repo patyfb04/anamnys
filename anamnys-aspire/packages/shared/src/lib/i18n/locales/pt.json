@@ -1798,6 +1798,57 @@
       }
     }
   },
+  "safetyPlan": {
+    "title": "Plano de segurança",
+    "empty": "Um plano de segurança é um registro feito pelo profissional, junto com o paciente: sinais de alerta, o que ajuda, quem procurar. O sistema nunca detecta risco por conta própria.",
+    "create": "Criar plano",
+    "save": "Salvar",
+    "sign": "Assinar",
+    "discard": "Descartar rascunho",
+    "review": "Revisar",
+    "download": "Baixar PDF",
+    "saved": "Rascunho salvo.",
+    "signed": "Plano assinado.",
+    "signConfirm": "Depois de assinado o plano não pode ser alterado; para mudar, use Revisar.",
+    "discardConfirm": "O rascunho será apagado. O plano assinado, se houver, continua valendo.",
+    "reviewOn": "Data da próxima revisão",
+    "overdue": "Revisão vencida",
+    "history": "Versões anteriores",
+    "loadFailed": "Não foi possível carregar o plano de segurança.",
+    "versionLine": "Versão {{version}}, assinada em {{date}}",
+    "signedLine": "Versão {{version}}, assinada em {{date}} por {{name}}",
+    "reviewLine": "Revisão até {{date}}",
+    "sections": {
+      "warningSigns": "Sinais de alerta",
+      "copingStrategies": "O que ajuda",
+      "contacts": "Pessoas e serviços para procurar",
+      "meansRestriction": "Segurança do ambiente"
+    },
+    "hints": {
+      "warningSigns": "Pensamentos, situações ou sentimentos que indicam que o paciente precisa do plano.",
+      "copingStrategies": "Estratégias que o paciente pode usar sozinho para atravessar o momento.",
+      "contacts": "Nome, telefone e uma observação, como o horário de atendimento.",
+      "meansRestriction": "Passos combinados para tornar o ambiente mais seguro."
+    },
+    "contact": {
+      "name": "Nome",
+      "phone": "Telefone",
+      "note": "Observação",
+      "add": "Adicionar contato",
+      "remove": "Remover contato"
+    },
+    "errors": {
+      "tooLong": "Use no máximo 4.000 caracteres.",
+      "tooMany": "Inclua no máximo 20 contatos.",
+      "nameRequired": "Informe o nome de cada contato.",
+      "fieldTooLong": "Use no máximo 200 caracteres em cada campo do contato.",
+      "invalid": "Data de revisão inválida.",
+      "archived": "Desarquive o paciente para alterar o plano de segurança.",
+      "draft_exists": "Já existe um rascunho do plano de segurança.",
+      "no_draft": "Não há rascunho do plano de segurança.",
+      "unknown": "Não foi possível concluir a ação. Tente novamente."
+    }
+  },
   "recordingConsent": {
     "state": {
       "none": "Sem termo",

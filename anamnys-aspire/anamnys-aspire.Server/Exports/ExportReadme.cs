@@ -62,7 +62,8 @@ public static class ExportReadme
                                 em ordem alfabética do nome; XX são as iniciais. O nome completo não
                                 aparece em nenhum nome de pasta ou arquivo.
             paciente.html       Prontuário legível: cadastro, diagnósticos, medicações, plano terapêutico,
-                                escalas, temas, notas (com as seções) e documentos (com links para os PDFs).
+                                escalas, temas, notas (com as seções), documentos e versões assinadas do
+                                plano de segurança (com links para os PDFs).
             paciente.json       Os mesmos dados, estruturados.
             notas/AAAA-MM-DD-assinada[-N].pdf
                                 PDF de cada nota assinada (data do atendimento; -2, -3... quando há mais de
@@ -75,6 +76,9 @@ public static class ExportReadme
                                 ele continua sendo um documento histórico válido.
             documentos/documentos.json
                                 Todos os documentos, inclusive rascunhos e substituídos.
+            plano-de-seguranca-vN.pdf
+                                PDF de cada versão assinada do plano de segurança (N = número da versão),
+                                inclusive as substituídas por uma versão posterior. Rascunhos não são exportados.
             escalas.csv, diagnosticos.csv, medicacoes.csv, objetivos.csv, temas.csv,
             pontos-para-retomar.csv, falas-registradas.csv
 
