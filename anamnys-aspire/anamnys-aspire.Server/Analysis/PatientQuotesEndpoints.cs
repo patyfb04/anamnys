@@ -1,4 +1,5 @@
 using Anamnys.Server.AccessLogs;
+using Anamnys.Server.Billing;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 
@@ -26,7 +27,7 @@ public static class PatientQuotesEndpoints
             return result.Outcome == QuoteOutcome.Ok
                 ? Results.Json(result.Quote, statusCode: StatusCodes.Status201Created)
                 : ToResult(result.Outcome);
-        });
+        }).RequiresFeature(FeatureKeys.Longitudinal);
 
         group.MapDelete("quotes/{id:guid}", async (Guid id, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {
@@ -35,7 +36,7 @@ public static class PatientQuotesEndpoints
                 return Results.Unauthorized();
             }
             return ToResult(await PatientQuotesService.RemoveAsync(db, providerId, id, DateTimeOffset.UtcNow, ct));
-        });
+        }).NoFeatureGate("delete");
 
         group.MapGet("notes/{noteId:guid}/quotes", async (Guid noteId, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {
@@ -47,7 +48,7 @@ public static class PatientQuotesEndpoints
             return await PatientQuotesQuery.ForNoteAsync(db, providerId, noteId, ct) is { } items
                 ? Results.Ok(new { items })
                 : Results.NotFound();
-        }).LogsRead("quotes");
+        }).LogsRead("quotes").NoFeatureGate("read_existing");
 
         group.MapGet("patients/{patientId:guid}/quotes", async (
             Guid patientId, DateOnly? from, DateOnly? to, Guid? termId, int? page, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
@@ -63,7 +64,7 @@ public static class PatientQuotesEndpoints
             return await PatientQuotesQuery.ListAsync(db, providerId, patientId, from, to, termId, page, ct) is { } quotes
                 ? Results.Ok(quotes)
                 : Results.NotFound();
-        }).LogsRead("quotes");
+        }).LogsRead("quotes").RequiresFeature(FeatureKeys.Longitudinal);
     }
 
     private static IResult ToResult(QuoteOutcome outcome) => outcome switch

@@ -13,6 +13,8 @@ import { useRoomSettings } from "@/components/live-session/room/roomQueries";
 import AppointmentHistorySection from "@/components/accessLog/AppointmentHistorySection";
 import { PRACTICE_ZONE, formatDate, formatTime, formatTimeWithDate, todayIn, zonedParts } from "./calendarTime";
 import { seriesErrorMessage } from "./series";
+import PlanRequired from "@/components/billing/PlanRequired";
+import { useFeature } from "@anamnys/shared/api/entitlements";
 import { NEXT_STATUSES, STATUS_STYLE } from "./status";
 
 const NOTE_WINDOW_MS = 14 * 86_400_000;
@@ -58,9 +60,12 @@ export default function AppointmentDetailsModal({ appointment: a, onClose, onEdi
   // The own room (H2-1): online appointments still ahead or in their window (until 30 min after the end), with the
   // setting on. "Entrar na sala" only on the appointment's day (Sessão ao vivo links today's appointments).
   const roomSettings = useRoomSettings();
-  const roomActions =
+  const ownRoom = useFeature("own_room");
+  const roomInWindow =
     !!roomSettings.data?.offerOwnRoom && a.modality === "online" && editable &&
     Date.now() <= Date.parse(a.endsAt) + ROOM_GRACE_MS;
+  // Without the plan key the room is neither offered nor called (the room GET would answer 403).
+  const roomActions = roomInWindow && ownRoom.allowed;
   const isToday = occurrenceDate === todayIn(PRACTICE_ZONE);
 
   const change = async (status: AppointmentStatus) => {
@@ -129,6 +134,7 @@ export default function AppointmentDetailsModal({ appointment: a, onClose, onEdi
           </Link>
         </div>
 
+        {roomInWindow && !ownRoom.loading && !ownRoom.allowed && <PlanRequired feature="own_room" />}
         {roomActions && (
           <div className="flex flex-col gap-2 rounded-radii-lg border border-outlineVariant bg-surfaceContainerLow p-3">
             <span className="flex items-center gap-2 text-label-lg text-onSurface">

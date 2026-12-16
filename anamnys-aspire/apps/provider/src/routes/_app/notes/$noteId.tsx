@@ -20,6 +20,7 @@ import { toast } from "@anamnys/shared/ui/Toaster";
 import RestructureControl from "@/components/notes/RestructureControl";
 import SignCard from "@/components/notes/SignCard";
 import NoteThemes from "@/components/themes/NoteThemes";
+import { useFeature } from "@anamnys/shared/api/entitlements";
 import NoteFollowUps from "@/components/notes/NoteFollowUps";
 import NoteQuotes from "@/components/notes/NoteQuotes";
 import SessionScalesCard from "@/components/scales/SessionScalesCard";
@@ -45,6 +46,7 @@ export const Route = createFileRoute("/_app/notes/$noteId")({
 function NotePage() {
   const { t } = useTranslation();
   const { noteId } = Route.useParams();
+  const longitudinal = useFeature("longitudinal");
   const { excerpt } = Route.useSearch();
   const [activeExcerptId, setActiveExcerptId] = useState<string | null>(excerpt ?? null);
   useEffect(() => {
@@ -212,8 +214,8 @@ function NotePage() {
                 onSaved={() => void query.refetch()}
                 highlight={passage.data && passage.data.id === activeExcerptId && passage.data.noteId === noteId ? passage.data : null}
                 onMark={(note.status === "ReadyForReview" || !!note.signedAt) && patient.data && !patient.data.archivedAt ? setSelection : undefined}
-                onMarkFollowUp={(note.status === "ReadyForReview" || !!note.signedAt) && patient.data && !patient.data.archivedAt ? setFollowUpSelection : undefined}
-                onMarkQuote={(note.status === "ReadyForReview" || !!note.signedAt) && patient.data && !patient.data.archivedAt ? setQuoteSelection : undefined}
+                onMarkFollowUp={longitudinal.allowed && (note.status === "ReadyForReview" || !!note.signedAt) && patient.data && !patient.data.archivedAt ? setFollowUpSelection : undefined}
+                onMarkQuote={longitudinal.allowed && (note.status === "ReadyForReview" || !!note.signedAt) && patient.data && !patient.data.archivedAt ? setQuoteSelection : undefined}
               />
             )}
             {!hasSections && editable && <WriteManually noteId={noteId} onCreated={() => void query.refetch()} />}
@@ -237,7 +239,7 @@ function NotePage() {
                 onSelectionDone={() => setQuoteSelection(null)}
               />
             )}
-            {(note.status === "ReadyForReview" || !!note.signedAt) && (
+            {longitudinal.allowed && (note.status === "ReadyForReview" || !!note.signedAt) && (
               <NoteFollowUps
                 noteId={noteId}
                 patientId={note.patientId}
@@ -295,7 +297,7 @@ function NotePage() {
               title={note.inputMode === "Text" ? t("noteView.originalText") : t("noteView.transcript")}
             />
           )}
-          {(note.status === "ReadyForReview" || !!note.signedAt) && <NoteSpeechMarkers noteId={noteId} />}
+          {(note.status === "ReadyForReview" || !!note.signedAt) && longitudinal.allowed && <NoteSpeechMarkers noteId={noteId} />}
         </div>
 
         <div className="flex flex-col gap-6">

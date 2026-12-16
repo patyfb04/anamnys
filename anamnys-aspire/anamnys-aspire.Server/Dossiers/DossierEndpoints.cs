@@ -1,4 +1,5 @@
 using Anamnys.Server.AccessLogs;
+using Anamnys.Server.Billing;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 using Anamnys.Server.Storage;
@@ -23,35 +24,35 @@ public static class DossierEndpoints
             CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await RequestAsync(http, db, queue, providerId, patientId, body, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).RequiresFeature(FeatureKeys.Sharing);
 
         phi.MapGet("patients/{patientId:guid}/dossiers", async (
             Guid patientId, int? page, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ListAsync(http, db, providerId, patientId, page ?? 1, clock.GetUtcNow(), ct)
                 : Results.Unauthorized())
-            .LogsRead("dossier");
+            .LogsRead("dossier").NoFeatureGate("read_existing");
 
         phi.MapPost("dossiers/{id:guid}/download", async (
             Guid id, HttpContext http, AnamnysDbContext db, INoteFileStore store, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await DownloadAsync(http, db, store, providerId, id, clock.GetUtcNow(), ct)
                 : Results.Unauthorized())
-            .LogsRead("dossier");
+            .LogsRead("dossier").NoFeatureGate("read_existing");
 
         phi.MapGet("dossiers/{id:guid}/receipt.pdf", async (
             Guid id, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ReceiptAsync(http, db, providerId, id, clock.GetUtcNow(), ct)
                 : Results.Unauthorized())
-            .LogsRead("dossier");
+            .LogsRead("dossier").NoFeatureGate("read_existing");
 
         phi.MapGet("dossiers/{id:guid}/timestamp.tsr", async (
             Guid id, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await TokenAsync(http, db, providerId, id, clock.GetUtcNow(), ct)
                 : Results.Unauthorized())
-            .LogsRead("dossier");
+            .LogsRead("dossier").NoFeatureGate("read_existing");
     }
 
     // The ZIP's RFC 3161 token as raw DER, for `openssl ts -verify -data <zip> -in <tsr> -token_in -CAfile <root>`.

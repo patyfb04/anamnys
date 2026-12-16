@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "@anamnys/shared/api/client";
+import { useFeature } from "@anamnys/shared/api/entitlements";
+import { appUrls } from "@anamnys/shared/lib/appUrls";
 import type { Appointment, AppointmentModality, OutsideAvailabilityReason, SkippedOccurrence } from "@anamnys/shared/lib/types";
 import { toast } from "@anamnys/shared/ui/Toaster";
 import Modal from "@/components/patients/Modal";
@@ -50,6 +52,7 @@ function seriesForecastEnd(s: { date: string; repeat: Repeat; end: SeriesEnd; en
 
 export default function AppointmentFormModal({ mode, onClose }: Props) {
   const { t } = useTranslation();
+  const ownRoom = useFeature("own_room");
   const { create, update } = useAppointmentMutations();
   const series = useSeriesMutations();
   const [state, setState] = useState(() => initialState(mode));
@@ -219,6 +222,14 @@ export default function AppointmentFormModal({ mode, onClose }: Props) {
             <option value="online">{t("calendar.modality.online")}</option>
             <option value="presencial">{t("calendar.modality.presencial")}</option>
           </select>
+          {state.modality === "online" && !ownRoom.loading && !ownRoom.allowed && (
+            <span className="text-body-sm text-onSurfaceVariant">
+              {t("calendar.form.ownRoomUpsell")}{" "}
+              <a href={appUrls.pricing} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary underline">
+                {t("billing.planRequired.link")}
+              </a>
+            </span>
+          )}
         </label>
         {mode.kind === "create" && (
           <label className="flex flex-col gap-1 text-label-md text-onSurfaceVariant">

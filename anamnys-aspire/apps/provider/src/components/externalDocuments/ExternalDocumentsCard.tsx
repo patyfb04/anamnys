@@ -12,7 +12,7 @@ const POLL_MS = 3000;
 
 // Patient record card: documents received from outside (laudos, exames...), with the antivirus
 // status. Polls while any file is still being scanned. Archived patients: read-only.
-export default function ExternalDocumentsCard({ patientId, readOnly }: { patientId: string; readOnly: boolean }) {
+export default function ExternalDocumentsCard({ patientId, readOnly, canCreate = true }: { patientId: string; readOnly: boolean; canCreate?: boolean }) {
   const { t } = useTranslation();
   const [uploading, setUploading] = useState(false);
   const list = useQuery({
@@ -27,7 +27,7 @@ export default function ExternalDocumentsCard({ patientId, readOnly }: { patient
       title={t("externalDocuments.title")}
       icon={<Paperclip size={20} />}
       action={
-        !readOnly && (
+        !readOnly && canCreate && (
           <button type="button" onClick={() => setUploading(true)} className="inline-flex items-center gap-1 px-3 py-1.5 text-label-lg text-primary hover:underline">
             {t("externalDocuments.upload")}
           </button>

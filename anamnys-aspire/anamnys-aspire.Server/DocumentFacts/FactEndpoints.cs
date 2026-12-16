@@ -1,4 +1,5 @@
 using Anamnys.Server.AccessLogs;
+using Anamnys.Server.Billing;
 using Anamnys.Server.Data;
 using Anamnys.Server.DocumentReading;
 using Anamnys.Server.NoteStructuring;
@@ -47,7 +48,7 @@ public static class FactEndpoints
             return await FactService.ListAsync(db, providerId, id, queue.IsBusy(id), ct) is { } view
                 ? Results.Ok(view)
                 : Results.NotFound();
-        }).LogsRead("facts");
+        }).LogsRead("facts").NoFeatureGate("read_existing");
 
         group.MapPost("external-documents/{id:guid}/facts/{factId:guid}/confirm", async (
             Guid id, Guid factId, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
@@ -57,7 +58,7 @@ public static class FactEndpoints
                 return Results.Unauthorized();
             }
             return Result(await FactService.ConfirmAsync(db, providerId, id, factId, DateTimeOffset.UtcNow, ct));
-        });
+        }).RequiresFeature(FeatureKeys.ExternalDocuments);
 
         group.MapPost("external-documents/{id:guid}/facts/{factId:guid}/correct", async (
             Guid id, Guid factId, FactCorrection? body, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
@@ -67,7 +68,7 @@ public static class FactEndpoints
                 return Results.Unauthorized();
             }
             return Result(await FactService.CorrectAsync(db, providerId, id, factId, body?.Value, DateTimeOffset.UtcNow, ct));
-        });
+        }).RequiresFeature(FeatureKeys.ExternalDocuments);
 
         group.MapPost("external-documents/{id:guid}/facts/{factId:guid}/discard", async (
             Guid id, Guid factId, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
@@ -77,7 +78,7 @@ public static class FactEndpoints
                 return Results.Unauthorized();
             }
             return Result(await FactService.DiscardAsync(db, providerId, id, factId, DateTimeOffset.UtcNow, ct));
-        });
+        }).NoFeatureGate("delete");
 
         group.MapPost("external-documents/{id:guid}/extract", async (
             Guid id, HttpContext http, AnamnysDbContext db, ReadQueue reads, FactQueue facts, CancellationToken ct) =>
@@ -90,7 +91,7 @@ public static class FactEndpoints
             return result.Outcome == FactOutcome.Ok
                 ? Results.Accepted(value: new { readStatus = result.ReadStatus })
                 : Result(result.Outcome);
-        });
+        }).RequiresFeature(FeatureKeys.ExternalDocuments);
 
         group.MapGet("patients/{patientId:guid}/declared-facts", async (Guid patientId, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {
@@ -101,7 +102,7 @@ public static class FactEndpoints
             return await FactService.DeclaredForPatientAsync(db, providerId, patientId, ct) is { } facts
                 ? Results.Ok(facts)
                 : Results.NotFound();
-        }).LogsRead("facts");
+        }).LogsRead("facts").NoFeatureGate("read_existing");
     }
 
     private static IResult Result(FactOutcome outcome) => outcome switch

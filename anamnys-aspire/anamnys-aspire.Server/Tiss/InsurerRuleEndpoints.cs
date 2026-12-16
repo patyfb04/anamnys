@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Anamnys.Server.AccessLogs;
+using Anamnys.Server.Billing;
 using Anamnys.Server.Data;
 using Anamnys.Server.Data.Entities;
 using Anamnys.Server.Patients;
@@ -34,12 +35,12 @@ public static partial class InsurerRuleEndpoints
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await GetAsync(http, db, providerId, id, ct)
                 : Results.Unauthorized())
-            .NoReadLog("settings");
+            .NoReadLog("settings").NoFeatureGate("read_existing");
 
         insurers.MapPut("{id:guid}/rules", async (Guid id, RulesRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await SaveAsync(http, db, providerId, id, body, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).RequiresFeature(FeatureKeys.Tiss);
     }
 
     internal static async Task<IResult> GetAsync(HttpContext http, AnamnysDbContext db, Guid providerId, Guid id, CancellationToken ct)

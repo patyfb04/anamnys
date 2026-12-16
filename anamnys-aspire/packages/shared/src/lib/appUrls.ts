@@ -17,9 +17,12 @@
 // (5275) just 404s there. Absolute only in dev, so it reaches provider's dev proxy.
 const providerDevOrigin = "http://localhost:5273";
 const patientDevOrigin = "http://localhost:5274";
+const webDevOrigin = "http://localhost:5275";
 
 export const appUrls = {
   web: "/",
+  // apps/web's pricing page; in dev that app is its own Vite server.
+  pricing: import.meta.env.DEV ? `${webDevOrigin}/pricing` : "/pricing",
   provider: "/provider/",
   signIn: "/sign-in",
   providerLogin: import.meta.env.DEV

@@ -3669,3 +3669,40 @@ ALTER TABLE "AccessLogs" ADD CONSTRAINT "AccessLogs_Resource_ck" CHECK (("Resour
 
 
 -- ===================================================================================================== end F-65
+
+
+-- =====================================================================================================
+-- F-50: plans and entitlements (design/migrations/2026-12-13-plan-entitlements.sql, same statements).
+-- =====================================================================================================
+
+INSERT INTO "Plans" ("Code", "Name", "Version", "Active")
+VALUES ('essencial', 'Essencial', 1, true), ('profissional', 'Profissional', 1, true), ('completo', 'Completo', 1, true)
+ON CONFLICT ("Code", "Version") DO NOTHING;
+
+ALTER TABLE "PlanFeatures" DROP CONSTRAINT IF EXISTS "PlanFeatures_FeatureKey_ck";
+ALTER TABLE "PlanFeatures" ADD CONSTRAINT "PlanFeatures_FeatureKey_ck" CHECK (("FeatureKey" = ANY (ARRAY['external_documents'::text, 'scales'::text, 'longitudinal'::text, 'sharing'::text, 'own_room'::text, 'tiss'::text])));
+
+INSERT INTO "PlanFeatures" ("PlanId", "FeatureKey")
+SELECT p."Id", f."FeatureKey"
+  FROM "Plans" p
+  JOIN (VALUES
+	('profissional', 'external_documents'), ('profissional', 'scales'), ('profissional', 'longitudinal'), ('profissional', 'sharing'),
+	('completo', 'external_documents'), ('completo', 'scales'), ('completo', 'longitudinal'), ('completo', 'sharing'),
+	('completo', 'own_room'), ('completo', 'tiss')
+  ) AS f ("Code", "FeatureKey") ON f."Code" = p."Code"
+ WHERE p."Version" = 1
+ON CONFLICT ("PlanId", "FeatureKey") DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS "TrialClaims" (
+	"Id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+	"CouncilType" text NOT NULL,
+	"CouncilNumber" text NOT NULL,
+	"CouncilState" text NOT NULL,
+	"ProviderId" uuid NOT NULL,
+	"ClaimedAt" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "TrialClaims_ProviderId_fkey" FOREIGN KEY ("ProviderId") REFERENCES "Providers"("Id") ON DELETE RESTRICT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "TrialClaims_Council_key" ON "TrialClaims" ("CouncilType", "CouncilNumber", "CouncilState");
+
+
+-- ===================================================================================================== end F-50

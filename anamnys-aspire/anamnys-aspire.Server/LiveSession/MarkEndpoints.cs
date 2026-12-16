@@ -1,4 +1,5 @@
 using Anamnys.Server.AccessLogs;
+using Anamnys.Server.Billing;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 
@@ -24,7 +25,7 @@ public static class MarkEndpoints
             }
             http.ReadOf(ReadSubject.Note, noteId);
             return Send(ListResponse(await SessionMarkService.ListAsync(db, providerId, noteId, ct)));
-        }).LogsRead("marks");
+        }).LogsRead("marks").NoFeatureGate("read_existing");
 
         marks.MapPatch("{id:guid}", async (
             Guid noteId, Guid id, RelabelMarkRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
@@ -35,7 +36,7 @@ public static class MarkEndpoints
                 return Results.Unauthorized();
             }
             return Send(EditResponse(await SessionMarkService.RelabelAsync(db, providerId, noteId, id, body?.Label, clock.GetUtcNow(), ct)));
-        });
+        }).RequiresFeature(FeatureKeys.OwnRoom);
 
         marks.MapDelete("{id:guid}", async (
             Guid noteId, Guid id, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
@@ -46,7 +47,7 @@ public static class MarkEndpoints
                 return Results.Unauthorized();
             }
             return Send(EditResponse(await SessionMarkService.RemoveAsync(db, providerId, noteId, id, clock.GetUtcNow(), ct)));
-        });
+        }).NoFeatureGate("delete");
     }
 
     internal static (int Status, object? Body) ListResponse(IReadOnlyList<SessionMarkView>? list) =>

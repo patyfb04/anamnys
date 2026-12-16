@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Threading.RateLimiting;
 using Anamnys.Server.AccessLogs;
+using Anamnys.Server.Billing;
 using Anamnys.Server.Data;
 using Anamnys.Server.ExternalDocuments;
 using Anamnys.Server.Notifications;
@@ -96,7 +97,7 @@ public static class ShareEndpoints
             return await ShareService.ListAsync(db, providerId, documentId, clock.GetUtcNow(), ct) is { } shares
                 ? Results.Ok(shares)
                 : Results.NotFound();
-        }).LogsRead("share");
+        }).LogsRead("share").NoFeatureGate("read_existing");
 
         // Query: status (active, the default, or all), page and an optional patientId (an opaque id). No patient data in the URL.
         group.MapGet("shares", async (string? status, int? page, Guid? patientId, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
@@ -111,7 +112,7 @@ public static class ShareEndpoints
             }
             http.Response.Headers.CacheControl = "no-store";
             return Results.Ok(await ShareService.ListOverviewAsync(db, providerId, status != "all", page ?? 1, clock.GetUtcNow(), ct, patientId));
-        }).NoReadLog("list");
+        }).NoReadLog("list").NoFeatureGate("read_existing");
 
         group.MapPost("documents/{documentId:guid}/disclosure-authorizations", async (
             Guid documentId, HttpContext http, AnamnysDbContext db, INoteFileStore store, IVirusScanner scanner, TimeProvider clock, CancellationToken ct) =>
@@ -172,7 +173,7 @@ public static class ShareEndpoints
                 }),
                 _ => Refusal(result.Outcome),
             };
-        });
+        }).RequiresFeature(FeatureKeys.Sharing);
 
         group.MapPost("documents/{documentId:guid}/share-links", async (
             Guid documentId, CreateShareLinkRequest request, HttpContext http, AnamnysDbContext db, ShareAttemptLimiter limiter, IConfiguration configuration, TimeProvider clock, CancellationToken ct) =>
@@ -206,7 +207,7 @@ public static class ShareEndpoints
                 viewCap = link.ViewCap,
                 downloadEnabled = link.DownloadEnabled,
             }, statusCode: StatusCodes.Status201Created);
-        });
+        }).RequiresFeature(FeatureKeys.Sharing);
 
         // Streamed, not presigned: no link to the term exists outside this response.
         group.MapPost("disclosure-authorizations/{authorizationId:guid}/term/open", async (
@@ -226,7 +227,7 @@ public static class ShareEndpoints
             http.Response.Headers.XContentTypeOptions = "nosniff";
             http.Response.Headers.ContentDisposition = "inline";
             return Results.Bytes(term.Content!, term.ContentType);
-        }).LogsRead("share");
+        }).LogsRead("share").NoFeatureGate("read_existing");
 
         group.MapPost("share-links/{linkId:guid}/revoke", async (Guid linkId, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
         {
@@ -237,7 +238,7 @@ public static class ShareEndpoints
             return await ShareService.RevokeAsync(db, providerId, linkId, clock.GetUtcNow(), ct) == ShareOutcome.Ok
                 ? Results.NoContent()
                 : Results.NotFound();
-        });
+        }).NoFeatureGate("revoke");
     }
 
     // One response for every link that does not open: same status, same body.

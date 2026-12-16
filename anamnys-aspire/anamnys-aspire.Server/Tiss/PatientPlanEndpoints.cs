@@ -1,4 +1,5 @@
 using Anamnys.Server.AccessLogs;
+using Anamnys.Server.Billing;
 using Anamnys.Server.Data;
 using Anamnys.Server.Data.Entities;
 using Anamnys.Server.Patients;
@@ -26,24 +27,24 @@ public static class PatientPlanEndpoints
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ListAsync(http, db, providerId, patientId, ct)
                 : Results.Unauthorized())
-            .LogsRead("plans");
+            .LogsRead("plans").NoFeatureGate("read_existing");
 
         plans.MapPost("", async (Guid patientId, PlanRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await CreateAsync(http, db, providerId, patientId, body, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).RequiresFeature(FeatureKeys.Tiss);
 
         plans.MapPut("{planId:guid}", async (
             Guid patientId, Guid planId, PlanRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await UpdateAsync(http, db, providerId, patientId, planId, body, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).RequiresFeature(FeatureKeys.Tiss);
 
         plans.MapDelete("{planId:guid}", async (
             Guid patientId, Guid planId, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await DeleteAsync(http, db, providerId, patientId, planId, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).NoFeatureGate("delete");
     }
 
     internal static async Task<IResult> ListAsync(HttpContext http, AnamnysDbContext db, Guid providerId, Guid patientId, CancellationToken ct)

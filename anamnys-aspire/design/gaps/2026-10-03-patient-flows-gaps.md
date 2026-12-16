@@ -924,3 +924,15 @@ Speech markers (F-47a; chapter `documentation/54-speech-markers.md`).
 - **A finalize answered `buffer_expired` loses the timeline already sent;** the 70 % rule then gives attribution `none`.
 - **The voice-activity floor assumes a dip in some seconds of the recording;** audio voiced end to end would raise it to speech level.
 - ~~**The dev database has no F-47a schema until the migration is applied.**~~ Applied to the dev database 2026-12-05.
+
+## Planos e permissões
+
+Plans and entitlements (F-50, F-51; chapter `documentation/57-plan-entitlements.md`).
+
+- **Billing is off until F-52/F-53:** `Billing:Enabled` defaults to false, so every provider has every key and no plan notice shows. Switching it on needs `Billing:EnabledAt`, and until checkout exists nobody can subscribe: after the 14-day window every provider would have no keys.
+- **Trial claims are not called yet:** `TrialClaims.ClaimAsync` is built and tested; the checkout (F-52) has to call it.
+- **No subscription screen:** the provider sees only the "<recurso>: disponível no plano X" notices; there is no page to see the plan, the trial end or to change plan.
+- **The recording quota (20/60/120 a month) is only published:** F-58 enforces it; until then the pricing page promises a limit the server does not apply.
+- ~~**The pricing link in the notice is `/pricing`:**~~ Fixed 2026-12-15: `appUrls.pricing` points at the web app (port 5275 in dev).
+- ~~**Provider screens not exercised in a browser.**~~ Browser-tested by the user 2026-12-15 (Profissional). Still open: judgement calls on the server side are listed in the task 2 report (facts discard as delete, medication from a fact under `external_documents`, marks gated by `own_room`).
+- **Prices and quotas rest on an estimate of processing cost,** to be checked against real machine time once testers use the app (design section 9).

@@ -28,6 +28,8 @@ import ConfirmDialog from "@/components/patients/ConfirmDialog";
 import { billingErrorMessage } from "@/components/billing/errors";
 import DenialReportTab from "@/components/billing/DenialReportTab";
 import { guideStatusLabel } from "@/components/billing/denialUi";
+import PlanRequired from "@/components/billing/PlanRequired";
+import { useFeature } from "@anamnys/shared/api/entitlements";
 
 type Tab = "rascunhos" | "prontas" | "lotes" | "enviadas" | "glosas" | "autorizacoes";
 const TABS: Tab[] = ["rascunhos", "prontas", "lotes", "enviadas", "glosas", "autorizacoes"];
@@ -48,15 +50,17 @@ function ConveniosPage() {
   const navigate = useNavigate();
   const tab = Route.useSearch().tab ?? "rascunhos";
   const [generating, setGenerating] = useState(false);
+  const tiss = useFeature("tiss");
 
   return (
     <div className="p-4 md:p-8 flex flex-col gap-6">
+      {!tiss.loading && !tiss.allowed && <PlanRequired feature="tiss" />}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-headline-sm text-onSurface">{t("billing.page.title")}</h1>
           <p className="text-body-md text-onSurfaceVariant">{t("billing.page.subtitle")}</p>
         </div>
-        <button type="button" className={primaryBtn} onClick={() => setGenerating(true)}>
+        <button type="button" className={primaryBtn} disabled={!tiss.loading && !tiss.allowed} onClick={() => setGenerating(true)}>
           {t("billing.batches.generate")}
         </button>
       </div>

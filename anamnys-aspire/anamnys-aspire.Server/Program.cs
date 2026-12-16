@@ -7,6 +7,7 @@ using Anamnys.Server.Appointments.Series;
 using Anamnys.Server.Availability;
 using Anamnys.Server.Auth;
 using Anamnys.Server.Backup;
+using Anamnys.Server.Billing;
 using Anamnys.Server.Data;
 using Anamnys.Server.DocumentFacts;
 using Anamnys.Server.DocumentReading;
@@ -72,6 +73,14 @@ builder.AddEmail();
 // F-46: Backup:Enabled (off by default) turns on the freshness monitor; AlertEmail receives the alerts.
 var backupOptions = builder.Configuration.GetSection(BackupOptions.Section).Get<BackupOptions>() ?? new BackupOptions();
 builder.Services.AddSingleton(backupOptions);
+// F-50: Billing:Enabled (off by default: every key, nothing charged); switching it on requires Billing:EnabledAt, the start
+// of the launch trial.
+var billingOptions = builder.Configuration.GetSection(BillingOptions.Section).Get<BillingOptions>() ?? new BillingOptions();
+if (billingOptions is { Enabled: true, EnabledAt: null })
+{
+    throw new InvalidOperationException("Billing:EnabledAt is required when Billing:Enabled is true.");
+}
+builder.Services.AddSingleton(billingOptions);
 
 builder.Services.AddSingleton(TimeProvider.System);
 // S-2: provider reads of patient data (design/specs/2026-12-06-phi-read-logging-design.md §4).

@@ -15,7 +15,7 @@ import { billingErrorMessage } from "./errors";
 const linkBtn = "inline-flex items-center gap-1 px-2 py-1 text-label-lg text-primary hover:underline disabled:opacity-50";
 
 // Configurações → Convênios: the insurers the provider bills (name, ANS registry, provider code, portal) and each one's price table.
-export default function InsurersSection() {
+export default function InsurersSection({ canCreate = true }: { canCreate?: boolean }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const list = useQuery({ queryKey: insurersKey, queryFn: billingApi.insurers });
@@ -55,10 +55,12 @@ export default function InsurersSection() {
           <h2 className="text-title-md text-onSurface">{t("billing.insurers.title")}</h2>
           <p className="text-body-md text-onSurfaceVariant">{t("billing.insurers.description")}</p>
         </div>
-        <button type="button" onClick={() => setEditing("new")} className={linkBtn}>
-          <Plus size={16} />
-          {t("billing.insurers.new")}
-        </button>
+        {canCreate && (
+          <button type="button" onClick={() => setEditing("new")} className={linkBtn}>
+            <Plus size={16} />
+            {t("billing.insurers.new")}
+          </button>
+        )}
       </div>
       {list.isError ? (
         <p className="text-body-md text-error">{t("billing.insurers.loadFailed")}</p>
@@ -87,15 +89,19 @@ export default function InsurersSection() {
                   <Tags size={16} />
                   {t("billing.insurers.prices")}
                 </button>
-                <button type="button" onClick={() => setRuling(i)} className={linkBtn}>
-                  <ShieldCheck size={16} />
-                  {t("billing.checks.rules.open")}
-                </button>
-                <button type="button" onClick={() => setEditing(i)} className={linkBtn}>
-                  <Pencil size={16} />
-                  {t("common.edit")}
-                </button>
-                {i.archivedAt ? (
+                {canCreate && (
+                  <>
+                    <button type="button" onClick={() => setRuling(i)} className={linkBtn}>
+                      <ShieldCheck size={16} />
+                      {t("billing.checks.rules.open")}
+                    </button>
+                    <button type="button" onClick={() => setEditing(i)} className={linkBtn}>
+                      <Pencil size={16} />
+                      {t("common.edit")}
+                    </button>
+                  </>
+                )}
+                {i.archivedAt ? canCreate && (
                   <button type="button" onClick={() => restore.mutate(i)} disabled={restore.isPending} className={linkBtn}>
                     <ArchiveRestore size={16} />
                     {t("billing.insurers.restore")}

@@ -106,7 +106,19 @@ public class ReadLogCoverageTests
         public string Key => $"{Method} {Route}";
     }
 
-    internal static async Task<List<PhiEndpoint>> PhiEndpointsAsync()
+    internal static async Task<List<PhiEndpoint>> PhiEndpointsAsync() =>
+        (await PhiRouteEndpointsAsync())
+            .SelectMany(e => (e.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? []).Select(method =>
+            {
+                var logsRead = e.Metadata.GetOrderedMetadata<LogsReadMetadata>();
+                var noReadLog = e.Metadata.GetOrderedMetadata<NoReadLogMetadata>();
+                return new PhiEndpoint(method, e.RoutePattern.RawText!, logsRead.FirstOrDefault()?.Resource, noReadLog.FirstOrDefault()?.Reason,
+                    logsRead.Count + noReadLog.Count);
+            }))
+            .ToList();
+
+    // The /api/phi route endpoints as Program.cs maps them (shared with FeatureGateCoverageTests).
+    internal static async Task<List<RouteEndpoint>> PhiRouteEndpointsAsync()
     {
         var builder = WebApplication.CreateBuilder();
         RegisterServices(builder.Services);
@@ -116,13 +128,6 @@ public class ReadLogCoverageTests
             .SelectMany(d => d.Endpoints)
             .OfType<RouteEndpoint>()
             .Where(e => e.RoutePattern.RawText!.StartsWith("/api/phi/", StringComparison.Ordinal))
-            .SelectMany(e => (e.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? []).Select(method =>
-            {
-                var logsRead = e.Metadata.GetOrderedMetadata<LogsReadMetadata>();
-                var noReadLog = e.Metadata.GetOrderedMetadata<NoReadLogMetadata>();
-                return new PhiEndpoint(method, e.RoutePattern.RawText!, logsRead.FirstOrDefault()?.Resource, noReadLog.FirstOrDefault()?.Reason,
-                    logsRead.Count + noReadLog.Count);
-            }))
             .ToList();
     }
 
@@ -146,6 +151,6 @@ public class ReadLogCoverageTests
         typeof(Anamnys.Server.DocumentReading.ReadQueue), typeof(Anamnys.Server.ExternalDocuments.IVirusScanner), typeof(Anamnys.Server.Themes.IThemeSuggester),
         typeof(Anamnys.Server.Exports.ExportQueue), typeof(Anamnys.Server.Pseudonymization.BackfillWorker),
         typeof(Anamnys.Server.OwnRoom.TurnCredentials), typeof(Anamnys.Server.OwnRoom.RoomSignals), typeof(Anamnys.Server.Themes.ThemeWarmupSignal),
-        typeof(Microsoft.AspNetCore.DataProtection.IDataProtectionProvider),
+        typeof(Microsoft.AspNetCore.DataProtection.IDataProtectionProvider), typeof(Anamnys.Server.Billing.BillingOptions),
     ];
 }

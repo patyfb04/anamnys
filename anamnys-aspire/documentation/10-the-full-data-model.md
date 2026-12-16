@@ -215,6 +215,8 @@ a provider's actual subscription — status, billing period, trial end, and
 Paddle's webhook events reliably, with the `ReceivedAt`/`ProcessedAt` split suggesting
 at-least-once delivery handling.
 
+*(Update 2026-12-14: `Plans` and `PlanFeatures` are now used: three plans, version 1, six feature keys, resolved by `Billing/Entitlements.cs` and enforced on the routes; see chapter 57. `Subscriptions` is read by the resolver but nothing writes it yet; `UsageCounters` and `WebhookEvents` are still unused.)*
+
 ## One table from the marketing site
 
 `ContactMessages` (name, email, phone, message, timestamp) is the plain contact-form

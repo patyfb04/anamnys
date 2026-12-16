@@ -1,4 +1,5 @@
 using Anamnys.Server.AccessLogs;
+using Anamnys.Server.Billing;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 
@@ -20,7 +21,7 @@ public static class MedicationEndpoints
             http.ReadOf(ReadSubject.ExternalDocument, id);
             var result = await MedicationFacts.DraftAsync(db, providerId, id, factId, ct);
             return result.Draft is { } draft ? Results.Ok(draft) : Failure(result.Outcome);
-        }).LogsRead("facts");
+        }).LogsRead("facts").NoFeatureGate("read_existing");
 
         group.MapPost("external-documents/{id:guid}/facts/{factId:guid}/medication", async (
             Guid id, Guid factId, MedicationFromFactRequest request, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
@@ -34,7 +35,7 @@ public static class MedicationEndpoints
             return result.Outcome == MedicationFactOutcome.Ok
                 ? Results.Json(new CreatedResponse(result.MedicationId!.Value), statusCode: StatusCodes.Status201Created)
                 : Failure(result.Outcome, result.Errors);
-        });
+        }).RequiresFeature(FeatureKeys.ExternalDocuments);
 
         group.MapGet("patients/{patientId:guid}/timeline", async (
             Guid patientId, DateOnly? from, DateOnly? to, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
@@ -50,7 +51,7 @@ public static class MedicationEndpoints
             return await MedicationTimeline.GetAsync(db, providerId, patientId, from, to, ct) is { } timeline
                 ? Results.Ok(timeline)
                 : Results.NotFound();
-        }).LogsRead("timeline");
+        }).LogsRead("timeline").RequiresFeature(FeatureKeys.Longitudinal);
     }
 
     private static IResult Failure(MedicationFactOutcome outcome, Dictionary<string, string[]>? errors = null) => outcome switch

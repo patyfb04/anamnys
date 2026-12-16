@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Availability;
+using Anamnys.Server.Billing;
 using Anamnys.Server.Data;
 using Anamnys.Server.Data.Entities;
 using Anamnys.Server.Patients;
@@ -36,7 +37,7 @@ public static partial class GuideEndpoints
         phi.MapPost("notes/{noteId:guid}/tiss-guide", async (Guid noteId, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await CreateForNoteAsync(http, db, providerId, noteId, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).RequiresFeature(FeatureKeys.Tiss);
 
         var guides = phi.MapGroup("tiss-guides");
 
@@ -45,30 +46,30 @@ public static partial class GuideEndpoints
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ListAsync(http, db, providerId, status, insurerId, from, to, ct)
                 : Results.Unauthorized())
-            .NoReadLog("list");
+            .NoReadLog("list").NoFeatureGate("read_existing");
 
         guides.MapGet("{id:guid}", async (Guid id, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await GetAsync(http, db, providerId, id, ct)
                 : Results.Unauthorized())
-            .LogsRead("guide");
+            .LogsRead("guide").NoFeatureGate("read_existing");
 
         guides.MapPut("{id:guid}", async (
             Guid id, GuideUpdateRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await UpdateAsync(http, db, providerId, id, body, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).RequiresFeature(FeatureKeys.Tiss);
 
         guides.MapPost("{id:guid}/ready", async (
             Guid id, ReadyRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ReadyAsync(http, db, providerId, id, clock.GetUtcNow(), ct, body)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).RequiresFeature(FeatureKeys.Tiss);
 
         guides.MapPost("{id:guid}/draft", async (Guid id, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await BackToDraftAsync(http, db, providerId, id, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).RequiresFeature(FeatureKeys.Tiss);
     }
 
     internal static async Task<IResult> ListAsync(

@@ -443,6 +443,13 @@ if (isDevRun)
     // Where invitation links point: the patient app's pinned dev origin (see `patient`
     // below). A deployment serves the patient app same-origin under /patient.
     server.WithEnvironment("PatientPortal__BaseUrl", "http://localhost:5274/patient");
+    // Development aid for testing plan gating: AppHost configuration Billing:Enabled / Billing:EnabledAt reach the server.
+    if (builder.Configuration["Billing:Enabled"] is { } billingEnabled)
+    {
+        server
+            .WithEnvironment("Billing__Enabled", billingEnabled)
+            .WithEnvironment("Billing__EnabledAt", builder.Configuration["Billing:EnabledAt"] ?? "");
+    }
 }
 
 // A dev run timestamps with the public FreeTSA and its root (integrity/freetsa-cacert.pem, from

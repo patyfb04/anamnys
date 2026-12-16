@@ -1,4 +1,6 @@
 import axios, { type AxiosInstance, type AxiosError } from "axios";
+import i18n from "i18next";
+import { toast } from "@anamnys/shared/ui/Toaster";
 
 // Unset in normal Aspire-hosted dev/prod — relative "/api" already resolves through
 // vite.config.ts's same-origin proxy to the server resource (see also lib/signalr.ts).
@@ -41,9 +43,17 @@ api.interceptors.response.use(
   (r) => r,
   (error: AxiosError) => {
     const data = error.response?.data as
-      | { message?: string; detail?: string; code?: string; errors?: Record<string, string[]> }
+      | { message?: string; detail?: string; code?: string; error?: string; feature?: string; errors?: Record<string, string[]> }
       | undefined;
     const msg = data?.message ?? data?.detail ?? error.message ?? "An unexpected error occurred.";
+    // A gated call the plan does not cover (403 plan_required): one shared notice, whichever screen made the call.
+    if (error.response?.status === 403 && data?.error === "plan_required") {
+      const featureKey = `billing.featureName.${data.feature}`;
+      const text = data.feature && i18n.exists(featureKey)
+        ? i18n.t("billing.planRequired.toast", { feature: i18n.t(featureKey) })
+        : i18n.t("billing.planRequired.toastGeneric");
+      toast.error(text, { id: "plan-required" });
+    }
     return Promise.reject(new ApiError(msg, error.response?.status, data?.errors, data?.code, data));
   }
 );

@@ -52,6 +52,8 @@ import NoteStatusBadge from "@/components/patients/NoteStatusBadge";
 import PatientPlansCard from "@/components/billing/PatientPlansCard";
 import PortalAccessBlock from "@/components/patients/detail/PortalAccessBlock";
 import { ageFrom, formatDate, formatDay, formatTime } from "@/components/patients/format";
+import PlanRequired, { FeatureGate } from "@/components/billing/PlanRequired";
+import { useFeature } from "@anamnys/shared/api/entitlements";
 
 export type PatientTab = "resumo" | "avaliacao" | "historico" | "documentos";
 const TABS: PatientTab[] = ["resumo", "avaliacao", "historico", "documentos"];
@@ -69,6 +71,10 @@ type Confirm = "archive" | "delete" | null;
 // design/specs/2026-10-01-patient-records-design.md §6.
 function PatientDetailPage() {
   const { patientId } = Route.useParams();
+  const tiss = useFeature("tiss");
+  const scales = useFeature("scales");
+  const externalDocs = useFeature("external_documents");
+  const sharing = useFeature("sharing");
   // The bell links to #dossiers, which lives on the Documentos tab.
   const hash = useRouterState({ select: (s) => s.location.hash });
   const tab = Route.useSearch().tab ?? (hash === "dossiers" ? "documentos" : "resumo");
@@ -295,7 +301,7 @@ function PatientDetailPage() {
         <DiagnosesCard patientId={patientId} items={patient.diagnoses} readOnly={archived} onChanged={refresh} />
         <MedicationsCard patientId={patientId} items={patient.medications} readOnly={archived} onChanged={refresh} />
         <ObjectivesCard patientId={patientId} items={patient.objectives} readOnly={archived} onChanged={refresh} />
-        <PatientPlansCard patientId={patientId} readOnly={archived} />
+        <PatientPlansCard patientId={patientId} readOnly={archived} canCreate={tiss.loading || tiss.allowed} />
         <SafetyPlanCard patientId={patientId} readOnly={archived} />
       </div>
       </>
@@ -306,8 +312,11 @@ function PatientDetailPage() {
           <IntakeCard patientId={patientId} readOnly={archived} />
           <RecordingConsentCard patientId={patientId} readOnly={archived} />
           {/* Full width: each instrument's series gets its own column inside the card. */}
-          <ScalesCard patientId={patientId} readOnly={archived} />
-          <SpeechMarkersCard patientId={patientId} />
+          {!scales.loading && !scales.allowed && <PlanRequired feature="scales" />}
+          <ScalesCard patientId={patientId} readOnly={archived} canCreate={scales.loading || scales.allowed} />
+          <FeatureGate feature="longitudinal">
+            <SpeechMarkersCard patientId={patientId} />
+          </FeatureGate>
           <DeclaredFactsCard patientId={patientId} />
         </>
       )}
@@ -316,15 +325,19 @@ function PatientDetailPage() {
         <>
           <PatientSeriesCard patientId={patientId} readOnly={archived} />
           <AttendanceCard patientId={patientId} />
-          <TimelineCard patientId={patientId} />
+          <FeatureGate feature="longitudinal">
+            <TimelineCard patientId={patientId} />
+          </FeatureGate>
         </>
       )}
 
       {tab === "documentos" && (
         <>
           <DocumentsCard patientId={patientId} readOnly={archived} />
-          <ExternalDocumentsCard patientId={patientId} readOnly={archived} />
-          <DossiersCard patientId={patientId} readOnly={archived} />
+          {!externalDocs.loading && !externalDocs.allowed && <PlanRequired feature="external_documents" />}
+          <ExternalDocumentsCard patientId={patientId} readOnly={archived} canCreate={externalDocs.loading || externalDocs.allowed} />
+          {!sharing.loading && !sharing.allowed && <PlanRequired feature="sharing" />}
+          <DossiersCard patientId={patientId} readOnly={archived} canCreate={sharing.loading || sharing.allowed} />
         </>
       )}
 

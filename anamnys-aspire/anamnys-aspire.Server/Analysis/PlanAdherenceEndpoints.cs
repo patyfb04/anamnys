@@ -1,4 +1,5 @@
 using Anamnys.Server.AccessLogs;
+using Anamnys.Server.Billing;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 
@@ -21,7 +22,7 @@ public static class PlanAdherenceEndpoints
             return await PlanAdherenceQuery.ExecuteAsync(db, providerId, patientId, ct) is { } adherence
                 ? Results.Ok(adherence)
                 : Results.NotFound();
-        }).LogsRead("analysis");
+        }).LogsRead("analysis").RequiresFeature(FeatureKeys.Longitudinal);
 
         group.MapPost("patients/{patientId:guid}/plan/review", async (Guid patientId, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {
@@ -36,7 +37,7 @@ public static class PlanAdherenceEndpoints
                 PlanOutcome.Archived => Archived(),
                 _ => Results.NotFound(),
             };
-        });
+        }).RequiresFeature(FeatureKeys.Longitudinal);
 
         group.MapPost("notes/{noteId:guid}/follow-ups", async (Guid noteId, FollowUpRequest request, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {
@@ -53,7 +54,7 @@ public static class PlanAdherenceEndpoints
             return result.Outcome == FollowUpOutcome.Ok
                 ? Results.Json(new CreatedResponse(result.Id!.Value), statusCode: StatusCodes.Status201Created)
                 : ToResult(result.Outcome);
-        });
+        }).RequiresFeature(FeatureKeys.Longitudinal);
 
         group.MapPost("follow-ups/{id:guid}/resolve", async (Guid id, ResolveFollowUpRequest? request, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {
@@ -62,7 +63,7 @@ public static class PlanAdherenceEndpoints
                 return Results.Unauthorized();
             }
             return ToResult(await PlanAdherenceService.ResolveFollowUpAsync(db, providerId, id, request?.NoteId, DateTimeOffset.UtcNow, ct));
-        });
+        }).RequiresFeature(FeatureKeys.Longitudinal);
 
         group.MapPost("follow-ups/{id:guid}/reopen", async (Guid id, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {
@@ -71,7 +72,7 @@ public static class PlanAdherenceEndpoints
                 return Results.Unauthorized();
             }
             return ToResult(await PlanAdherenceService.ReopenFollowUpAsync(db, providerId, id, DateTimeOffset.UtcNow, ct));
-        });
+        }).RequiresFeature(FeatureKeys.Longitudinal);
     }
 
     private static IResult Archived() =>

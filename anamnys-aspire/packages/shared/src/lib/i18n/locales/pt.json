@@ -2547,6 +2547,21 @@
     "submit": "Enviar para redação com IA"
   },
   "billing": {
+    "planRequired": {
+      "title": "{{feature}}: disponível no plano {{plan}}",
+      "body": "Seu plano atual não inclui este recurso. Os dados que você já registrou continuam visíveis.",
+      "link": "Ver planos",
+      "toast": "{{feature}} não está incluído no seu plano.",
+      "toastGeneric": "Este recurso não está incluído no seu plano."
+    },
+    "featureName": {
+      "external_documents": "Documentos externos",
+      "scales": "Escalas",
+      "longitudinal": "Análises longitudinais",
+      "sharing": "Compartilhamento",
+      "own_room": "Sala de atendimento própria",
+      "tiss": "Faturamento de convênios (TISS)"
+    },
     "lowRisk": "Risco baixo",
     "mediumRisk": "Risco médio",
     "highRisk": "Risco alto",
@@ -3022,22 +3037,22 @@
     "plans": {
       "essencial": {
         "name": "Essencial",
-        "price": "R$ 89"
+        "price": "R$ 79"
       },
       "profissional": {
         "name": "Profissional",
-        "price": "R$ 179"
+        "price": "R$ 149"
       },
       "completo": {
         "name": "Completo",
-        "price": "R$ 239"
+        "price": "R$ 219"
       }
     },
     "audienceTitle": "Para quem é cada plano",
     "audience": {
       "essencial": "Para quem produz o registro e quer segurança documental completa: conferência da Res. CFP 006/2019 nos seis tipos do art. 8º, painel de guarda com termo de descarte, cadeia de integridade com carimbo de tempo, agenda e exportação integral. Atendimento particular, sem convênio.",
       "profissional": "Para quem quer o caso inteiro: o laudo do psiquiatra, a receita e o relatório escolar lidos por OCR e cruzados com as suas sessões, mais a camada de análise longitudinal, o compartilhamento protegido e o dossiê em uma exportação.",
-      "completo": "Para quem atende convênio, ou para quem quer capturar a sessão com consentimento e usar a sala de atendimento própria, com as pendências da sessão anterior à vista e escalas aplicadas na tela do paciente."
+      "completo": "Para quem atende convênio, ou para quem quer a sala de atendimento própria, com marcação de momentos durante o atendimento, as pendências da sessão anterior à vista e escalas aplicadas na tela do paciente. A gravação da sessão inteira, presencial ou online, está em todos os planos."
     },
     "clinicTitle": "Trabalho em clínica",
     "clinicBody1": "A conta é <b>individual e pessoal</b> — um profissional por conta, sem compartilhamento de credenciais. Se você atende em clínica, a assinatura continua sendo sua, e os registros que você produz também.",
@@ -3047,7 +3062,7 @@
     "annualBody": "<b>20% de desconto</b> em qualquer plano na cobrança anual.",
     "limitsTitle": "Limites e condições",
     "limits": [
-      "<b>Captura de sessão</b> (plano Completo): até <b>40 sessões capturadas por mês</b>. O limite existe porque 50 minutos de áudio consomem muito mais processamento do que uma narração de três minutos — e é folgado para uso clínico normal.",
+      "<b>Gravação da sessão inteira</b> (presencial, no viva-voz ou pela aba da chamada, em todos os planos): até <b>20 sessões gravadas por mês no Essencial, 60 no Profissional e 120 no Completo</b>. <b>Ditado ilimitado</b> em todos os planos. A <b>sala de atendimento própria</b> é só do plano Completo. O limite existe porque 50 minutos de áudio consomem muito mais processamento do que uma narração de três minutos — e é folgado para uso clínico normal.",
       "<b>Sem limite de notas, pacientes ou documentos</b> em nenhum plano. Limitar o registro puniria justamente quem mais usa o produto.",
       "<b>Teste de 14 dias, e ele libera tudo</b> — você testa com o acesso do plano Completo, mesmo assinando o Essencial. O meio de pagamento é pedido na assinatura; nada é cobrado durante o período. <b>No dia 7 avisamos</b> com a data e o valor exato da primeira cobrança, e cancelar ou trocar de plano até lá é um clique. No PIX, o débito após o teste sai 3 dias depois da pré-notificação do seu banco.",
       "<b>Sem fidelidade e sem multa.</b> Cancelamento a qualquer momento, com efeito ao final do ciclo já pago.",
@@ -3090,6 +3105,14 @@
           },
           {
             "name": "Revisão e assinatura",
+            "plans": [
+              "essencial",
+              "profissional",
+              "completo"
+            ]
+          },
+          {
+            "name": "Plano de segurança assinado",
             "plans": [
               "essencial",
               "profissional",
@@ -3206,7 +3229,7 @@
             ]
           },
           {
-            "name": "Escalas (PHQ-9, GAD-7, BDI-II)",
+            "name": "Escalas de uso livre (PHQ-9, GAD-7 e outras)",
             "plans": [
               "profissional",
               "completo"
@@ -3260,6 +3283,13 @@
               "profissional",
               "completo"
             ]
+          },
+          {
+            "name": "Marcadores descritivos de fala",
+            "plans": [
+              "profissional",
+              "completo"
+            ]
           }
         ]
       },
@@ -3286,7 +3316,15 @@
         "title": "Atender e cobrar",
         "features": [
           {
-            "name": "Captura de sessão com consentimento",
+            "name": "Gravação da sessão inteira, presencial ou online, com consentimento",
+            "plans": [
+              "essencial",
+              "profissional",
+              "completo"
+            ]
+          },
+          {
+            "name": "Marcar momentos durante o atendimento",
             "plans": [
               "completo"
             ]
@@ -3434,7 +3472,7 @@
           "items": [
             {
               "title": "Registro de escalas",
-              "body": "PHQ-9, GAD-7, BDI-II, EVA de dor e outras, guardadas com data e escore, recuperáveis como série."
+              "body": "PHQ-9, GAD-7, EVA de dor e outras escalas de uso livre, guardadas com data e escore, recuperáveis como série."
             },
             {
               "title": "Linha do tempo de temas",
@@ -3737,6 +3775,7 @@
     "form": {
       "createTitle": "Nova consulta",
       "editTitle": "Editar consulta",
+      "ownRoomUpsell": "Sala de atendimento própria (vídeo pelo Anamnys, com gravação e marcações): disponível no plano Completo.",
       "patient": "Paciente",
       "patientSearch": "Buscar paciente por nome…",
       "patientNone": "Nenhum paciente encontrado.",

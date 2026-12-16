@@ -1,4 +1,5 @@
 using Anamnys.Server.AccessLogs;
+using Anamnys.Server.Billing;
 using Anamnys.Server.Data;
 using Anamnys.Server.LiveSession;
 using Anamnys.Server.Patients;
@@ -51,7 +52,7 @@ public static class RoomEndpoints
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await GetAsync(http, db, options, turn, providerId, id, clock.GetUtcNow(), ct)
                 : Results.Unauthorized())
-            .NoReadLog("settings");
+            .NoReadLog("settings").RequiresFeature(FeatureKeys.OwnRoom);
 
         room.MapPost("link", async (
             Guid id, RoomLinkRequest? body, HttpContext http, AnamnysDbContext db, OwnRoomOptions options, IDataProtectionProvider dataProtection,
@@ -59,33 +60,33 @@ public static class RoomEndpoints
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await LinkAsync(http, db, options, dataProtection, PublicConsentEndpoints.PortalBaseUrl(http, configuration, environment), providerId,
                     id, body?.Regenerate == true, clock.GetUtcNow(), ct, signals)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).RequiresFeature(FeatureKeys.OwnRoom);
 
         room.MapPost("admit", async (
             Guid id, HttpContext http, AnamnysDbContext db, OwnRoomOptions options, TurnCredentials turn, TimeProvider clock, RoomSignals signals,
             CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await AdmitAsync(http, db, options, turn, providerId, id, clock.GetUtcNow(), ct, signals)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).RequiresFeature(FeatureKeys.OwnRoom);
 
         room.MapPost("end", async (
             Guid id, HttpContext http, AnamnysDbContext db, OwnRoomOptions options, TurnCredentials turn, TimeProvider clock, RoomSignals signals,
             CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await EndAsync(http, db, options, turn, providerId, id, clock.GetUtcNow(), ct, signals)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).RequiresFeature(FeatureKeys.OwnRoom);
 
         phi.MapGet("providers/me/room-settings", async (HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await GetSettingsAsync(http, db, providerId, ct)
                 : Results.Unauthorized())
-            .NoReadLog("settings");
+            .NoReadLog("settings").NoFeatureGate("read_existing");
 
         phi.MapPut("providers/me/room-settings", async (
             RoomSettingsRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await PutSettingsAsync(http, db, providerId, body, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).RequiresFeature(FeatureKeys.OwnRoom);
     }
 
     internal static async Task<IResult> GetAsync(

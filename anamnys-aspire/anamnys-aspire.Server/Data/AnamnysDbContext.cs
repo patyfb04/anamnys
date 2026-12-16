@@ -89,6 +89,10 @@ public class AnamnysDbContext(DbContextOptions<AnamnysDbContext> options) : DbCo
     public DbSet<TissGuide> TissGuides => Set<TissGuide>();
     public DbSet<TissBatch> TissBatches => Set<TissBatch>();
     public DbSet<SafetyPlan> SafetyPlans => Set<SafetyPlan>();
+    public DbSet<Plan> Plans => Set<Plan>();
+    public DbSet<PlanFeature> PlanFeatures => Set<PlanFeature>();
+    public DbSet<Subscription> Subscriptions => Set<Subscription>();
+    public DbSet<TrialClaim> TrialClaims => Set<TrialClaim>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -790,6 +794,39 @@ public class AnamnysDbContext(DbContextOptions<AnamnysDbContext> options) : DbCo
                     v => v.ToList()));
             e.HasOne<Provider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // F-50 (design/specs/2026-12-13-plan-entitlements-design.md §3). Plans, PlanFeatures and Subscriptions as declared in
+        // anamnys-db-script.sql; TrialClaims from design/migrations/2026-12-13-plan-entitlements.sql.
+        modelBuilder.Entity<Plan>(e =>
+        {
+            e.ToTable("Plans");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.Code, x.Version }).IsUnique();
+        });
+
+        modelBuilder.Entity<PlanFeature>(e =>
+        {
+            e.ToTable("PlanFeatures");
+            e.HasKey(x => new { x.PlanId, x.FeatureKey });
+            e.HasOne<Plan>().WithMany().HasForeignKey(x => x.PlanId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Subscription>(e =>
+        {
+            e.ToTable("Subscriptions");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.ProviderId).IsUnique();
+            e.HasOne<Provider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Plan>().WithMany().HasForeignKey(x => x.PlanId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<TrialClaim>(e =>
+        {
+            e.ToTable("TrialClaims");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.CouncilType, x.CouncilNumber, x.CouncilState }).IsUnique();
+            e.HasOne<Provider>().WithMany().HasForeignKey(x => x.ProviderId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 

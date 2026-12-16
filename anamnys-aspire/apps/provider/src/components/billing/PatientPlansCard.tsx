@@ -18,7 +18,7 @@ const today = () => new Date().toLocaleDateString("sv-SE");
 const dayOf = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("pt-BR");
 
 // Patient page -> "Planos de saúde": the plans a patient bills through (insurer, card, plan name, validity, primary).
-export default function PatientPlansCard({ patientId, readOnly }: { patientId: string; readOnly?: boolean }) {
+export default function PatientPlansCard({ patientId, readOnly, canCreate = true }: { patientId: string; readOnly?: boolean; canCreate?: boolean }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const plans = useQuery({ queryKey: plansKey(patientId), queryFn: () => billingApi.plans(patientId) });
@@ -45,7 +45,7 @@ export default function PatientPlansCard({ patientId, readOnly }: { patientId: s
       title={t("billing.plans.title")}
       icon={<HeartPulse size={20} />}
       action={
-        !readOnly && (
+        !readOnly && canCreate && (
           <button type="button" onClick={() => setEditing("new")} className={linkBtn}>
             <Plus size={16} />
             {t("billing.plans.add")}
@@ -90,13 +90,17 @@ export default function PatientPlansCard({ patientId, readOnly }: { patientId: s
                 </div>
                 {!readOnly && (
                   <div className="flex items-center">
-                    <button type="button" onClick={() => setManaging(p)} className={linkBtn}>
-                      {t("billing.authorizations.manage")}
-                    </button>
-                    <button type="button" onClick={() => setEditing(p)} className={linkBtn} aria-label={t("common.edit")}>
-                      <Pencil size={16} />
-                      {t("common.edit")}
-                    </button>
+                    {canCreate && (
+                      <>
+                        <button type="button" onClick={() => setManaging(p)} className={linkBtn}>
+                          {t("billing.authorizations.manage")}
+                        </button>
+                        <button type="button" onClick={() => setEditing(p)} className={linkBtn} aria-label={t("common.edit")}>
+                          <Pencil size={16} />
+                          {t("common.edit")}
+                        </button>
+                      </>
+                    )}
                     <button type="button" onClick={() => setRemoving(p)} className={linkBtn} aria-label={t("common.remove")}>
                       <Trash2 size={16} />
                       {t("common.remove")}

@@ -5,6 +5,8 @@ import { Activity } from "lucide-react";
 import { patientsApi } from "@anamnys/shared/api/patients";
 import { scalesApi } from "@anamnys/shared/api/scales";
 import DetailCard from "@/components/patients/detail/DetailCard";
+import { useFeature } from "@anamnys/shared/api/entitlements";
+import PlanRequired from "@/components/billing/PlanRequired";
 import ScaleRecordModal from "./ScaleRecordModal";
 
 // Note page card: the scores recorded for this note's session, with a shortcut to record another.
@@ -17,7 +19,8 @@ export default function SessionScalesCard({ patientId, sessionId }: { patientId:
   });
   // Same query key as the patient record page, so the cache is shared.
   const patient = useQuery({ queryKey: ["patient", patientId], queryFn: () => patientsApi.get(patientId) });
-  const canRecord = patient.isSuccess && patient.data.archivedAt == null;
+  const scalesFeature = useFeature("scales");
+  const canRecord = patient.isSuccess && patient.data.archivedAt == null && scalesFeature.allowed;
   const lines = (series.data ?? []).flatMap((s) => s.entries.map((e) => ({ id: e.id, text: `${s.code}: ${e.score}` })));
 
   return (
@@ -47,6 +50,7 @@ export default function SessionScalesCard({ patientId, sessionId }: { patientId:
           ))}
         </ul>
       )}
+      {!scalesFeature.loading && !scalesFeature.allowed && <PlanRequired feature="scales" className="mt-3" />}
       {recording && <ScaleRecordModal patientId={patientId} sessionId={sessionId} onClose={() => setRecording(false)} />}
     </DetailCard>
   );

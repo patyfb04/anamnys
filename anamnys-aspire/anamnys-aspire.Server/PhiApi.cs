@@ -6,6 +6,7 @@ using Anamnys.Server.Appointments.Series;
 using Anamnys.Server.Attendance;
 using Anamnys.Server.Auth;
 using Anamnys.Server.Availability;
+using Anamnys.Server.Billing;
 using Anamnys.Server.DocumentFacts;
 using Anamnys.Server.Documents;
 using Anamnys.Server.Dossiers;
@@ -62,7 +63,10 @@ public static class PhiApi
                 .RequireAuthenticatedUser())
             // S-2: records provider reads of patient data on the routes marked .LogsRead(kind)
             // (design/specs/2026-12-06-phi-read-logging-design.md §4).
-            .AddReadLog();
+            .AddReadLog()
+            // F-51: refuses the routes marked .RequiresFeature(key) when the provider's plan lacks the key
+            // (design/specs/2026-12-13-plan-entitlements-design.md §5).
+            .AddFeatureGate();
 
         phi.MapGet("probe", (ClaimsPrincipal principal) => Results.Ok(new { localId = principal.LocalIdOrNull() }))
             .NoReadLog("own_profile");
@@ -112,6 +116,7 @@ public static class PhiApi
         phi.MapDenialEndpoints();
         phi.MapBatchEndpoints();
         phi.MapAccessLogEndpoints();
+        phi.MapEntitlementEndpoints();
         app.MapConfirmationEndpoints(phi);
         return phi;
     }

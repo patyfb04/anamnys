@@ -1,4 +1,5 @@
 using Anamnys.Server.AccessLogs;
+using Anamnys.Server.Billing;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 
@@ -20,7 +21,7 @@ public static class SpeechMarkerEndpoints
             }
             http.ReadOf(ReadSubject.Note, noteId);
             return Send(NoteResponse(await SpeechMarkerQueries.ForNoteAsync(db, providerId, noteId, ct)));
-        }).LogsRead("speech_markers");
+        }).LogsRead("speech_markers").RequiresFeature(FeatureKeys.Longitudinal);
 
         phi.MapGet("patients/{patientId:guid}/speech-markers", async (
             Guid patientId, string? kind, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
@@ -35,7 +36,7 @@ public static class SpeechMarkerEndpoints
                 return Send(InvalidKind);
             }
             return Send(SeriesResponse(await SpeechMarkerQueries.ForPatientAsync(db, providerId, patientId, kind!, ct)));
-        }).LogsRead("speech_markers");
+        }).LogsRead("speech_markers").RequiresFeature(FeatureKeys.Longitudinal);
 
         phi.MapGet("settings/speech", async (HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {
@@ -45,7 +46,7 @@ public static class SpeechMarkerEndpoints
                 return Results.Unauthorized();
             }
             return Send(SettingsResponse(await SpeechMarkerService.PauseSecondsAsync(db, providerId, ct)));
-        }).NoReadLog("settings");
+        }).NoReadLog("settings").NoFeatureGate("read_existing");
 
         phi.MapPut("settings/speech", async (HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
         {
@@ -70,7 +71,7 @@ public static class SpeechMarkerEndpoints
             }
             await SpeechMarkerService.SavePauseSecondsAsync(db, providerId, request!.PauseSeconds!.Value, clock.GetUtcNow(), ct);
             return Send(SettingsResponse(await SpeechMarkerService.PauseSecondsAsync(db, providerId, ct)));
-        });
+        }).RequiresFeature(FeatureKeys.Longitudinal);
     }
 
     internal static readonly (int Status, object? Body) InvalidKind =
