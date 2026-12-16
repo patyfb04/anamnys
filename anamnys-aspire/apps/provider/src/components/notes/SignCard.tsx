@@ -1,6 +1,7 @@
 import IntegrityBadge from "@/components/integrity/IntegrityBadge";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { FeatureGate } from "@/components/billing/PlanRequired";
 import { Link } from "@tanstack/react-router";
 import { isAxiosError } from "axios";
 import { FileDown, PenLine } from "lucide-react";
@@ -82,7 +83,9 @@ export default function SignCard({ note, onSigned, afterSign }: Props) {
           {note.exportedAt ? t("noteView.downloadPdf") : t("noteView.exportPdf")}
         </button>
         <p className="mt-2 text-body-sm text-onSurfaceVariant">{t("noteView.pdfLinkHint")}</p>
-        <NoteGuideAction noteId={note.id} patientId={note.patientId} />
+        <FeatureGate feature="tiss">
+          <NoteGuideAction noteId={note.id} patientId={note.patientId} />
+        </FeatureGate>
       </DetailCard>
     );
   }

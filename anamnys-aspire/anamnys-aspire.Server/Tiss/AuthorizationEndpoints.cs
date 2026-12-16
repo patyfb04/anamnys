@@ -1,5 +1,6 @@
 using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Availability;
+using Anamnys.Server.Billing;
 using Anamnys.Server.Data;
 using Anamnys.Server.Data.Entities;
 using Anamnys.Server.Patients;
@@ -31,7 +32,7 @@ public static class AuthorizationEndpoints
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ListAllAsync(http, db, providerId, status, insurerId, clock.GetUtcNow(), ct)
                 : Results.Unauthorized())
-            .NoReadLog("list");
+            .NoReadLog("list").NoFeatureGate("read_existing");
 
         var group = phi.MapGroup("patients/{patientId:guid}/authorizations");
 
@@ -39,32 +40,32 @@ public static class AuthorizationEndpoints
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ListAsync(http, db, providerId, patientId, clock.GetUtcNow(), ct)
                 : Results.Unauthorized())
-            .LogsRead("authorizations");
+            .LogsRead("authorizations").NoFeatureGate("read_existing");
 
         group.MapGet("forecast", async (
             Guid patientId, string? from, string? to, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ForecastAsync(http, db, providerId, patientId, from, to, clock.GetUtcNow(), ct)
                 : Results.Unauthorized())
-            .LogsRead("authorizations");
+            .LogsRead("authorizations").NoFeatureGate("read_existing");
 
         group.MapPost("", async (
             Guid patientId, AuthorizationRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await CreateAsync(http, db, providerId, patientId, body, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).RequiresFeature(FeatureKeys.Tiss);
 
         group.MapPut("{authId:guid}", async (
             Guid patientId, Guid authId, AuthorizationRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await UpdateAsync(http, db, providerId, patientId, authId, body, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).RequiresFeature(FeatureKeys.Tiss);
 
         group.MapDelete("{authId:guid}", async (
             Guid patientId, Guid authId, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await DeleteAsync(http, db, providerId, patientId, authId, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).NoFeatureGate("delete");
     }
 
     private static DateOnly Today(DateTimeOffset now) => AvailabilityTime.LocalDate(now, AvailabilityTime.Provider);

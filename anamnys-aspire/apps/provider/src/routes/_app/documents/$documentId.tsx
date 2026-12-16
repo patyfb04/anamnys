@@ -16,6 +16,8 @@ import DocumentStatusBadge from "@/components/documents/DocumentStatusBadge";
 import { registrationDisplay } from "@anamnys/shared/lib/council";
 import TeamEditor from "@/components/documents/TeamEditor";
 import SharesCard from "@/components/sharing/SharesCard";
+import PlanRequired from "@/components/billing/PlanRequired";
+import { useFeature } from "@anamnys/shared/api/entitlements";
 
 export const Route = createFileRoute("/_app/documents/$documentId")({
   component: DocumentPage,
@@ -47,6 +49,7 @@ function sameSet(a: string[], b: string[]) {
 
 function DocumentEditor({ detail, kind }: { detail: DocumentDetail; kind: DocumentKindInfo }) {
   const { t } = useTranslation();
+  const sharing = useFeature("sharing");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [fields, setFields] = useState<Record<string, string>>(detail.fields);
@@ -271,6 +274,7 @@ function DocumentEditor({ detail, kind }: { detail: DocumentDetail; kind: Docume
             />
           )}
           <SharesCard documentId={detail.id} />
+          {!sharing.loading && !sharing.allowed && <PlanRequired feature="sharing" />}
         </div>
       </div>
 

@@ -8,6 +8,8 @@ import DocumentSettingsSection from "../../../components/settings/DocumentSettin
 import RetentionSettingsSection from "../../../components/settings/RetentionSettingsSection";
 import TranscriptRetentionSection from "../../../components/settings/TranscriptRetentionSection";
 import PseudonymizationBackfillSection from "../../../components/settings/PseudonymizationBackfillSection";
+import PlanRequired, { FeatureGate } from "@/components/billing/PlanRequired";
+import { useFeature } from "@anamnys/shared/api/entitlements";
 import AnalysisSettingsSection from "../../../components/settings/AnalysisSettingsSection";
 import SpeechSettingsSection from "../../../components/settings/SpeechSettingsSection";
 import IntakeTemplatesSection from "../../../components/settings/IntakeTemplatesSection";
@@ -28,6 +30,7 @@ export const Route = createFileRoute("/_app/settings/")({
 });
 
 function SettingsPage() {
+  const tiss = useFeature("tiss");
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { hash } = useLocation();
@@ -47,7 +50,9 @@ function SettingsPage() {
           <>
             <AvailabilitySection />
             <BookingPolicySection />
-            <RoomSettingsSection />
+            <FeatureGate feature="own_room">
+              <RoomSettingsSection />
+            </FeatureGate>
           </>
         )}
         {tab === "prontuario" && (
@@ -55,15 +60,20 @@ function SettingsPage() {
             <DocumentSettingsSection />
             <RetentionSettingsSection />
             <TranscriptRetentionSection />
-            <SpeechSettingsSection />
+            <FeatureGate feature="longitudinal">
+              <SpeechSettingsSection />
+            </FeatureGate>
             <PseudonymizationBackfillSection />
-            <AnalysisSettingsSection />
+            <FeatureGate feature="longitudinal">
+              <AnalysisSettingsSection />
+            </FeatureGate>
             <IntakeTemplatesSection />
           </>
         )}
         {tab === "geral" && (
           <>
-            <InsurersSection />
+            {!tiss.loading && !tiss.allowed && <PlanRequired feature="tiss" />}
+            <InsurersSection canCreate={tiss.loading || tiss.allowed} />
             <AccountExportSection />
           </>
         )}

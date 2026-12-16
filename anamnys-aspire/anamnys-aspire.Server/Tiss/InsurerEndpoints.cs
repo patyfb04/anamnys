@@ -1,4 +1,5 @@
 using Anamnys.Server.AccessLogs;
+using Anamnys.Server.Billing;
 using Anamnys.Server.Data;
 using Anamnys.Server.Data.Entities;
 using Anamnys.Server.Patients;
@@ -28,38 +29,38 @@ public static class InsurerEndpoints
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ListAsync(http, db, providerId, ct)
                 : Results.Unauthorized())
-            .NoReadLog("settings");
+            .NoReadLog("settings").NoFeatureGate("read_existing");
 
         insurers.MapPost("", async (InsurerRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await CreateAsync(http, db, providerId, body, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).RequiresFeature(FeatureKeys.Tiss);
 
         insurers.MapPut("{id:guid}", async (Guid id, InsurerRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await UpdateAsync(http, db, providerId, id, body, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).RequiresFeature(FeatureKeys.Tiss);
 
         insurers.MapDelete("{id:guid}", async (Guid id, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await DeleteAsync(http, db, providerId, id, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).NoFeatureGate("delete");
 
         insurers.MapPost("{id:guid}/restore", async (Guid id, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await RestoreAsync(http, db, providerId, id, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).RequiresFeature(FeatureKeys.Tiss);
 
         insurers.MapGet("{id:guid}/prices", async (Guid id, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await GetPricesAsync(http, db, providerId, id, ct)
                 : Results.Unauthorized())
-            .NoReadLog("settings");
+            .NoReadLog("settings").NoFeatureGate("read_existing");
 
         insurers.MapPut("{id:guid}/prices", async (Guid id, PricesRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await SavePricesAsync(http, db, providerId, id, body, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).RequiresFeature(FeatureKeys.Tiss);
     }
 
     internal static async Task<IResult> ListAsync(HttpContext http, AnamnysDbContext db, Guid providerId, CancellationToken ct)

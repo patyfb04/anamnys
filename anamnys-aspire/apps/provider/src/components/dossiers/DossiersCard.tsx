@@ -37,7 +37,7 @@ const pad = (n: number) => String(n).padStart(3, "0");
 
 // Patient record card: request a dossier (ZIP of the signed record), follow progress, download it
 // and its delivery receipt. 5 rows per page, paged by the server. Polls while any row is queued or running.
-export default function DossiersCard({ patientId, readOnly }: { patientId: string; readOnly: boolean }) {
+export default function DossiersCard({ patientId, readOnly, canCreate = true }: { patientId: string; readOnly: boolean; canCreate?: boolean }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
@@ -97,7 +97,7 @@ export default function DossiersCard({ patientId, readOnly }: { patientId: strin
       title={t("dossier.title")}
       icon={<Archive size={20} />}
       action={
-        !readOnly && (
+        !readOnly && canCreate && (
           <button type="button" onClick={() => setRequesting("new")} className="inline-flex items-center gap-1 px-3 py-1.5 text-label-lg text-primary hover:underline">
             {t("dossier.generate")}
           </button>
@@ -158,7 +158,7 @@ export default function DossiersCard({ patientId, readOnly }: { patientId: strin
                         )}
                       </>
                     )}
-                    {d.status === "failed" && !readOnly && (
+                    {d.status === "failed" && !readOnly && canCreate && (
                       <button type="button" className={linkClass} onClick={() => setRequesting(d)}>
                         {t("dossier.retry")}
                       </button>

@@ -17,7 +17,7 @@ const actionClass = "inline-flex items-center gap-1 px-3 py-1.5 text-label-lg te
 
 // Patient record card: one small chart plus the entry list per instrument used. Shows scores and
 // dates only, never an interpretation (design/specs/2026-10-18-psychometric-scales-design.md §6).
-export default function ScalesCard({ patientId, readOnly }: { patientId: string; readOnly: boolean }) {
+export default function ScalesCard({ patientId, readOnly, canCreate = true }: { patientId: string; readOnly: boolean; canCreate?: boolean }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [recording, setRecording] = useState(false);
@@ -50,7 +50,7 @@ export default function ScalesCard({ patientId, readOnly }: { patientId: string;
           <button type="button" onClick={() => setHelping(true)} aria-label={t("scales.helpLabel")} className="rounded-radii-full p-1.5 text-onSurfaceVariant hover:bg-pastelLavender">
             <HelpCircle size={18} />
           </button>
-          {!readOnly && (
+          {!readOnly && canCreate && (
             <button type="button" onClick={() => setRecording(true)} className={actionClass}>
               {t("scales.record")}
             </button>

@@ -1,4 +1,5 @@
 using Anamnys.Server.AccessLogs;
+using Anamnys.Server.Billing;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 
@@ -15,7 +16,7 @@ public static class ScaleEndpoints
                 return Results.Unauthorized();
             }
             return Results.Ok(await ScaleCatalog.ListAsync(db, providerId, ct));
-        }).NoReadLog("catalog");
+        }).NoReadLog("catalog").NoFeatureGate("read_existing");
 
         phi.MapPost("providers/me/instruments/{id:guid}/opt-in", async (Guid id, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {
@@ -30,7 +31,7 @@ public static class ScaleEndpoints
                 OptInOutcome.NotFound => Results.NotFound(),
                 OptInOutcome.NotAllowed => Results.Conflict(new { code = "opt_in_not_allowed", message = result.Explanation }),
             };
-        });
+        }).RequiresFeature(FeatureKeys.Scales);
 
         phi.MapGet("providers/me/patients/{id:guid}/scales", async (Guid id, Guid? sessionId, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {
@@ -41,7 +42,7 @@ public static class ScaleEndpoints
             http.ReadOf(id);
             var series = await ScaleRecording.SeriesAsync(db, providerId, id, sessionId, ct);
             return series is null ? Results.NotFound() : Results.Ok(series);
-        }).LogsRead("scales");
+        }).LogsRead("scales").NoFeatureGate("read_existing");
 
         phi.MapPost("providers/me/patients/{id:guid}/scales", async (Guid id, RecordScaleRequest request, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {
@@ -59,7 +60,7 @@ public static class ScaleEndpoints
                 RecordOutcome.Unavailable => Results.Conflict(new { code = "instrument_unavailable", message = result.Explanation }),
                 RecordOutcome.OptInRequired => Results.Conflict(new { code = "opt_in_required", message = result.Explanation }),
             };
-        });
+        }).RequiresFeature(FeatureKeys.Scales);
 
         phi.MapDelete("providers/me/patients/{id:guid}/scales/{applicationId:guid}", async (Guid id, Guid applicationId, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
         {
@@ -70,6 +71,6 @@ public static class ScaleEndpoints
             return await ScaleRecording.RemoveAsync(db, providerId, id, applicationId, DateTimeOffset.UtcNow, ct)
                 ? Results.NoContent()
                 : Results.NotFound();
-        });
+        }).NoFeatureGate("delete");
     }
 }

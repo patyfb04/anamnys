@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Availability;
+using Anamnys.Server.Billing;
 using Anamnys.Server.Data;
 using Anamnys.Server.Data.Entities;
 using Anamnys.Server.Patients;
@@ -29,31 +30,31 @@ public static class DenialEndpoints
             Guid id, ReturnRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ReturnAsync(http, db, providerId, id, body, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).RequiresFeature(FeatureKeys.Tiss);
 
         phi.MapDelete("tiss-guides/{id:guid}/return", async (Guid id, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await RevertAsync(http, db, providerId, id, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).NoFeatureGate("delete");
 
         phi.MapPut("denials/{id:guid}/appeal", async (
             Guid id, AppealRequest? body, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await AppealAsync(http, db, providerId, id, body, clock.GetUtcNow(), ct)
-                : Results.Unauthorized());
+                : Results.Unauthorized()).RequiresFeature(FeatureKeys.Tiss);
 
         phi.MapGet("denial-reasons", async (string? q, int? limit, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is not null
                 ? await ReasonsAsync(http, db, q, limit, ct)
                 : Results.Unauthorized())
-            .NoReadLog("catalog");
+            .NoReadLog("catalog").NoFeatureGate("read_existing");
 
         phi.MapGet("denials/report", async (
             string? from, string? to, Guid? insurerId, string? procedureCode, HttpContext http, AnamnysDbContext db, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await ReportAsync(http, db, providerId, from, to, insurerId, procedureCode, ct)
                 : Results.Unauthorized())
-            .NoReadLog("list");
+            .NoReadLog("list").NoFeatureGate("read_existing");
     }
 
     internal static async Task<IResult> ReturnAsync(

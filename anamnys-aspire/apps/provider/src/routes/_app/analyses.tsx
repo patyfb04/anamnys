@@ -7,6 +7,7 @@ import { analysisApi } from "@anamnys/shared/api/analysis";
 import { patientsApi } from "@anamnys/shared/api/patients";
 import DetailCard from "@/components/patients/detail/DetailCard";
 import { CardFooterContext } from "@/components/patients/detail/cardAnchors";
+import { FeatureGate } from "@/components/billing/PlanRequired";
 import AnalysisNav from "@/components/analysis/AnalysisNav";
 import BackToTop, { ANALYSIS_TOP_ID } from "@/components/analysis/BackToTop";
 import PatientPicker from "@/components/analysis/PatientPicker";
@@ -46,7 +47,9 @@ function AnalysesPage() {
         <p className="text-body-md text-onSurfaceVariant">{t("analysis.subtitle")}</p>
       </div>
       {patientId ? (
-        <PatientAnalysis key={patientId} patientId={patientId} onChange={() => setPatient(undefined)} />
+        <FeatureGate feature="longitudinal">
+          <PatientAnalysis key={patientId} patientId={patientId} onChange={() => setPatient(undefined)} />
+        </FeatureGate>
       ) : (
         <div className="flex flex-col gap-3">
           <p className="text-body-md text-onSurfaceVariant">{t("analysis.chooseHint")}</p>

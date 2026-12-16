@@ -1,4 +1,5 @@
 using Anamnys.Server.AccessLogs;
+using Anamnys.Server.Billing;
 using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 using Microsoft.AspNetCore.Builder;
@@ -18,7 +19,7 @@ public static class CatalogEndpoints
             await PatientRecordEndpoints.ProviderIdAsync(http) is not null
                 ? await ListAsync(http, db, profession, ct)
                 : Results.Unauthorized())
-            .NoReadLog("catalog");
+            .NoReadLog("catalog").NoFeatureGate("read_existing");
 
     internal static async Task<IResult> ListAsync(HttpContext http, AnamnysDbContext db, string? profession, CancellationToken ct)
     {

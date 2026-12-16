@@ -1,4 +1,5 @@
 using Anamnys.Server.Auth;
+using Anamnys.Server.Billing;
 using Anamnys.Server.Data;
 using Anamnys.Server.SpeechMarkers;
 using Microsoft.AspNetCore.Authorization;
@@ -11,9 +12,14 @@ namespace Anamnys.Server.LiveSession;
 [Authorize(AuthenticationSchemes = AuthSchemes.ProviderCookie)]
 public sealed class TranscriptionHub(
     RecordingBuffers buffers, TranscriptionQueue queue, AnamnysDbContext db, TimeProvider clock, ILogger<TranscriptionHub> logger,
-    IEnumerable<ISessionRecordingListener> listeners) : Hub
+    IEnumerable<ISessionRecordingListener> listeners, BillingOptions billing) : Hub
 {
     private Guid ProviderId => Context.User!.LocalId();
+
+    // F-51 (design/specs/2026-12-13-plan-entitlements-design.md §5): only the own room needs a key (own_room): a room recording
+    // and the session marks. In person, speakerphone, tab capture and dictation are in every plan (their quota is F-58).
+    private async Task<bool> HasOwnRoomAsync() =>
+        (await Entitlements.ResolveAsync(db, billing, ProviderId, clock.GetUtcNow(), Context.ConnectionAborted)).Keys.Contains(FeatureKeys.OwnRoom);
 
     // A session recording of an appointment opened or closed: the listeners (the own room's badge) follow it.
     private async Task NotifyAsync(Guid? appointmentId, string mode)
@@ -28,6 +34,10 @@ public sealed class TranscriptionHub(
     public async Task<BeginAck> BeginRecording(Guid recordingId, Guid patientId, Guid? appointmentId, string format, string language,
         string mode, bool dictationConfirmed, string source)
     {
+        if (source == RecordingSources.Room && !await HasOwnRoomAsync())
+        {
+            return new BeginAck("plan_required");
+        }
         var result = await LiveRecordings.CheckBeginAsync(
             db, ProviderId, patientId, appointmentId, format, language, mode, dictationConfirmed, source, clock.GetUtcNow(),
             Context.ConnectionAborted);
@@ -59,6 +69,10 @@ public sealed class TranscriptionHub(
     // Changes the call's audio method inside the same recording (design/specs/2026-11-16-transient-audio-tab-capture-design.md §2.2).
     public async Task<SwitchAck> SwitchSource(Guid recordingId, string source)
     {
+        if (source == RecordingSources.Room && !await HasOwnRoomAsync())
+        {
+            return new SwitchAck("plan_required");
+        }
         var status = await LiveRecordings.SwitchSourceAsync(
             db, buffers, ProviderId, recordingId, source, clock.GetUtcNow(), Context.ConnectionAborted);
         return new SwitchAck(status switch
@@ -107,8 +121,12 @@ public sealed class TranscriptionHub(
     }
 
     // design/specs/2026-11-27-instrumented-room-design.md §3. Logs carry ids, AtMs and codes only, never the label.
-    public MarkAck Mark(Guid recordingId, string? label)
+    public async Task<MarkAck> Mark(Guid recordingId, string? label)
     {
+        if (!await HasOwnRoomAsync())
+        {
+            return new MarkAck("plan_required");
+        }
         var ack = SessionMarkService.Take(buffers, ProviderId, recordingId, label, clock.GetUtcNow());
         if (ack.Status == "ok")
         {
@@ -122,8 +140,12 @@ public sealed class TranscriptionHub(
     }
 
     // Changes the label of a mark taken in this recording (the note, and so the endpoints, do not exist before finalize).
-    public MarkAck RelabelMark(Guid recordingId, Guid markId, string? label)
+    public async Task<MarkAck> RelabelMark(Guid recordingId, Guid markId, string? label)
     {
+        if (!await HasOwnRoomAsync())
+        {
+            return new MarkAck("plan_required");
+        }
         var ack = SessionMarkService.Relabel(buffers, ProviderId, recordingId, markId, label, clock.GetUtcNow());
         logger.LogInformation("Session mark {MarkId} relabel on recording {RecordingId}: {Code}", markId, recordingId, ack.Status);
         return ack;

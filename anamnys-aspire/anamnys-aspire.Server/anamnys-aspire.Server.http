@@ -1595,3 +1595,9 @@ DELETE {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-000000000
 ### Signs the draft: name and CRP from the provider profile; the previous signed version becomes superseded. 200 Plan.
 ### 409 { code: "no_draft" } | { code: "archived" }. 422 keys: sections (all text sections empty), reviewOn (missing or before today).
 POST {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-000000000000/safety-plan/draft/sign
+
+###
+### F-50 entitlements of the signed-in provider (design/specs/2026-12-13-plan-entitlements-design.md §4, §6). Provider session
+### only (401 first), no-store, no patient data. 200 { keys: string[], status: billing_disabled | trialing | active | past_due | none,
+###   planCode: essencial | profissional | completo | null, trialEndsAt: string | null }. With Billing:Enabled off: all six keys.
+GET {{Server_HostAddress}}/api/phi/me/entitlements

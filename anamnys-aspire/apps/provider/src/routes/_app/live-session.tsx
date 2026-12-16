@@ -23,6 +23,7 @@ import OnlineMethodChoice from "@/components/live-session/OnlineMethodChoice";
 import CaptureStatusPanel, { InformPatientBanner } from "@/components/live-session/CaptureStatusPanel";
 import { PRACTICE_ZONE, todayIn } from "@/components/calendar/calendarTime";
 import { useAppointmentsQuery } from "@/hooks/useAppointments";
+import { useFeature } from "@anamnys/shared/api/entitlements";
 import {
   captureSupport,
   defaultMethod,
@@ -93,7 +94,8 @@ function LiveSessionPage() {
   // The own room (H2-1): offered for a linked online appointment when the setting is on.
   const roomSettings = useRoomSettings();
   const linked = today.data?.find((a) => a.id === appointmentId);
-  const roomOffered = !!roomSettings.data?.offerOwnRoom && linked?.modality === "online";
+  const ownRoom = useFeature("own_room");
+  const roomOffered = ownRoom.allowed && !!roomSettings.data?.offerOwnRoom && linked?.modality === "online";
   const [openRoom, setOpenRoom] = useState<OpenRoom | null>(null);
   // The patient's call stream is there (the recorder can switch to the room).
   const [roomRemoteLive, setRoomRemoteLive] = useState(false);
@@ -242,7 +244,8 @@ function LiveSessionPage() {
     mark: recorder.mark,
     relabelMark: recorder.relabelMark,
   });
-  const sessionMarks = capturing && recordingMode === "session" ? marks : undefined;
+  // Marking moments is own_room (Completo); the recording itself is in every plan.
+  const sessionMarks = capturing && recordingMode === "session" && ownRoom.allowed ? marks : undefined;
   // A label still typed in the 10 s field is saved first: after the stop the server no longer holds the marks.
   const stopRecording = async () => {
     await marks.flushLabel();
@@ -469,7 +472,7 @@ function LiveSessionPage() {
 
   const sideCards = (
     <>
-      {patient && <SessionContextPanel key={patient.id} patientId={patient.id} />}
+      {patient && ownRoom.allowed && <SessionContextPanel key={patient.id} patientId={patient.id} />}
       <FormatCards value={format} onChange={setFormat} disabled={locked} />
       <SafeguardsCard />
     </>
