@@ -14,6 +14,7 @@ import AnalysisSettingsSection from "../../../components/settings/AnalysisSettin
 import SpeechSettingsSection from "../../../components/settings/SpeechSettingsSection";
 import IntakeTemplatesSection from "../../../components/settings/IntakeTemplatesSection";
 import InsurersSection from "../../../components/billing/InsurersSection";
+import SessionPriceSection from "../../../components/settings/SessionPriceSection";
 import FolderTabs from "../../../components/FolderTabs";
 
 type Tab = "agenda" | "prontuario" | "geral";
@@ -74,6 +75,7 @@ function SettingsPage() {
           <>
             {!tiss.loading && !tiss.allowed && <PlanRequired feature="tiss" />}
             <InsurersSection canCreate={tiss.loading || tiss.allowed} />
+            <SessionPriceSection />
             <AccountExportSection />
           </>
         )}

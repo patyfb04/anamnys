@@ -1,6 +1,7 @@
 using Anamnys.Server.Availability;
 using Anamnys.Server.Data;
 using Anamnys.Server.Data.Entities;
+using Anamnys.Server.Finance;
 using Anamnys.Server.Notifications;
 using Anamnys.Server.Profile;
 using Anamnys.Server.Retention;
@@ -44,11 +45,11 @@ public static class Appointments
             query = query.Where(x => statuses.Contains(x.a.Status));
         }
 
-        var items = await query
+        var rows = await query
             .OrderBy(x => x.a.StartsAt)
             .ThenBy(x => x.a.Status == "cancelled" ? 0 : 1)
             .ThenBy(x => x.a.Id)
-            .Select(x => new AppointmentItem(
+            .Select(x => new { Item = new AppointmentItem(
                 x.a.Id, x.a.PatientId, x.p.FirstName + " " + x.p.LastName,
                 x.a.StartsAt, x.a.EndsAt, x.a.Timezone, x.a.Modality, x.a.Status, x.a.CancellationReason,
                 db.AppointmentConfirmations
@@ -59,9 +60,28 @@ public static class Appointments
                 x.a.SeriesId,
                 x.a.SeriesIndex,
                 x.a.Detached,
-                (string?)null))
+                (string?)null,
+                x.a.BillingType, x.a.PriceCentsSnapshot, x.a.PaymentStatus, x.a.PaidOn, x.a.PaymentMethod, x.a.ChargeNoShow,
+                (string?)null, (Guid?)null, x.p.ArchivedAt != null), x.a.SessionId })
             .ToListAsync(cancellationToken);
+        var items = await WithGuideStatusesAsync(db, providerId, rows.Select(r => (r.Item, r.SessionId)).ToList(), cancellationToken);
         return new AppointmentListResponse(await WithSeriesDescriptionsAsync(db, providerId, items, cancellationToken));
+    }
+
+    // The guide status of the convenio sessions (F-72): one query for the guides of all the patients in the result, then the
+    // match by session id or local date (design/specs/2026-12-15-session-finance-design.md §2).
+    private static async Task<List<AppointmentItem>> WithGuideStatusesAsync(
+        AnamnysDbContext db, Guid providerId, List<(AppointmentItem Item, Guid? SessionId)> rows, CancellationToken cancellationToken)
+    {
+        var convenio = rows
+            .Where(r => r.Item.BillingType == SessionFinance.Convenio && r.Item.Status == AppointmentStatus.Attended)
+            .Select(r => new Appointment
+            {
+                Id = r.Item.Id, ProviderId = providerId, PatientId = r.Item.PatientId, StartsAt = r.Item.StartsAt, SessionId = r.SessionId,
+            })
+            .ToList();
+        var guides = await FinanceService.MatchGuidesAsync(db, providerId, convenio, cancellationToken);
+        return [.. rows.Select(r => guides.TryGetValue(r.Item.Id, out var guide) && guide is not null ? r.Item with { GuideStatus = guide.Status, GuideId = guide.Id } : r.Item)];
     }
 
     // "toda terça às 14:00" for the occurrences of a series (design/specs/2026-11-09-appointment-series-design.md §4).
@@ -321,6 +341,8 @@ public static class Appointments
         {
             patient.LastVisit = appointment.StartsAt;
         }
+        // The first time it is billable the appointment gets its billing type, price and payment (F-72); later ones reuse them.
+        await FinanceService.FillOnEntryAsync(db, appointment, cancellationToken);
     }
 
     private static Task<bool> PatientHasEmailAsync(AnamnysDbContext db, Guid providerId, Guid patientId, CancellationToken cancellationToken) =>

@@ -28,6 +28,8 @@ public class Provider
     public int UnsignedNoteDays { get; set; } = 7;
     // Consecutive signed sessions without a record after which a repeated theme is listed as absent (Providers_AbsenceSessions_ck: 2..20).
     public int AbsenceSessions { get; set; } = 4;
+    // F-72: the default price of a session in cents (Providers_DefaultSessionPrice_ck: >= 0); null = not set.
+    public int? DefaultSessionPriceCents { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 }

@@ -28,6 +28,7 @@ public static class PatientRecords
             LastName = ProfileText.Clean(request.LastName)!,
             ContactEmail = ProfileText.Clean(request.ContactEmail),
             DateOfBirth = request.DateOfBirth,
+            SessionPriceCents = request.SessionPriceCents,
             CreatedAt = nowUtc,
             UpdatedAt = nowUtc,
         };
@@ -138,7 +139,8 @@ public static class PatientRecords
             recentNotes,
             portal.Status,
             portal.InvitationSentAt,
-            portal.InvitationExpiresAt);
+            portal.InvitationExpiresAt,
+            patient.SessionPriceCents);
     }
 
     public static async Task<bool> UpdateAsync(
@@ -154,6 +156,7 @@ public static class PatientRecords
         patient.LastName = ProfileText.Clean(request.LastName)!;
         patient.ContactEmail = ProfileText.Clean(request.ContactEmail);
         patient.DateOfBirth = request.DateOfBirth;
+        patient.SessionPriceCents = request.SessionPriceCents;
         patient.UpdatedAt = now.ToUniversalTime();
         await db.SaveChangesAsync(cancellationToken);
         return true;

@@ -28,6 +28,13 @@ public sealed record AppointmentHistoryItem(
     DateTimeOffset? ToStartsAt,
     string? FromStatus,
     string? ToStatus,
-    DateTimeOffset At);
+    DateTimeOffset At,
+    // F-72: the price (cents) and payment status before and after, and the short detail of a price_changed, payment_changed or
+    // billing_type_changed row; null on every other row.
+    int? FromPriceCents = null,
+    int? ToPriceCents = null,
+    string? FromPayment = null,
+    string? ToPayment = null,
+    string? Detail = null);
 
 public sealed record AppointmentHistoryList(IReadOnlyList<AppointmentHistoryItem> Items);

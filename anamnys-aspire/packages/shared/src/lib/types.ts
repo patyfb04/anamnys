@@ -31,6 +31,8 @@ export interface CreatePatientRequest {
   diagnoses?: DiagnosisInput[];
   medications?: MedicationInput[];
   treatmentObjectives?: string[];
+  // F-72: the patient's own session price in cents; null = the provider's default applies.
+  sessionPriceCents?: number | null;
 }
 
 export interface UpdatePatientRequest {
@@ -38,6 +40,8 @@ export interface UpdatePatientRequest {
   lastName: string;
   contactEmail: string;
   dateOfBirth: string | null;
+  // Whole replacement: null clears the patient's own price.
+  sessionPriceCents?: number | null;
 }
 
 export interface DiagnosisItem {
@@ -164,6 +168,7 @@ export interface PatientDetail {
   portalStatus: PortalStatus;
   invitationSentAt: string | null;
   invitationExpiresAt: string | null;
+  sessionPriceCents: number | null;
 }
 
 // Keep in sync with the backend's ClinicalDraft.Domain.SupportedLanguages.
@@ -370,6 +375,16 @@ export interface Appointment {
   seriesIndex?: number | null;
   detached?: boolean;
   seriesDescription?: string | null; // e.g. "toda terça às 14:00"
+  // Session finance (F-72); billingType is null until the appointment first became a billable session.
+  billingType?: "particular" | "convenio" | null;
+  priceCents?: number | null;
+  paymentStatus?: "pending" | "paid" | "exempt" | null;
+  paidOn?: string | null; // yyyy-MM-dd
+  paymentMethod?: "pix" | "cash" | "card" | "transfer" | null;
+  chargeNoShow?: boolean;
+  guideStatus?: string | null; // a convenio session's TISS guide status
+  guideId?: string | null; // the matched guide, for the link
+  patientArchived?: boolean; // finance changes are refused
 }
 
 // Public confirmation link (design/specs/2026-10-07-appointment-notifications-design.md).

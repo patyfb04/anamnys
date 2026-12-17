@@ -146,6 +146,18 @@ public sealed record AppointmentItem(
     Guid? SeriesId = null,
     int? SeriesIndex = null,
     bool Detached = false,
-    string? SeriesDescription = null);
+    string? SeriesDescription = null,
+    // F-72 session finance (design/specs/2026-12-15-session-finance-design.md §3): null until the appointment first became a
+    // billable session. GuideStatus: the status of a convenio session's TISS guide, null without a guide.
+    string? BillingType = null,
+    int? PriceCents = null,
+    string? PaymentStatus = null,
+    DateOnly? PaidOn = null,
+    string? PaymentMethod = null,
+    bool ChargeNoShow = false,
+    string? GuideStatus = null,
+    // The matched guide's id (a link to it) and whether the patient is archived (finance changes are refused), both from the list query.
+    Guid? GuideId = null,
+    bool PatientArchived = false);
 
 public sealed record AppointmentListResponse(IReadOnlyList<AppointmentItem> Items);

@@ -22,7 +22,7 @@ export default function MissingFieldsList({ codes, patientId }: { codes: string[
         );
       case "plan":
         return (
-          <Link to="/patients/$patientId" params={{ patientId }} search={{ tab: "resumo" }} className={cls}>
+          <Link to="/patients/$patientId" params={{ patientId }} search={{ tab: "financeiro" }} className={cls}>
             {t("billing.guides.fixPlan")}
           </Link>
         );

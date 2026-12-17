@@ -1139,7 +1139,135 @@
     "secureSharing": "Compartilhamento",
     "complianceVault": "Conformidade",
     "billing": "Faturamento",
-    "convenios": "Convênios"
+    "convenios": "Convênios",
+    "financeiro": "Financeiro"
+  },
+  "finance": {
+    "title": "Financeiro",
+    "subtitle": "Sessões particulares a receber e convênios em aberto, de todos os meses.",
+    "month": "Mês",
+    "prevMonth": "Mês anterior",
+    "nextMonth": "Próximo mês",
+    "export": "Exportar CSV de {{month}}",
+    "totalsOf": "Totais de",
+    "filters": {
+      "patient": "Paciente",
+      "allPatients": "Todos",
+      "kind": "Situação",
+      "allKinds": "Todas",
+      "pending": "A receber (particular)",
+      "convenio": "Convênio em aberto",
+      "paid": "Pagas",
+      "exempt": "Isentas",
+      "month": "Mês da sessão",
+      "allMonths": "Todos os meses"
+    },
+    "loadFailed": "Não foi possível carregar o financeiro.",
+    "loading": "Carregando…",
+    "totals": {
+      "received": "Recebido no mês",
+      "pending": "A receber do mês",
+      "convenioOpen": "Convênio em aberto do mês",
+      "sessions_one": "{{count}} sessão",
+      "sessions_other": "{{count}} sessões"
+    },
+    "pending": {
+      "title": "A receber (todos os meses): {{value}}",
+      "titleFiltered": "A receber (filtrado): {{value}}",
+      "empty": "Nada a receber.",
+      "markPaid": "Marcar como pagas",
+      "markPaidCount": "Marcar como pagas ({{count}})",
+      "selectAll": "Selecionar todas",
+      "archived": "arquivado: somente leitura",
+      "noShow": "falta",
+      "noValue": "sem valor",
+      "selected_one": "{{count}} sessão selecionada",
+      "selected_other": "{{count}} sessões selecionadas"
+    },
+    "settled": {
+      "paidTitle": "Pagas em {{month}}: {{value}}",
+      "exemptTitle": "Isentas em {{month}}: {{value}}",
+      "paidEmpty": "Nenhuma sessão paga neste mês.",
+      "exemptEmpty": "Nenhuma sessão isenta neste mês."
+    },
+    "convenio": {
+      "title": "Convênio em aberto (todos os meses)",
+      "empty": "Nenhuma sessão de convênio em aberto.",
+      "noGuide": "Sem guia",
+      "openGuide": "Abrir guia",
+      "openConvenios": "Abrir Convênios"
+    },
+    "status": {
+      "pending": "A receber",
+      "paid": "Pago",
+      "exempt": "Isento"
+    },
+    "badge": {
+      "pending": "a receber",
+      "paid": "pago",
+      "exempt": "isento",
+      "convenio": "convênio"
+    },
+    "method": {
+      "pix": "Pix",
+      "cash": "Dinheiro",
+      "card": "Cartão",
+      "transfer": "Transferência"
+    },
+    "billingType": {
+      "particular": "Particular",
+      "convenio": "Convênio"
+    },
+    "block": {
+      "title": "Financeiro",
+      "value": "Valor",
+      "noValue": "Sem valor",
+      "editValue": "Alterar valor",
+      "valueLabel": "Valor da sessão (R$)",
+      "saveValue": "Salvar valor",
+      "type": "Tipo",
+      "status": "Situação",
+      "paidOn": "Pago em {{date}} · {{method}}",
+      "paidOnly": "Pago em {{date}}",
+      "markPaid": "Marcar como paga",
+      "needsValue": "Informe o valor da sessão antes de marcar como paga.",
+      "exempt": "Isentar",
+      "backToPending": "Voltar para pendente",
+      "chargeNoShow": "Cobrar falta",
+      "waiveNoShow": "Não cobrar",
+      "noShowNotCharged": "Falta não cobrada.",
+      "noShowCharged": "Falta cobrada.",
+      "guide": "Guia",
+      "noGuide": "Sem guia",
+      "openConvenios": "Abrir Convênios",
+      "archived": "Paciente arquivado: o financeiro é somente leitura."
+    },
+    "dialog": {
+      "title": "Marcar como paga",
+      "titleBulk_one": "Marcar {{count}} sessão como paga",
+      "titleBulk_other": "Marcar {{count}} sessões como pagas",
+      "paidOn": "Data do pagamento",
+      "method": "Forma de pagamento",
+      "confirm": "Confirmar pagamento"
+    },
+    "card": {
+      "title": "Financeiro",
+      "empty": "Nenhuma sessão a receber.",
+      "total": "A receber: {{value}}"
+    },
+    "toast": {
+      "saved": "Alteração financeira salva.",
+      "paid": "Pagamento registrado.",
+      "markedPaid_one": "{{count}} sessão marcada como paga.",
+      "markedPaid_other": "{{count}} sessões marcadas como pagas."
+    },
+    "errors": {
+      "archived": "Paciente arquivado: o financeiro é somente leitura.",
+      "not_billable": "Esta consulta não é uma sessão cobrável.",
+      "invalidValue": "Informe um valor entre R$ 0,00 e R$ 100.000,00.",
+      "badSessions": "Algumas sessões não podem ser marcadas como pagas: fora do financeiro, de convênio, sem valor ou de paciente arquivado.",
+      "generic": "Não foi possível salvar a alteração financeira."
+    }
   },
   "dashboard": {
     "greeting": "Bem-vindo(a), {{name}}",
@@ -2081,6 +2209,16 @@
       "prontuario": "Prontuário",
       "geral": "Geral"
     },
+    "sessionPrice": {
+      "title": "Valor padrão da sessão",
+      "description": "Usado nas sessões particulares dos pacientes que não têm um valor próprio. Mudar o valor não altera sessões já registradas.",
+      "label": "Valor (R$)",
+      "hint": "Em branco: a sessão entra sem valor e você informa na hora.",
+      "save": "Salvar",
+      "saved": "Valor padrão salvo.",
+      "saveFailed": "Não foi possível salvar o valor padrão.",
+      "invalid": "Informe um valor entre R$ 0,00 e R$ 100.000,00."
+    },
     "bookingPolicy": {
       "title": "Confirmação de consultas",
       "description": "Defina quando uma consulta sem confirmação do paciente é cancelada.",
@@ -2277,6 +2415,9 @@
       "lastName": "Sobrenome",
       "contactEmail": "E-mail",
       "contactEmailHint": "Para avisos e lembretes de sessão. Não dá acesso ao portal do paciente.",
+      "sessionPrice": "Valor da sessão (R$)",
+      "sessionPriceHint": "Em branco: vale o valor padrão das Configurações.",
+      "sessionPriceInvalid": "Informe um valor entre R$ 0,00 e R$ 100.000,00.",
       "invitePortal": "Convidar para o portal do paciente",
       "invitePortalHint": "Enviaremos um convite para o e-mail acima.",
       "dateOfBirth": "Data de nascimento",
@@ -2326,6 +2467,7 @@
         "avaliacao": "Avaliação",
         "historico": "Agenda e histórico",
         "documentos": "Documentos",
+        "financeiro": "Financeiro",
         "acessos": "Acessos"
       },
       "noNotes": "Nenhuma nota ainda.",

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Anamnys.Server.Finance;
 using Anamnys.Server.Profile;
 
 namespace Anamnys.Server.Patients;
@@ -13,7 +14,8 @@ public sealed record CreatePatientRequest(
     DateOnly? DateOfBirth,
     DiagnosisInput[]? Diagnoses,
     MedicationInput[]? Medications,
-    string[]? TreatmentObjectives)
+    string[]? TreatmentObjectives,
+    int? SessionPriceCents = null)
 {
     public const int MaxItems = 50;
 
@@ -21,6 +23,7 @@ public sealed record CreatePatientRequest(
     {
         var errors = new Dictionary<string, string[]>();
         PatientRules.ValidateBasics(errors, FirstName, LastName, ContactEmail, DateOfBirth, today);
+        FinanceRules.ValidatePrice(errors, "sessionPriceCents", SessionPriceCents);
 
         ValidateList(errors, "diagnoses", Diagnoses, (item, prefix) => item.Validate(errors, prefix, today));
         ValidateList(errors, "medications", Medications, (item, prefix) => item.Validate(errors, prefix, today));
@@ -48,12 +51,15 @@ public sealed record CreatePatientRequest(
     }
 }
 
-public sealed record UpdatePatientRequest(string? FirstName, string? LastName, string? ContactEmail, DateOnly? DateOfBirth)
+// SessionPriceCents (F-72): whole replacement like the other fields, so null clears the patient's own price (the default applies).
+public sealed record UpdatePatientRequest(
+    string? FirstName, string? LastName, string? ContactEmail, DateOnly? DateOfBirth, int? SessionPriceCents = null)
 {
     public Dictionary<string, string[]> Validate(DateOnly today)
     {
         var errors = new Dictionary<string, string[]>();
         PatientRules.ValidateBasics(errors, FirstName, LastName, ContactEmail, DateOfBirth, today);
+        FinanceRules.ValidatePrice(errors, "sessionPriceCents", SessionPriceCents);
         return errors;
     }
 }
@@ -146,7 +152,8 @@ public sealed record PatientDetailResponse(
     IReadOnlyList<NoteSummary> RecentNotes,
     string PortalStatus,
     DateTimeOffset? InvitationSentAt,
-    DateTimeOffset? InvitationExpiresAt);
+    DateTimeOffset? InvitationExpiresAt,
+    int? SessionPriceCents);
 
 public sealed record DiagnosisItem(Guid Id, string Description, string? IcdCode, DateTimeOffset RecordedAt, DateOnly? ResolvedOn);
 

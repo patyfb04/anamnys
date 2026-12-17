@@ -13,6 +13,7 @@ using Anamnys.Server.Dossiers;
 using Anamnys.Server.Excerpts;
 using Anamnys.Server.Exports;
 using Anamnys.Server.ExternalDocuments;
+using Anamnys.Server.Finance;
 using Anamnys.Server.Intakes;
 using Anamnys.Server.Integrity;
 using Anamnys.Server.LiveSession;
@@ -117,6 +118,7 @@ public static class PhiApi
         phi.MapBatchEndpoints();
         phi.MapAccessLogEndpoints();
         phi.MapEntitlementEndpoints();
+        phi.MapFinanceEndpoints();
         app.MapConfirmationEndpoints(phi);
         return phi;
     }

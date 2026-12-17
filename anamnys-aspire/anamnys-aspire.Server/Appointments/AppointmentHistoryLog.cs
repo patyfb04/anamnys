@@ -25,11 +25,21 @@ public static class AppointmentHistoryLog
     public const string BlockCancelled = "block_cancelled";
     // A status change no other action names, e.g. back to scheduled.
     public const string StatusChanged = "status_changed";
+    // Session finance (F-72, design/specs/2026-12-15-session-finance-design.md §1).
+    public const string PriceChanged = "price_changed";
+    public const string PaymentChanged = "payment_changed";
+    public const string BillingTypeChanged = "billing_type_changed";
 
     public static void Add(
         AnamnysDbContext db, Appointment appointment, string actorType, string action,
         DateTimeOffset? fromStartsAt, DateTimeOffset? toStartsAt, string? fromStatus, string? toStatus, DateTimeOffset at) =>
-        db.AppointmentHistory.Add(new AppointmentHistoryEntry
+        Stage(db, appointment, actorType, action, fromStartsAt, toStartsAt, fromStatus, toStatus, at);
+
+    private static AppointmentHistoryEntry Stage(
+        AnamnysDbContext db, Appointment appointment, string actorType, string action,
+        DateTimeOffset? fromStartsAt, DateTimeOffset? toStartsAt, string? fromStatus, string? toStatus, DateTimeOffset at)
+    {
+        var entry = new AppointmentHistoryEntry
         {
             Id = Guid.NewGuid(),
             ProviderId = appointment.ProviderId,
@@ -43,12 +53,29 @@ public static class AppointmentHistoryLog
             FromStatus = fromStatus,
             ToStatus = toStatus,
             At = at.ToUniversalTime(),
-        });
+        };
+        db.AppointmentHistory.Add(entry);
+        return entry;
+    }
 
     // A status change at the appointment's current start (call after the status was set).
     public static void AddStatus(
         AnamnysDbContext db, Appointment appointment, string actorType, string action, string fromStatus, DateTimeOffset at) =>
         Add(db, appointment, actorType, action, null, appointment.StartsAt, fromStatus, appointment.Status, at);
+
+    // A finance change at the appointment's current start (status columns stay null): the price in cents and the payment status
+    // before and after, and a short detail ("pix 2026-12-15", "particular→convenio"). Never free text.
+    public static void AddFinance(
+        AnamnysDbContext db, Appointment appointment, string action, int? fromPriceCents, int? toPriceCents,
+        string? fromPayment, string? toPayment, string? detail, DateTimeOffset at)
+    {
+        var entry = Stage(db, appointment, Provider, action, null, appointment.StartsAt, null, null, at);
+        entry.FromPriceCents = fromPriceCents;
+        entry.ToPriceCents = toPriceCents;
+        entry.FromPayment = fromPayment;
+        entry.ToPayment = toPayment;
+        entry.Detail = detail;
+    }
 
     // A row about a whole series (created, split, ended), with no appointment.
     public static void Add(

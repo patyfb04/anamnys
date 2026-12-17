@@ -156,8 +156,24 @@ describe("appointment sentences", () => {
     ["block_cancelled", "provider", "Você cancelou a sessão de 20/11 15:00 ao bloquear a agenda"],
     ["series_split", "provider", "Você alterou a série da sessão de 20/11 15:00"],
     ["unknown_action", "provider", "Você alterou a sessão de 20/11 15:00"],
+    ["billing_type_changed", "provider", "Você mudou o tipo da sessão de 20/11 15:00 (financeiro)"],
   ])("words %s by %s", (action, actorType, expected) => {
     expect(appointmentHistoryLine(change({ action, actorType }), NOW)).toBe(expected);
+  });
+  it("words the finance rows", () => {
+    const line = (over: object) => appointmentHistoryLine(change({ actorType: "provider", ...over }), NOW);
+    expect(line({ action: "price_changed", fromPriceCents: null, toPriceCents: 15000 }))
+      .toBe("Você definiu o valor da sessão de 20/11 15:00 em R$ 150,00");
+    expect(line({ action: "price_changed", fromPriceCents: 15000, toPriceCents: 18000 }))
+      .toBe("Você alterou o valor da sessão de 20/11 15:00 de R$ 150,00 para R$ 180,00");
+    expect(line({ action: "payment_changed", toPayment: "paid", detail: "pix 2026-12-15" }))
+      .toBe("Você registrou o pagamento da sessão de 20/11 15:00 (Pix)");
+    expect(line({ action: "payment_changed", toPayment: "exempt" })).toBe("Você isentou a sessão de 20/11 15:00");
+    expect(line({ action: "payment_changed", toPayment: "pending" })).toBe("Você voltou a sessão de 20/11 15:00 para a receber");
+    expect(line({ action: "payment_changed", toPayment: "pending", detail: "no_show_charged" }))
+      .toBe("Você cobrou a falta da sessão de 20/11 15:00");
+    expect(line({ action: "billing_type_changed", detail: "particular→convenio" }))
+      .toBe("Você mudou o tipo da sessão de 20/11 15:00 (particular para convênio)");
   });
   it("words an occurrence removed by a series split", () => {
     const line = appointmentHistoryLine(

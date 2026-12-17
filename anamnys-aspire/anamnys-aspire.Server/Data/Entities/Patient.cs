@@ -34,6 +34,9 @@ public class Patient
     public DateOnly? LastRecordAt { get; set; }
     public DateOnly? RetentionUntil { get; set; }
 
+    // F-72: the patient's own session price in cents; null = the provider's default (Providers.DefaultSessionPriceCents).
+    public int? SessionPriceCents { get; set; }
+
     // Set by the discard: the clinical content is gone, the row stays with the name and the disposal term.
     public DateTimeOffset? DiscardedAt { get; set; }
 

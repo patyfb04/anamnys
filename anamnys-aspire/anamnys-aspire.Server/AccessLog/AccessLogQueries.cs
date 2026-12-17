@@ -66,7 +66,8 @@ public static class AccessLogQueries
         var items = await db.AppointmentHistory.AsNoTracking()
             .Where(h => h.ProviderId == providerId && h.AppointmentId == appointmentId)
             .OrderBy(h => h.At).ThenBy(h => h.Id)
-            .Select(h => new AppointmentHistoryItem(h.ActorType, h.Action, h.FromStartsAt, h.ToStartsAt, h.FromStatus, h.ToStatus, h.At))
+            .Select(h => new AppointmentHistoryItem(h.ActorType, h.Action, h.FromStartsAt, h.ToStartsAt, h.FromStatus, h.ToStatus, h.At,
+                h.FromPriceCents, h.ToPriceCents, h.FromPayment, h.ToPayment, h.Detail))
             .ToListAsync(ct);
         if (items.Count == 0
             && !await db.Appointments.AsNoTracking().AnyAsync(a => a.Id == appointmentId && a.ProviderId == providerId, ct))
