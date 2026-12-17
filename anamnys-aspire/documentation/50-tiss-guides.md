@@ -309,7 +309,7 @@ printed yet).
   now (user, 2026-12-01): the UI has no council-type choice (always CRP) and no copy mentions CREFITO; the server, the data
   model and the catalog stay generic (CRP/CREFITO, physiotherapy codes) for a future physiotherapy group, and a stored
   CREFITO value is kept.
-- **Paciente > Resumo:** "Planos de saúde" (add, edit, delete, primary, expired badge, guide count).
+- **Paciente > Financeiro:** "Planos de saúde" (add, edit, delete, primary, expired badge, guide count).
 - **Convênios** (sidebar): tabs Rascunhos, Prontas, Lotes. The guide form (`/convenios/$guideId`): plan, procedure, date,
   duration, quantity, value (filled from the insurer's price valid on the service date when the procedure or date changes,
   unless typed by hand; "Usar valor da tabela" button; a hint with a link when the table has no value for that code and

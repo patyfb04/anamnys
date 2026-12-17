@@ -936,3 +936,16 @@ Plans and entitlements (F-50, F-51; chapter `documentation/57-plan-entitlements.
 - ~~**The pricing link in the notice is `/pricing`:**~~ Fixed 2026-12-15: `appUrls.pricing` points at the web app (port 5275 in dev).
 - ~~**Provider screens not exercised in a browser.**~~ Browser-tested by the user 2026-12-15 (Profissional). Still open: judgement calls on the server side are listed in the task 2 report (facts discard as delete, medication from a fact under `external_documents`, marks gated by `own_room`).
 - **Prices and quotas rest on an estimate of processing cost,** to be checked against real machine time once testers use the app (design section 9).
+
+## Financeiro
+
+Session finance (F-72; chapter `documentation/58-session-finance.md`).
+
+- **Not exercised in a browser:** the Financeiro page, the appointment block, the payment dialog, the calendar badge, the patient card and the two price fields were built and compile (provider build and lint clean) but nobody has used them.
+- ~~**The dev database needs `design/migrations/2026-12-15-session-finance.sql`.**~~ Applied 2026-12-15; the server `*Finance*` and `*Appointment*` tests pass against it (278/278 on 2026-12-16).
+- **A session's price cannot be reset to "sem valor":** the price field takes a value only; once set, a session can be changed to another price but not back to none.
+- ~~**The appointment details linked a convênio session to the Convênios list, not to its guide:**~~ Fixed in fix round 1: the appointment list item carries `guideId`.
+- ~~**The patient card is one month at a time:**~~ Fixed 2026-12-16: the finance lists hold all open sessions of any month and the card shows them all.
+- **Sessions attended before F-72 are not in any finance view** (no billing type); they enter on their first finance change. No backfill.
+- **No CSV download feedback:** the export is a plain link; an error answer (invalid month) would show the browser's own page.
+- **Out of scope by design:** expenses, cash flow, NFS-e, bank reconciliation, partial payments, prepayments, convênio copay.

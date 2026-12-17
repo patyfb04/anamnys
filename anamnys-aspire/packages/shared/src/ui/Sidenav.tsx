@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   CreditCard,
   FileSpreadsheet,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 // Imported, not "/anamnys.png": a public-folder path only resolves at site root in
@@ -95,6 +96,12 @@ const NAV_ITEMS: NavItem[] = [
     Icon: FileSpreadsheet,
     labelKey: "nav.convenios",
     matchPrefix: "/convenios",
+  },
+  {
+    href: "/financeiro",
+    Icon: Wallet,
+    labelKey: "nav.financeiro",
+    matchPrefix: "/financeiro",
   },
   {
     href: "/billing",

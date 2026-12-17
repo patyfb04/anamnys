@@ -1601,3 +1601,76 @@ POST {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-00000000000
 ### only (401 first), no-store, no patient data. 200 { keys: string[], status: billing_disabled | trialing | active | past_due | none,
 ###   planCode: essencial | profissional | completo | null, trialEndsAt: string | null }. With Billing:Enabled off: all six keys.
 GET {{Server_HostAddress}}/api/phi/me/entitlements
+
+###
+### F-72 session finance (design/specs/2026-12-15-session-finance-design.md §3). Provider session only (401 first), no-store, no
+### feature key. Money in integer cents; payment status pending | paid | exempt; method pix | cash | card | transfer.
+### Default session price (Settings). 200 { priceCents: int | null }.
+GET {{Server_HostAddress}}/api/phi/settings/session-price
+
+###
+### 200 { priceCents }; 400 field errors (priceCents < 0 or above 10000000). null clears the default. A change never touches recorded sessions.
+PUT {{Server_HostAddress}}/api/phi/settings/session-price
+Content-Type: application/json
+
+{ "priceCents": 15000 }
+
+###
+### "Cobrar falta" (charge: true) / "Não cobrar" (false) on a no-show. Charging fills particular, the price as for particular and pending.
+### 200 { appointmentId, billingType, priceCents, paymentStatus, paidOn, paymentMethod, chargeNoShow, guideStatus, guideId }; 400 { errors: { charge } }
+### (also "Não cobrar" after the no-show was paid); 404; 409 { code: "not_billable" } (not a no-show) or { code: "archived" } (archived patient).
+### Writes a payment_changed history row (detail no_show_charged | no_show_waived).
+POST {{Server_HostAddress}}/api/phi/appointments/00000000-0000-0000-0000-000000000000/charge-no-show
+Content-Type: application/json
+
+{ "charge": true }
+
+###
+### One billable session: billingType, priceCents, paymentStatus, paidOn (yyyy-MM-dd), paymentMethod; a missing field is left as it is.
+### "paid" needs paidOn and paymentMethod; convenio has no price or payment (switching to it clears them; switching back fills
+### price and pending). 200 same body as above; 400 field errors (billingType, priceCents, paymentStatus, paidOn, paymentMethod);
+### "paid" on a session without a price (and none in the same request) is 400 { errors: { priceCents } }; paidOn before 2000-01-01 or after
+### tomorrow (practice zone) is 400 { errors: { paidOn } };
+### 404 (also another provider's appointment); 409 { code: "not_billable" } | { code: "archived" } (archived patient). Each change writes one history row
+### (price_changed, payment_changed, billing_type_changed) in the same transaction, listed by GET /api/phi/appointments/{id}/history
+### with fromPriceCents, toPriceCents, fromPayment, toPayment and detail ("pix 2026-12-15", "particular→convenio").
+PUT {{Server_HostAddress}}/api/phi/appointments/00000000-0000-0000-0000-000000000000/finance
+Content-Type: application/json
+
+{ "paymentStatus": "paid", "paidOn": "2026-12-15", "paymentMethod": "pix" }
+
+###
+### The appointment list (GET /api/phi/providers/me/appointments) items gain billingType, priceCents, paymentStatus, paidOn, paymentMethod,
+### chargeNoShow, guideStatus (a convenio session's TISS guide status, null without a guide), guideId and patientArchived; patient create/update take
+### sessionPriceCents (int | null, whole replacement on update) and the patient detail returns it.
+
+###
+### Bulk "Marcar como pagas": every id must be a billable particular session of this provider with a price (not convenio, not sem valor, not a
+### patient archived). All-or-nothing, one payment_changed history row per session. 200 { updated }; 400 { errors: { appointmentIds: [the bad ids] } }
+### (or paidOn / paymentMethod field errors; more than 500 ids is 400 { errors: { appointmentIds } }; paidOn before 2000-01-01 or after tomorrow is 400 { errors: { paidOn } }).
+POST {{Server_HostAddress}}/api/phi/finance/mark-paid
+Content-Type: application/json
+
+{ "appointmentIds": ["00000000-0000-0000-0000-000000000000"], "paidOn": "2026-12-15", "paymentMethod": "pix" }
+
+###
+### The finance month (month = the sessions' local date in America/Sao_Paulo; month is required, YYYY-MM, else 400 { errors: { month } }).
+### 200 { month, totals: { receivedCents, pendingCents, pendingAllCents, convenioOpenCount, convenioOpenCents },
+### pending: [{ patientId, patientName, totalCents, sessions: [{ appointmentId, startsAt, priceCents, isNoShow }] }],
+### convenioOpen: [{ appointmentId, patientId, patientName, startsAt, guideId, guideStatus, valueCents }] }. Received counts by paidOn;
+### pending and convenioOpen list ALL open sessions of any date (month drives only the totals: pendingCents and convenioOpen* count the month, pendingAllCents every pending session); a session "sem valor" has priceCents null and stays out of the totals. patientId filters to one patient. Logs one read per patient listed
+### (a filtered read always logs one read of that patient, even with nothing listed). month must be a year from 2000 to 2100, else 400.
+GET {{Server_HostAddress}}/api/phi/finance?month=2026-12
+
+###
+### The month's settled particular sessions (F-72). status = paid (sessions whose paidOn falls in the month; totalCents equals totals.receivedCents
+### of GET /finance) or exempt (sessions dated in the month with payment status exempt; paidOn and paymentMethod null, totalCents is the reference value);
+### any other or missing status, or a bad month: 400 { errors: { status | month } }. patientId filters to one patient.
+### 200 { month, status, totalCents, sessions: [{ appointmentId, patientId, patientName, startsAt, priceCents, paidOn, paymentMethod, archived }] }
+### ordered by paidOn then startsAt, newest first. Logs one read per patient listed (a filtered read always logs that patient).
+GET {{Server_HostAddress}}/api/phi/finance/settled?month=2026-12&status=paid
+
+###
+### The month's sessions as CSV (UTF-8 with BOM, ";" separator, decimal comma): text/csv, file name financeiro-2026-12.csv, columns
+### Data;Paciente;Tipo;Valor;Situação;Pago em;Forma;Guia. Logs one export read per patient listed.
+GET {{Server_HostAddress}}/api/phi/finance/export?month=2026-12

@@ -1,6 +1,8 @@
 // Access log and appointment history (design/specs/2026-12-06-phi-read-logging-design.md §7): one plain Portuguese
 // sentence per entry. Dates and times in the practice zone; labels around the list live in pt.json (accessLog.*).
 
+import { formatBRL } from "./money";
+
 export interface AccessLogItemLike {
   kind: string;
   resource: string | null;
@@ -27,6 +29,12 @@ export interface AppointmentHistoryItemLike {
   toStatus: string | null;
   at: string;
   appointmentId?: string | null;
+  // Session finance rows (F-72): price in cents and payment status before and after, and the short detail.
+  fromPriceCents?: number | null;
+  toPriceCents?: number | null;
+  fromPayment?: string | null;
+  toPayment?: string | null;
+  detail?: string | null;
 }
 
 const ZONE = "America/Sao_Paulo";
@@ -132,6 +140,21 @@ const STATUSES: Record<string, string> = {
 
 const statusName = (s: string | null) => (s === null ? "" : (STATUSES[s] ?? s));
 
+const priceText = (cents: number | null | undefined) => (cents == null ? "sem valor" : formatBRL(cents));
+
+const METHODS: Record<string, string> = { pix: "Pix", cash: "dinheiro", card: "cartão", transfer: "transferência" };
+
+function paymentLine(who: string, session: string, item: AppointmentHistoryItemLike): string {
+  if (item.detail === "no_show_charged") return `${who} cobrou a falta d${session}`;
+  if (item.detail === "no_show_waived") return `${who} deixou de cobrar a falta d${session}`;
+  if (item.toPayment === "paid") {
+    const method = METHODS[item.detail?.split(" ")[0] ?? ""];
+    return `${who} registrou o pagamento d${session}${method ? ` (${method})` : ""}`;
+  }
+  if (item.toPayment === "exempt") return `${who} isentou ${session}`;
+  return `${who} voltou ${session} para a receber`;
+}
+
 export function appointmentHistoryLine(item: AppointmentHistoryItemLike, now: Date = new Date()): string {
   const who = actorName(item.actorType);
   const by = agent(item.actorType);
@@ -166,6 +189,14 @@ export function appointmentHistoryLine(item: AppointmentHistoryItemLike, now: Da
         return `${sessionDay} voltou para agendada ${by}${item.fromStatus ? ` (era ${statusName(item.fromStatus)})` : ""}`;
       }
       return `${sessionDay} passou de ${statusName(item.fromStatus)} para ${statusName(item.toStatus)} ${by}`;
+    case "price_changed":
+      return item.fromPriceCents == null
+        ? `${who} definiu o valor d${session} em ${priceText(item.toPriceCents)}`
+        : `${who} alterou o valor d${session} de ${priceText(item.fromPriceCents)} para ${priceText(item.toPriceCents)}`;
+    case "payment_changed":
+      return paymentLine(who, session, item);
+    case "billing_type_changed":
+      return `${who} mudou o tipo d${session} (${item.detail?.replace("→", " para ").replace("convenio", "convênio") ?? "financeiro"})`;
     case "series_created":
       return start ? `${who} criou uma série de sessões a partir de ${at(start)}` : `${who} criou uma série de sessões`;
     case "series_split":

@@ -77,7 +77,7 @@ signedByName, signedByCrp, supersededAt, reviewOverdue }`. Documented in `anamny
 
 ## 5. Provider UI
 
-Patient record, tab "Resumo", block "Plano de segurança" (`SafetyPlanCard.tsx`, `SafetyPlanForm.tsx`):
+Patient record, tab "Avaliação", block "Plano de segurança" (`SafetyPlanCard.tsx`, `SafetyPlanForm.tsx`):
 
 - No plan: one line saying it is a professional act and the system never detects risk, and "Criar plano".
 - Draft: form (three text sections, contact rows with add and remove, review date), "Salvar", "Assinar" with a confirmation

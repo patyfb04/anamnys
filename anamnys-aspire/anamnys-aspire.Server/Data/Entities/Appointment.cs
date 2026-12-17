@@ -25,5 +25,15 @@ public class Appointment
     public DateTimeOffset? CancelledAt { get; set; }
     public string? CancelledBy { get; set; }
     public string? CancellationReason { get; set; }
+    // F-72 (design/specs/2026-12-15-session-finance-design.md §1): the price recorded for the session, how it is billed
+    // (BillingType particular | convenio), the payment (PaymentStatus pending | paid | exempt, with PaidOn and PaymentMethod
+    // pix | cash | card | transfer exactly when paid; none for convenio) and whether a no-show is charged. All null until the
+    // appointment first becomes a billable session (SessionFinance).
+    public int? PriceCentsSnapshot { get; set; }
+    public string? BillingType { get; set; }
+    public string? PaymentStatus { get; set; }
+    public DateOnly? PaidOn { get; set; }
+    public string? PaymentMethod { get; set; }
+    public bool ChargeNoShow { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }

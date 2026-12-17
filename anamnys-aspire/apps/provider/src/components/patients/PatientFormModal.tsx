@@ -10,6 +10,8 @@ import ConfirmDialog from "./ConfirmDialog";
 import FormField from "./FormField";
 import Checkbox from "@anamnys/shared/ui/Checkbox";
 import { todayIso } from "./format";
+import { centsToInput, parseBRL } from "@anamnys/shared/lib/money";
+import { PATIENT_PORTAL_ENABLED } from "@/lib/features";
 
 type Mode = { kind: "create" } | { kind: "edit"; patient: PatientDetail };
 type Tab = "basic" | "clinical";
@@ -42,6 +44,7 @@ export default function PatientFormModal({ mode, onClose, onSaved }: Props) {
   const [contactEmail, setContactEmail] = useState(editing?.contactEmail ?? "");
   const [invitePortal, setInvitePortal] = useState(false);
   const [dateOfBirth, setDateOfBirth] = useState(editing?.dateOfBirth ?? "");
+  const [sessionPrice, setSessionPrice] = useState(centsToInput(editing?.sessionPriceCents));
   const [diagnoses, setDiagnoses] = useState<DiagnosisRow[]>([]);
   const [medications, setMedications] = useState<MedicationRow[]>([]);
   const [objectives, setObjectives] = useState<ObjectiveRow[]>([]);
@@ -52,8 +55,9 @@ export default function PatientFormModal({ mode, onClose, onSaved }: Props) {
     ? firstName !== editing.firstName ||
       lastName !== editing.lastName ||
       contactEmail !== (editing.contactEmail ?? "") ||
-      dateOfBirth !== (editing.dateOfBirth ?? "")
-    : Boolean(firstName || lastName || contactEmail || dateOfBirth || diagnoses.length || medications.length || objectives.length);
+      dateOfBirth !== (editing.dateOfBirth ?? "") ||
+      sessionPrice !== centsToInput(editing.sessionPriceCents)
+    : Boolean(firstName || lastName || contactEmail || dateOfBirth || sessionPrice || diagnoses.length || medications.length || objectives.length);
 
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const requestClose = () => {
@@ -63,8 +67,19 @@ export default function PatientFormModal({ mode, onClose, onSaved }: Props) {
 
   const mutation = useMutation({
     mutationFn: async () => {
+      // Empty = the default price applies (null). The update replaces the whole record, so it is always sent.
+      const sessionPriceCents = sessionPrice.trim() === "" ? null : parseBRL(sessionPrice);
+      if (sessionPrice.trim() !== "" && sessionPriceCents === null) {
+        throw new ApiError(t("patients.form.sessionPriceInvalid"), 400, { sessionPriceCents: [t("patients.form.sessionPriceInvalid")] });
+      }
       if (editing) {
-        await patientsApi.update(editing.id, { firstName, lastName, contactEmail, dateOfBirth: dateOfBirth || null });
+        await patientsApi.update(editing.id, {
+          firstName,
+          lastName,
+          contactEmail,
+          dateOfBirth: dateOfBirth || null,
+          sessionPriceCents,
+        });
         return { id: editing.id, inviteError: undefined };
       }
       // Rows left completely blank are dropped, so server indexes match the rows shown.
@@ -87,6 +102,7 @@ export default function PatientFormModal({ mode, onClose, onSaved }: Props) {
           startedOn: m.startedOn || null,
         })),
         treatmentObjectives: keptObjectives.map((o) => o.description),
+        sessionPriceCents,
       });
 
       // A separate request on purpose: a failed send must never undo the saved record.
@@ -111,7 +127,7 @@ export default function PatientFormModal({ mode, onClose, onSaved }: Props) {
         setErrors(e.errors);
         setFormError(null);
         const keys = Object.keys(e.errors);
-        if (!editing && keys.length > 0 && !keys.some((k) => ["firstName", "lastName", "contactEmail", "dateOfBirth"].includes(k))) {
+        if (!editing && keys.length > 0 && !keys.some((k) => ["firstName", "lastName", "contactEmail", "dateOfBirth", "sessionPriceCents"].includes(k))) {
           setTab("clinical");
         } else {
           setTab("basic");
@@ -211,7 +227,19 @@ export default function PatientFormModal({ mode, onClose, onSaved }: Props) {
               onChange={(e) => setDateOfBirth(e.target.value)}
               error={errors.dateOfBirth}
             />
-            {!editing && (
+            <div className="flex flex-col gap-1">
+              <FormField
+                label={t("patients.form.sessionPrice")}
+                inputMode="decimal"
+                value={sessionPrice}
+                onChange={(e) => setSessionPrice(e.target.value)}
+                error={errors.sessionPriceCents}
+              />
+              {!errors.sessionPriceCents && (
+                <span className="text-label-md text-outline">{t("patients.form.sessionPriceHint")}</span>
+              )}
+            </div>
+            {!editing && PATIENT_PORTAL_ENABLED && (
               <div className="md:col-span-2">
                 <Checkbox checked={invitePortal} onToggle={() => setInvitePortal((v) => !v)}>
                   <span className="flex flex-col">

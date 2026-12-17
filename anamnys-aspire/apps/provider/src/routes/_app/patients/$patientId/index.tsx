@@ -50,13 +50,15 @@ import ConfirmDialog from "@/components/patients/ConfirmDialog";
 import ThemeFilter from "@/components/themes/ThemeFilter";
 import NoteStatusBadge from "@/components/patients/NoteStatusBadge";
 import PatientPlansCard from "@/components/billing/PatientPlansCard";
+import PatientFinanceCard from "@/components/finance/PatientFinanceCard";
 import PortalAccessBlock from "@/components/patients/detail/PortalAccessBlock";
+import { PATIENT_PORTAL_ENABLED } from "@/lib/features";
 import { ageFrom, formatDate, formatDay, formatTime } from "@/components/patients/format";
 import PlanRequired, { FeatureGate } from "@/components/billing/PlanRequired";
 import { useFeature } from "@anamnys/shared/api/entitlements";
 
-export type PatientTab = "resumo" | "avaliacao" | "historico" | "documentos";
-const TABS: PatientTab[] = ["resumo", "avaliacao", "historico", "documentos"];
+export type PatientTab = "resumo" | "avaliacao" | "historico" | "documentos" | "financeiro";
+const TABS: PatientTab[] = ["resumo", "avaliacao", "historico", "documentos", "financeiro"];
 
 export const Route = createFileRoute("/_app/patients/$patientId/")({
   validateSearch: (search: Record<string, unknown>): { tab?: PatientTab } => ({
@@ -266,9 +268,11 @@ function PatientDetailPage() {
             <Field label={t("patients.detail.contactEmail")} value={patient.contactEmail ?? "—"} />
             <Field label={t("patients.detail.phone")} value={patient.phone ?? "—"} />
           </dl>
-          <div className="mt-4">
-            <PortalAccessBlock patient={patient} onChanged={refresh} initialError={inviteError ?? null} />
-          </div>
+          {PATIENT_PORTAL_ENABLED && (
+            <div className="mt-4">
+              <PortalAccessBlock patient={patient} onChanged={refresh} initialError={inviteError ?? null} />
+            </div>
+          )}
         </DetailCard>
 
         <DetailCard title={t("patients.detail.visits")} icon={<CalendarClock size={20} />}>
@@ -301,8 +305,6 @@ function PatientDetailPage() {
         <DiagnosesCard patientId={patientId} items={patient.diagnoses} readOnly={archived} onChanged={refresh} />
         <MedicationsCard patientId={patientId} items={patient.medications} readOnly={archived} onChanged={refresh} />
         <ObjectivesCard patientId={patientId} items={patient.objectives} readOnly={archived} onChanged={refresh} />
-        <PatientPlansCard patientId={patientId} readOnly={archived} canCreate={tiss.loading || tiss.allowed} />
-        <SafetyPlanCard patientId={patientId} readOnly={archived} />
       </div>
       </>
       )}
@@ -311,6 +313,7 @@ function PatientDetailPage() {
         <>
           <IntakeCard patientId={patientId} readOnly={archived} />
           <RecordingConsentCard patientId={patientId} readOnly={archived} />
+          <SafetyPlanCard patientId={patientId} readOnly={archived} />
           {/* Full width: each instrument's series gets its own column inside the card. */}
           {!scales.loading && !scales.allowed && <PlanRequired feature="scales" />}
           <ScalesCard patientId={patientId} readOnly={archived} canCreate={scales.loading || scales.allowed} />
@@ -339,6 +342,13 @@ function PatientDetailPage() {
           {!sharing.loading && !sharing.allowed && <PlanRequired feature="sharing" />}
           <DossiersCard patientId={patientId} readOnly={archived} canCreate={sharing.loading || sharing.allowed} />
         </>
+      )}
+
+      {tab === "financeiro" && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <PatientFinanceCard patientId={patientId} readOnly={archived} />
+          <PatientPlansCard patientId={patientId} readOnly={archived} canCreate={tiss.loading || tiss.allowed} />
+        </div>
       )}
 
       </FolderTabs>
