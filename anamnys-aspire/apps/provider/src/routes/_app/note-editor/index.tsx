@@ -9,19 +9,23 @@ import NoteCard from "@/components/NoteCard";
 import ThemeFilter from "@/components/themes/ThemeFilter";
 import { inputClass } from "@/components/patients/FormField";
 
-export const Route = createFileRoute("/_app/note-editor/")({
-  component: NoteListPage,
-});
-
 type Filter = NoteListFilter | "all";
 const FILTERS: Filter[] = ["pending", "signed", "failed", "all"];
+
+// Optional status seeds the filter (the dashboard counters link here).
+export const Route = createFileRoute("/_app/note-editor/")({
+  validateSearch: (search: Record<string, unknown>): { status?: Filter } => ({
+    status: FILTERS.includes(search.status as Filter) ? (search.status as Filter) : undefined,
+  }),
+  component: NoteListPage,
+});
 
 // All of the provider's notes (design/specs/2026-10-15-note-editor-design.md §5.1).
 // The name filter lives in component state and goes in a POST body, never in the URL.
 function NoteListPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [filter, setFilter] = useState<Filter>("pending");
+  const [filter, setFilter] = useState<Filter>(Route.useSearch().status ?? "pending");
   const [text, setText] = useState("");
   const [name, setName] = useState("");
   useEffect(() => {

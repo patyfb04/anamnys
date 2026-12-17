@@ -1674,3 +1674,17 @@ GET {{Server_HostAddress}}/api/phi/finance/settled?month=2026-12&status=paid
 ### The month's sessions as CSV (UTF-8 with BOM, ";" separator, decimal comma): text/csv, file name financeiro-2026-12.csv, columns
 ### Data;Paciente;Tipo;Valor;Situação;Pago em;Forma;Guia. Logs one export read per patient listed.
 GET {{Server_HostAddress}}/api/phi/finance/export?month=2026-12
+
+
+###
+### F-73 provider dashboard (design/specs/2026-12-16-provider-dashboard-design.md §1, revised §5). Provider session only (401 first), no-store, no feature key. One read of all the "Painel" data.
+### 200 { counts: { notesToReview, notesProcessing, pendingTotal, receivableCents }, today: [{ appointmentId, patientId, patientName, startsAt, endsAt, status, modality, ownRoom }],
+### pending: { failedNotes: { total, items: [{ noteId, patientId, patientName, createdAt }] }, safetyPlans: { total, items: [{ patientId, patientName, reviewOn }] },
+### authorizations: { total, items: [{ authorizationId, patientId, patientName, status, balance, validUntil }] } | null, denials: { total, items: [{ guideId, patientId, patientName, serviceDate, amount }] } | null },
+### recentActivity: [{ kind, at, patientId, patientName, targetId, sessionDate }] }. notesToReview = pending filter with Draft/ReadyForReview, notesProcessing = pending filter with Processing;
+### failedNotes uses the note list failed filter, newest first; pendingTotal sums the totals of the pending lists (null = 0); receivableCents equals totals.pendingAllCents of GET /finance;
+### today is the practice-zone day without cancelled appointments; ownRoom needs the own_room key, the room setting on and modality online; authorizations and denials are null without
+### the tiss key. Each pending list has at most 5 items plus the true total. recentActivity: the 8 newest events of the last 7 days, kind note_ready | note_signed | intake_received |
+### consent_signed | payment_registered (sessionDate only for payment_registered). Discarded patients are skipped, archived ones listed.
+### Logs one record read per distinct patient in the answer, recent activity included.
+GET {{Server_HostAddress}}/api/phi/dashboard

@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { appointmentsApi } from "@anamnys/shared/api/appointments";
 import { appointmentSeriesApi } from "@anamnys/shared/api/appointmentSeries";
 import { accessLogRootKey, appointmentHistoryRootKey } from "@anamnys/shared/api/accessLog";
+import { dashboardKey } from "@anamnys/shared/api/dashboard";
 import type {
   AppointmentStatus,
   CreateAppointmentRequest,
@@ -32,6 +33,7 @@ export function useAppointmentMutations() {
       queryClient.invalidateQueries({ queryKey: [KEY] }),
       // A single change to an occurrence shows in its series' upcoming list.
       queryClient.invalidateQueries({ queryKey: [SERIES_KEY] }),
+      queryClient.invalidateQueries({ queryKey: dashboardKey }),
       queryClient.invalidateQueries({ queryKey: ["attendance"] }),
       queryClient.invalidateQueries({ queryKey: ["timeline"] }),
       // Every change adds a row to the appointment's "Histórico" and the patient's "Acessos" (S-2).
