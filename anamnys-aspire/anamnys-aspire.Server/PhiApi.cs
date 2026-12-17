@@ -7,6 +7,7 @@ using Anamnys.Server.Attendance;
 using Anamnys.Server.Auth;
 using Anamnys.Server.Availability;
 using Anamnys.Server.Billing;
+using Anamnys.Server.Dashboard;
 using Anamnys.Server.DocumentFacts;
 using Anamnys.Server.Documents;
 using Anamnys.Server.Dossiers;
@@ -119,6 +120,7 @@ public static class PhiApi
         phi.MapAccessLogEndpoints();
         phi.MapEntitlementEndpoints();
         phi.MapFinanceEndpoints();
+        phi.MapDashboardEndpoints();
         app.MapConfirmationEndpoints(phi);
         return phi;
     }

@@ -4,7 +4,6 @@ using Anamnys.Server.Data;
 using Anamnys.Server.Patients;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Anamnys.Server.Finance;
 
@@ -132,7 +131,7 @@ public static class FinanceEndpoints
         }
         var view = await FinanceQueries.GetAsync(db, providerId, monthStart, patientId, ct);
         // A filtered read always counts as a read of that patient, even when nothing is listed.
-        await LogReadsAsync(http, log, providerId, patientId is { } one ? [one] : FinanceQueries.PatientsOf(view), "record", now, ct);
+        await BulkReadLog.WriteAsync(http, log, providerId, patientId is { } one ? [one] : FinanceQueries.PatientsOf(view), "record", now, ct);
         return NoStore(http, Results.Ok(view));
     }
 
@@ -149,7 +148,7 @@ public static class FinanceEndpoints
             return NoStore(http, Results.ValidationProblem(new Dictionary<string, string[]> { ["status"] = ["Informe paid ou exempt."] }));
         }
         var view = await FinanceQueries.SettledAsync(db, providerId, monthStart, status, patientId, ct);
-        await LogReadsAsync(http, log, providerId, patientId is { } one ? [one] : [.. view.Sessions.Select(s => s.PatientId).Distinct()], "record", now, ct);
+        await BulkReadLog.WriteAsync(http, log, providerId, patientId is { } one ? [one] : [.. view.Sessions.Select(s => s.PatientId).Distinct()], "record", now, ct);
         return NoStore(http, Results.Ok(view));
     }
 
@@ -161,32 +160,12 @@ public static class FinanceEndpoints
             return NoStore(http, InvalidMonth());
         }
         var export = await FinanceQueries.ExportAsync(db, providerId, monthStart, ct);
-        await LogReadsAsync(http, log, providerId, export.PatientIds, "export", now, ct);
+        await BulkReadLog.WriteAsync(http, log, providerId, export.PatientIds, "export", now, ct);
         return NoStore(http, Results.File(FinanceCsv.Build(export.Rows), FinanceCsv.ContentType, $"financeiro-{FinanceQueries.FormatMonth(monthStart)}.csv"));
     }
 
     private static IResult InvalidMonth() =>
         Results.ValidationProblem(new Dictionary<string, string[]> { ["month"] = ["Informe o mês no formato AAAA-MM."] });
-
-    // One read per patient listed, like the single-patient reads. A failure to write is logged (resource and exception type
-    // only) and never changes the answer.
-    private static async Task LogReadsAsync(
-        HttpContext http, IAccessLogWriter log, Guid providerId, IReadOnlyCollection<Guid> patientIds, string resource, DateTimeOffset now,
-        CancellationToken ct)
-    {
-        foreach (var patientId in patientIds)
-        {
-            try
-            {
-                await log.WriteAsync(new AccessRead(providerId, patientId, resource, null, now), ct);
-            }
-            catch (Exception e)
-            {
-                (http.RequestServices.GetService<ILoggerFactory>() ?? NullLoggerFactory.Instance).CreateLogger(ReadLogFilter.LoggerName)
-                    .LogError(ReadLogFilter.WriteFailed, "Access log write failed: {Resource} {ExceptionType}", resource, e.GetType().Name);
-            }
-        }
-    }
 
     internal static IResult ToResult(FinanceResult result) => result.Outcome switch
     {

@@ -1,4 +1,6 @@
+using System.Linq.Expressions;
 using Anamnys.Server.Data;
+using Anamnys.Server.Data.Entities;
 using Anamnys.Server.Patients;
 using Microsoft.EntityFrameworkCore;
 
@@ -47,20 +49,25 @@ public static class NoteList
     private static readonly string[] Pending = ["Draft", "Processing", "ReadyForReview"];
     private static readonly string[] Signed = ["Signed", "Exported"];
 
+    // The note list's "pending" and "failed" filters, shared with the dashboard counters.
+    internal static readonly Expression<Func<Note, bool>> IsPending = n => Pending.Contains(n.Status) && n.StructureStatus != "failed";
+    internal static readonly Expression<Func<Note, bool>> IsFailed = n => n.Status == "Failed" || n.StructureStatus == "failed";
+
     public static async Task<NoteSearchResponse> SearchAsync(AnamnysDbContext db, Guid providerId, NoteSearchRequest request, CancellationToken ct)
     {
-        var rows =
-            from n in db.Notes.AsNoTracking()
-            join p in db.Patients.AsNoTracking() on n.PatientId equals p.Id
-            where n.ProviderId == providerId && p.ProviderId == providerId
-            select new { n, p };
-        rows = request.Status switch
+        var notes = db.Notes.AsNoTracking().Where(n => n.ProviderId == providerId);
+        notes = request.Status switch
         {
-            "pending" => rows.Where(r => Pending.Contains(r.n.Status) && r.n.StructureStatus != "failed"),
-            "signed" => rows.Where(r => Signed.Contains(r.n.Status)),
-            "failed" => rows.Where(r => r.n.Status == "Failed" || r.n.StructureStatus == "failed"),
-            _ => rows,
+            "pending" => notes.Where(IsPending),
+            "signed" => notes.Where(n => Signed.Contains(n.Status)),
+            "failed" => notes.Where(IsFailed),
+            _ => notes,
         };
+        var rows =
+            from n in notes
+            join p in db.Patients.AsNoTracking() on n.PatientId equals p.Id
+            where p.ProviderId == providerId
+            select new { n, p };
         if (request.PatientId is { } patientId)
         {
             rows = rows.Where(r => r.n.PatientId == patientId);

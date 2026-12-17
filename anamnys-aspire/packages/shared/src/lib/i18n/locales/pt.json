@@ -1271,7 +1271,60 @@
   },
   "dashboard": {
     "greeting": "Bem-vindo(a), {{name}}",
-    "comingSoon": "Seu painel completo está a caminho."
+    "greetingBy": {
+      "morning": "Bom dia, {{name}}",
+      "afternoon": "Boa tarde, {{name}}",
+      "evening": "Boa noite, {{name}}"
+    },
+    "loading": "Carregando o painel...",
+    "loadFailed": "Não foi possível carregar o painel.",
+    "counts": {
+      "review": "A revisar e assinar",
+      "processing": "Processando",
+      "pending": "Pendências",
+      "receivable": "A receber"
+    },
+    "actions": {
+      "liveSession": "Sessão ao vivo",
+      "liveSessionHint": "Transcreva a sessão em andamento.",
+      "newAppointment": "Nova consulta",
+      "newAppointmentHint": "Agende uma sessão na agenda.",
+      "newPatient": "Novo paciente",
+      "newPatientHint": "Cadastre um novo paciente."
+    },
+    "today": {
+      "title": "Agenda de hoje",
+      "seeCalendar": "Ver agenda",
+      "empty": "Nenhuma consulta hoje."
+    },
+    "activity": {
+      "title": "Atividade recente",
+      "empty": "Nenhuma atividade nos últimos 7 dias.",
+      "kinds": {
+        "note_ready": "Nota pronta para revisão",
+        "note_signed": "Nota assinada",
+        "intake_received": "Anamnese recebida",
+        "consent_signed": "Consentimento de gravação assinado",
+        "payment_registered": "Pagamento registrado"
+      },
+      "forPatient": "para {{name}}",
+      "justNow": "agora mesmo",
+      "review": "Revisar",
+      "viewNote": "Ver nota",
+      "open": "Abrir"
+    },
+    "pending": {
+      "title": "Pendências",
+      "empty": "Nada pendente.",
+      "failedNotes": "Notas com falha",
+      "failedOn": "falhou em {{date}}",
+      "safetyPlans": "Planos de segurança com revisão vencida",
+      "authorizations": "Autorizações acabando ou encerradas",
+      "denials": "Glosas sem recurso",
+      "reviewOn": "revisão em {{date}}",
+      "validUntil": "válida até {{date}}",
+      "seeAll": "Ver todas ({{count}})"
+    }
   },
   "patientPortal": {
     "comingSoon": "Em breve você poderá agendar, remarcar e cancelar suas consultas por aqui.",

@@ -156,6 +156,19 @@ public static partial class FinanceQueries
         return [.. rows.Select(r => new SessionRow(r.Appointment, $"{r.FirstName} {r.LastName}".Trim(), r.Archived))];
     }
 
+    // Equality with the finance read is proven by DashboardQueriesTests.GetAsync_Receivable_EqualsTheFinancePendingAllCents.
+    // What GetAsync reports as totals.pendingAllCents without the patient filter: every pending billable particular session of any
+    // month (null price counts as zero), as the dashboard shows it.
+    public static async Task<long> PendingAllCentsAsync(AnamnysDbContext db, Guid providerId, CancellationToken ct) =>
+        await (
+            from a in db.Appointments.AsNoTracking()
+            join p in db.Patients.AsNoTracking() on new { a.PatientId, a.ProviderId } equals new { PatientId = p.Id, p.ProviderId }
+            where a.ProviderId == providerId && p.DiscardedAt == null
+                && a.BillingType == SessionFinance.Particular && a.PaymentStatus == SessionFinance.Pending
+                && (a.Status == AppointmentStatus.Attended || (a.Status == AppointmentStatus.NoShow && a.ChargeNoShow))
+            select (long)(a.PriceCentsSnapshot ?? 0))
+            .SumAsync(ct);
+
     // Particular sessions paid with a payment date inside the month, whatever the session's own date.
     private static async Task<long> ReceivedCentsAsync(
         AnamnysDbContext db, Guid providerId, DateOnly monthStart, Guid? patientId, CancellationToken ct)
