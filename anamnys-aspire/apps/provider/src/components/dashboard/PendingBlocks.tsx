@@ -26,10 +26,10 @@ function Block<T>({ title, list, seeAll, children }: { title: string; list: Dash
 }
 
 function hasPending(p: DashboardPending): boolean {
-  return p.failedNotes.total > 0 || p.safetyPlans.total > 0 || (p.authorizations?.total ?? 0) > 0 || (p.denials?.total ?? 0) > 0;
+  return p.failedNotes.total > 0 || p.safetyPlans.total > 0 || (p.authorizations?.total ?? 0) > 0 || (p.denials?.total ?? 0) > 0 || (p.receipts?.total ?? 0) > 0;
 }
 
-// "Pendências" (spec §5): one bordered box per non-empty list, in the order failed notes, safety plans, authorizations, denials.
+// "Pendências" (spec §5): one bordered box per non-empty list, in the order failed notes, safety plans, authorizations, denials, receipts to issue.
 export default function PendingBlocks({ pending }: { pending: DashboardPending }) {
   const { t } = useTranslation();
   if (!hasPending(pending)) return <p className={`${box} text-body-md text-onSurfaceVariant`}>{t("dashboard.pending.empty")}</p>;
@@ -105,6 +105,27 @@ export default function PendingBlocks({ pending }: { pending: DashboardPending }
               <span className="flex flex-wrap items-center gap-2">
                 <span className="text-label-md text-onSurfaceVariant">{formatDate(d.serviceDate)}</span>
                 <span className={`${badge} bg-pastelBlue text-onPastelBlue`}>{formatBRL(Math.round(d.amount * 100))}</span>
+              </span>
+            </Link>
+          </li>
+        )}
+      </Block>
+      <Block
+        title={t("dashboard.pending.receipts")}
+        list={pending.receipts}
+        seeAll={
+          <Link to="/financeiro" search={{ situacao: "recibos" }}>
+            {t("dashboard.pending.seeAll", { count: pending.receipts?.total ?? 0 })}
+          </Link>
+        }
+      >
+        {(r) => (
+          <li key={r.appointmentId}>
+            <Link to="/financeiro" search={{ situacao: "recibos" }} className={rowClass}>
+              <span className="truncate">{r.patientName}</span>
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="text-label-md text-onSurfaceVariant">{t("dashboard.pending.paidOn", { date: formatDate(r.paidOn) })}</span>
+                {r.priceCents != null && <span className={`${badge} bg-pastelBlue text-onPastelBlue`}>{formatBRL(r.priceCents)}</span>}
               </span>
             </Link>
           </li>

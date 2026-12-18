@@ -18,7 +18,7 @@ namespace Anamnys.Server.Dashboard;
 public static class DashboardQueries
 {
     public const int Cap = 5;
-    public const int ActivityCap = 8;
+    public const int ActivityCap = 5;
     public static readonly TimeSpan ActivityWindow = TimeSpan.FromDays(7);
     private const string Processing = "Processing";
 
@@ -33,11 +33,13 @@ public static class DashboardQueries
             await FailedNotesAsync(db, providerId, ct),
             await SafetyPlansAsync(db, providerId, today, ct),
             keys.Contains(FeatureKeys.Tiss) ? await AuthorizationsAsync(db, providerId, today, ct) : null,
-            keys.Contains(FeatureKeys.Tiss) ? await DenialsAsync(db, providerId, ct) : null);
+            keys.Contains(FeatureKeys.Tiss) ? await DenialsAsync(db, providerId, ct) : null,
+            await ReceiptsAsync(db, providerId, ct));
         var counts = new DashboardCounts(
             await PendingNoteCountAsync(db, providerId, n => n.Status != Processing, ct),
             await PendingNoteCountAsync(db, providerId, n => n.Status == Processing, ct),
-            pending.FailedNotes.Total + pending.SafetyPlans.Total + (pending.Authorizations?.Total ?? 0) + (pending.Denials?.Total ?? 0),
+            pending.FailedNotes.Total + pending.SafetyPlans.Total + (pending.Authorizations?.Total ?? 0) + (pending.Denials?.Total ?? 0)
+                + pending.Receipts.Total,
             await FinanceQueries.PendingAllCentsAsync(db, providerId, ct));
         return new DashboardView(
             counts, await TodayAsync(db, providerId, today, offersRoom, ct), pending, await RecentActivityAsync(db, providerId, now, ct));
@@ -50,6 +52,7 @@ public static class DashboardQueries
             .Concat(view.Pending.SafetyPlans.Items.Select(i => i.PatientId))
             .Concat(view.Pending.Authorizations?.Items.Select(i => i.PatientId) ?? [])
             .Concat(view.Pending.Denials?.Items.Select(i => i.PatientId) ?? [])
+            .Concat(view.Pending.Receipts.Items.Select(i => i.PatientId))
             .Concat(view.RecentActivity.Select(a => a.PatientId))
             .Distinct()];
 
@@ -151,6 +154,13 @@ public static class DashboardQueries
             .OrderByDescending(d => d.ServiceDate).ThenBy(d => d.GuideId)
             .ToList();
         return new(guides.Count, [.. guides.Take(Cap)]);
+    }
+
+    // F-69: the receipts list of the Financeiro page (FinanceQueries.ReceiptsAsync), the Cap oldest payments.
+    private static async Task<DashboardList<DashboardReceipt>> ReceiptsAsync(AnamnysDbContext db, Guid providerId, CancellationToken ct)
+    {
+        var list = await FinanceQueries.ReceiptsAsync(db, providerId, null, ct);
+        return new(list.Total, [.. list.Sessions.Take(Cap).Select(s => new DashboardReceipt(s.AppointmentId, s.PatientId, s.PatientName, s.PaidOn, s.PriceCents))]);
     }
 
     // §5 "Recent activity": each source gives its ActivityCap newest events in (now - ActivityWindow, now]; the merge keeps the

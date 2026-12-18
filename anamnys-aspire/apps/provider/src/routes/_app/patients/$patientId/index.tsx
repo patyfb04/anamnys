@@ -51,6 +51,7 @@ import ThemeFilter from "@/components/themes/ThemeFilter";
 import NoteStatusBadge from "@/components/patients/NoteStatusBadge";
 import PatientPlansCard from "@/components/billing/PatientPlansCard";
 import PatientFinanceCard from "@/components/finance/PatientFinanceCard";
+import PatientPaidCard from "@/components/finance/PatientPaidCard";
 import PortalAccessBlock from "@/components/patients/detail/PortalAccessBlock";
 import { PATIENT_PORTAL_ENABLED } from "@/lib/features";
 import { ageFrom, formatDate, formatDay, formatTime } from "@/components/patients/format";
@@ -346,7 +347,10 @@ function PatientDetailPage() {
 
       {tab === "financeiro" && (
         <div className="grid gap-6 lg:grid-cols-2">
-          <PatientFinanceCard patientId={patientId} readOnly={archived} />
+          <div className="flex flex-col gap-6">
+            <PatientFinanceCard patientId={patientId} readOnly={archived} />
+            <PatientPaidCard patientId={patientId} readOnly={archived} />
+          </div>
           <PatientPlansCard patientId={patientId} readOnly={archived} canCreate={tiss.loading || tiss.allowed} />
         </div>
       )}

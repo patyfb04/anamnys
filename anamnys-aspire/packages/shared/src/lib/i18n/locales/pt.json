@@ -1155,9 +1155,10 @@
       "allPatients": "Todos",
       "kind": "Situação",
       "allKinds": "Todas",
-      "pending": "A receber (particular)",
+      "pending": "A receber",
       "convenio": "Convênio em aberto",
       "paid": "Pagas",
+      "receipts": "Recibos a emitir",
       "exempt": "Isentas",
       "month": "Mês da sessão",
       "allMonths": "Todos os meses"
@@ -1261,11 +1262,60 @@
       "markedPaid_one": "{{count}} sessão marcada como paga.",
       "markedPaid_other": "{{count}} sessões marcadas como pagas."
     },
+    "receipt": {
+      "label": "Receita Saúde",
+      "notIssued": "não emitido",
+      "issuedOn": "Emitido em {{date}}",
+      "markIssued": "Marcar como emitido",
+      "undo": "Desfazer",
+      "comprovante": "Comprovante",
+      "dialogTitleBulk_one": "Marcar {{count}} recibo como emitido",
+      "dialogTitleBulk_other": "Marcar {{count}} recibos como emitidos",
+      "issuedDate": "Data de emissão",
+      "confirm": "Confirmar",
+      "marked": "Recibo marcado como emitido.",
+      "markedBulk_one": "{{count}} recibo marcado como emitido.",
+      "markedBulk_other": "{{count}} recibos marcados como emitidos.",
+      "cleared": "Marcação do recibo desfeita."
+    },
+    "comprovante": {
+      "title": "Comprovante de pagamento",
+      "download": "Baixar PDF",
+      "email": "Enviar por e-mail",
+      "noEmail": "Cadastre o e-mail do paciente.",
+      "archived": "Paciente arquivado: não é possível enviar por e-mail.",
+      "confirmEmail": "O comprovante contém dados de saúde e será enviado como anexo para {{email}}. Enviar?",
+      "send": "Enviar",
+      "sent": "Comprovante enviado.",
+      "emailFailed": "Não foi possível enviar o e-mail.",
+      "downloadFailed": "Não foi possível gerar o comprovante.",
+      "back": "Voltar"
+    },
+    "paid": {
+      "title": "Pagas",
+      "empty": "Nenhuma sessão paga nos últimos 12 meses.",
+      "issued": "recibo emitido {{date}}",
+      "toIssue": "recibo a emitir",
+      "selectAll": "Selecionar todas",
+      "markIssued": "Marcar recibo como emitido"
+    },
+    "receipts": {
+      "title": "Recibos a emitir ({{count}})",
+      "empty": "Nenhum recibo a emitir.",
+      "payerCpf": "CPF de quem pagou",
+      "patientCpf": "CPF do paciente",
+      "noCpf": "CPF não cadastrado",
+      "copy": "Copiar",
+      "copied": "CPF copiado.",
+      "markIssued": "Marcar como emitidos",
+      "markIssuedCount": "Marcar como emitidos ({{count}})"
+    },
     "errors": {
       "archived": "Paciente arquivado: o financeiro é somente leitura.",
       "not_billable": "Esta consulta não é uma sessão cobrável.",
       "invalidValue": "Informe um valor entre R$ 0,00 e R$ 100.000,00.",
       "badSessions": "Algumas sessões não podem ser marcadas como pagas: fora do financeiro, de convênio, sem valor ou de paciente arquivado.",
+      "badReceipts": "Algumas sessões não podem ser marcadas: não estão pagas como particular, o pagamento é posterior à data escolhida ou o paciente está arquivado.",
       "generic": "Não foi possível salvar a alteração financeira."
     }
   },
@@ -1323,7 +1373,9 @@
       "denials": "Glosas sem recurso",
       "reviewOn": "revisão em {{date}}",
       "validUntil": "válida até {{date}}",
-      "seeAll": "Ver todas ({{count}})"
+      "seeAll": "Ver todas ({{count}})",
+      "receipts": "Recibos a emitir",
+      "paidOn": "pago em {{date}}"
     }
   },
   "patientPortal": {
@@ -2471,6 +2523,11 @@
       "sessionPrice": "Valor da sessão (R$)",
       "sessionPriceHint": "Em branco: vale o valor padrão das Configurações.",
       "sessionPriceInvalid": "Informe um valor entre R$ 0,00 e R$ 100.000,00.",
+      "cpf": "CPF",
+      "cpfHint": "Usado no comprovante de pagamento. Opcional.",
+      "payer": "Responsável pelo pagamento (opcional)",
+      "payerName": "Nome de quem paga",
+      "payerCpf": "CPF de quem paga",
       "invitePortal": "Convidar para o portal do paciente",
       "invitePortalHint": "Enviaremos um convite para o e-mail acima.",
       "dateOfBirth": "Data de nascimento",

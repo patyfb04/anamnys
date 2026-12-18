@@ -10,6 +10,8 @@ import { inputClass } from "@/components/patients/FormField";
 import { formatDate } from "@/components/calendar/calendarTime";
 import { guideStatusLabel } from "@/components/billing/denialUi";
 import PaymentDialog from "./PaymentDialog";
+import ReceiptDateDialog from "./ReceiptDateDialog";
+import ComprovanteDialog from "./ComprovanteDialog";
 import { financeErrorMessage, isBillableSession, secondaryBtn, primaryBtn } from "./financeUi";
 
 type Fin = Omit<AppointmentFinance, "appointmentId">;
@@ -23,18 +25,21 @@ const fromAppointment = (a: Appointment): Fin => ({
   chargeNoShow: a.chargeNoShow ?? false,
   guideStatus: a.guideStatus ?? null,
   guideId: a.guideId ?? null,
+  receiptIssuedOn: a.receiptIssuedOn ?? null,
 });
 
 // "Financeiro" block of the appointment details: a billable session's value, type and payment, and "Cobrar falta" /
 // "Não cobrar" on a no-show. The details modal holds a snapshot of the appointment, so the block keeps the server's last answer.
 export default function FinanceBlock({ appointment: a }: { appointment: Appointment }) {
   const { t } = useTranslation();
-  const { update, chargeNoShow } = useFinanceMutations();
+  const { update, chargeNoShow, setReceipt } = useFinanceMutations();
   const [fin, setFin] = useState<Fin>(() => fromAppointment(a));
   const [editingValue, setEditingValue] = useState(false);
   const [valueText, setValueText] = useState("");
   const [valueError, setValueError] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [markingReceipt, setMarkingReceipt] = useState(false);
+  const [comprovante, setComprovante] = useState(false);
   // From the appointment list itself: no extra read of the patient.
   const archived = a.patientArchived === true;
 
@@ -53,6 +58,7 @@ export default function FinanceBlock({ appointment: a }: { appointment: Appointm
       chargeNoShow: r.chargeNoShow,
       guideStatus: r.guideStatus,
       guideId: r.guideId,
+      receiptIssuedOn: r.receiptIssuedOn,
     });
     toast.success(message);
   };
@@ -67,6 +73,15 @@ export default function FinanceBlock({ appointment: a }: { appointment: Appointm
   const charge = async (on: boolean) => {
     try {
       settle(await chargeNoShow.mutateAsync({ id: a.id, charge: on }), t("finance.toast.saved"));
+    } catch (e) {
+      toast.error(financeErrorMessage(t, e));
+    }
+  };
+
+  const changeReceipt = async (issuedOn: string | null) => {
+    try {
+      settle(await setReceipt.mutateAsync({ id: a.id, issuedOn }), t(issuedOn ? "finance.receipt.marked" : "finance.receipt.cleared"));
+      setMarkingReceipt(false);
     } catch (e) {
       toast.error(financeErrorMessage(t, e));
     }
@@ -222,6 +237,26 @@ export default function FinanceBlock({ appointment: a }: { appointment: Appointm
         </div>
       )}
 
+      {billable && fin.billingType === "particular" && paid && (
+        <div className="flex flex-wrap items-center gap-3 text-body-md text-onSurface">
+          <span>
+            <span className="text-onSurfaceVariant">{t("finance.receipt.label")}: </span>
+            {fin.receiptIssuedOn ? t("finance.receipt.issuedOn", { date: formatDate(fin.receiptIssuedOn) }) : t("finance.receipt.notIssued")}
+          </span>
+          {!archived && !fin.receiptIssuedOn && (
+            <button type="button" className={secondaryBtn} disabled={busy || setReceipt.isPending} onClick={() => setMarkingReceipt(true)}>
+              {t("finance.receipt.markIssued")}
+            </button>
+          )}
+          {!archived && fin.receiptIssuedOn && (
+            <button type="button" className={secondaryBtn} disabled={busy || setReceipt.isPending} onClick={() => void changeReceipt(null)}>
+              {t("finance.receipt.undo")}
+            </button>
+          )}
+          <button type="button" className={secondaryBtn} onClick={() => setComprovante(true)}>{t("finance.receipt.comprovante")}</button>
+        </div>
+      )}
+
       {noShow && fin.chargeNoShow && !paid && !archived && (
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-body-md text-onSurfaceVariant">{t("finance.block.noShowCharged")}</span>
@@ -230,6 +265,11 @@ export default function FinanceBlock({ appointment: a }: { appointment: Appointm
           </button>
         </div>
       )}
+
+      {markingReceipt && (
+        <ReceiptDateDialog count={1} busy={setReceipt.isPending} onClose={() => setMarkingReceipt(false)} onConfirm={(on) => void changeReceipt(on)} />
+      )}
+      {comprovante && <ComprovanteDialog appointmentIds={[a.id]} patientId={a.patientId} archived={archived} onClose={() => setComprovante(false)} />}
 
       {paying && (
         <PaymentDialog

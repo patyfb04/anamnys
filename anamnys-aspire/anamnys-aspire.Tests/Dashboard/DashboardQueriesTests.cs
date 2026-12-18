@@ -131,6 +131,54 @@ public class DashboardQueriesTests(SharedAppHostFixture fixture)
         withoutTiss.Counts.PendingTotal.Should().Be(1 + 1);
     }
 
+    private static Task<Guid> AddPaidAsync(TissScene s, Guid provider, Guid patient, DateTimeOffset at, string paidOn, string? billingType = "particular") =>
+        AddSessionAsync(s, provider, patient, at, billingType: billingType, priceCents: billingType == "particular" ? 15000 : null,
+            paymentStatus: billingType == "particular" ? "paid" : null, paidOn: billingType == "particular" ? DateOnly.Parse(paidOn) : null,
+            method: billingType == "particular" ? "pix" : null, ct: Ct);
+
+    [Fact]
+    public async Task GetAsync_Receipts_ListsTheFiveOldestPaymentsWithoutAReceiptAndCountsThemInThePendingTotal()
+    {
+        // Arrange
+        await using var s = await TissScene.CreateAsync(fixture, Ct);
+        var bia = await s.Db.AddPatientAsync(s.Provider, "Bia", Ct);
+        var discarded = await s.Db.AddPatientAsync(s.Provider, "Desc", Ct);
+        var ids = new List<Guid>();
+        for (var day = 1; day <= 6; day++)
+        {
+            ids.Add(await AddPaidAsync(s, s.Provider, day % 2 == 0 ? bia : s.Patient, Local(2026, 10, day), $"2026-10-{day + 10:00}"));
+        }
+        var issued = await AddPaidAsync(s, s.Provider, s.Patient, Local(2026, 10, 20), "2026-10-02");
+        await s.Db.ExecuteAsync("""UPDATE "Appointments" SET "ReceiptIssuedOn" = '2026-10-03' WHERE "Id" = @a""", Ct, ("a", issued));
+        await AddSessionAsync(s, s.Provider, s.Patient, Local(2026, 10, 21), paymentStatus: "pending", ct: Ct);
+        await AddPaidAsync(s, s.Provider, s.Patient, Local(2026, 10, 22), "", billingType: "convenio");
+        await AddPaidAsync(s, s.Provider, discarded, Local(2026, 10, 23), "2026-10-01");
+        await AddPaidAsync(s, s.OtherProvider, s.OtherPatient, Local(2026, 10, 24), "2026-10-01");
+        await s.Db.MarkDiscardedAsync(discarded, Now, Ct);
+
+        // Act
+        var view = await ViewAsync(s);
+
+        // Assert
+        view.Pending.Receipts.Total.Should().Be(6);
+        view.Pending.Receipts.Items.Select(i => i.AppointmentId).Should().Equal(ids.Take(5), "the five oldest payments");
+        view.Pending.Receipts.Items[0].Should().Be(new DashboardReceipt(ids[0], s.Patient, "Ana Silva", new DateOnly(2026, 10, 11), 15000));
+        view.Counts.PendingTotal.Should().Be(6);
+    }
+
+    [Fact]
+    public async Task GetAsync_NoReceiptsToIssue_ReturnsAnEmptyReceiptsList()
+    {
+        // Arrange
+        await using var s = await TissScene.CreateAsync(fixture, Ct);
+
+        // Act
+        var view = await ViewAsync(s);
+
+        // Assert
+        view.Pending.Receipts.Should().BeEquivalentTo(new DashboardList<DashboardReceipt>(0, []));
+    }
+
     [Fact]
     public async Task GetAsync_FailedNotes_ReturnsFiveItemsAndTheTrueTotal()
     {
@@ -616,7 +664,7 @@ public class DashboardQueriesTests(SharedAppHostFixture fixture)
     }
 
     [Fact]
-    public async Task GetAsync_RecentActivity_KeepsTheEightNewestAcrossKinds()
+    public async Task GetAsync_RecentActivity_KeepsTheFiveNewestAcrossKinds()
     {
         // Arrange
         await using var s = await TissScene.CreateAsync(fixture, Ct);
@@ -631,9 +679,9 @@ public class DashboardQueriesTests(SharedAppHostFixture fixture)
         var view = await ViewAsync(s);
 
         // Assert
-        view.RecentActivity.Should().HaveCount(8);
+        view.RecentActivity.Should().HaveCount(5);
         view.RecentActivity.Select(a => a.TargetId).Should().Equal(
-            signed[0], ready, signed[1], signed[2], signed[3], signed[4], signed[5], signed[6]);
+            signed[0], ready, signed[1], signed[2], signed[3]);
     }
 
     [Fact]

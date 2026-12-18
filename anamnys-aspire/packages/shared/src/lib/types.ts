@@ -33,6 +33,10 @@ export interface CreatePatientRequest {
   treatmentObjectives?: string[];
   // F-72: the patient's own session price in cents; null = the provider's default applies.
   sessionPriceCents?: number | null;
+  // F-69 receipt data: CPF masked or bare (the server stores 11 digits); payer name and CPF go together.
+  cpf?: string | null;
+  payerName?: string | null;
+  payerCpf?: string | null;
 }
 
 export interface UpdatePatientRequest {
@@ -40,8 +44,11 @@ export interface UpdatePatientRequest {
   lastName: string;
   contactEmail: string;
   dateOfBirth: string | null;
-  // Whole replacement: null clears the patient's own price.
+  // Whole replacement: null clears the patient's own price, CPF and payer.
   sessionPriceCents?: number | null;
+  cpf?: string | null;
+  payerName?: string | null;
+  payerCpf?: string | null;
 }
 
 export interface DiagnosisItem {
@@ -169,6 +176,9 @@ export interface PatientDetail {
   invitationSentAt: string | null;
   invitationExpiresAt: string | null;
   sessionPriceCents: number | null;
+  cpf?: string | null;
+  payerName?: string | null;
+  payerCpf?: string | null;
 }
 
 // Keep in sync with the backend's ClinicalDraft.Domain.SupportedLanguages.
@@ -381,6 +391,7 @@ export interface Appointment {
   paymentStatus?: "pending" | "paid" | "exempt" | null;
   paidOn?: string | null; // yyyy-MM-dd
   paymentMethod?: "pix" | "cash" | "card" | "transfer" | null;
+  receiptIssuedOn?: string | null; // F-69: Receita Saúde receipt date, paid particular sessions only
   chargeNoShow?: boolean;
   guideStatus?: string | null; // a convenio session's TISS guide status
   guideId?: string | null; // the matched guide, for the link

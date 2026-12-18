@@ -3,18 +3,27 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { Download } from "lucide-react";
 import type { GuideStatus } from "@anamnys/shared/api/billing";
-import { financeApi, useFinanceMonth, useFinanceSettled } from "@anamnys/shared/api/finance";
+import { financeApi, useFinanceMonth, useFinanceSettled, useReceipts } from "@anamnys/shared/api/finance";
 import { formatBRL } from "@anamnys/shared/lib/money";
 import { formatDate } from "@/components/calendar/calendarTime";
 import { guideStatusLabel } from "@/components/billing/denialUi";
 import MonthPicker from "@/components/finance/MonthPicker";
 import PendingList from "@/components/finance/PendingList";
+import ReceiptsToIssue from "@/components/finance/ReceiptsToIssue";
 import { currentMonth, monthLabel, sessionDateTime, sessionMonth } from "@/components/finance/financeUi";
 import { inputClass } from "@/components/patients/FormField";
+import FolderTabs from "@/components/FolderTabs";
 
-export const Route = createFileRoute("/_app/financeiro")({ component: FinanceiroPage });
+type Kind = "pending" | "convenio" | "paid" | "exempt" | "recibos";
+const KINDS: Kind[] = ["pending", "convenio", "paid", "exempt", "recibos"];
 
-type Kind = "" | "pending" | "convenio" | "paid" | "exempt";
+// ?situacao=recibos opens the "Recibos a emitir" view (the dashboard block links here).
+export const Route = createFileRoute("/_app/financeiro")({
+  validateSearch: (search: Record<string, unknown>): { situacao?: "recibos" } => ({
+    situacao: search.situacao === "recibos" ? "recibos" : undefined,
+  }),
+  component: FinanceiroPage,
+});
 
 const card = "bg-surfaceContainerLowest border border-outlineVariant rounded-radii-xl p-5 shadow-sm";
 
@@ -26,12 +35,18 @@ function FinanceiroPage() {
   const data = query.data;
   // List filters, applied here to the open items the server already sent (every month).
   const [patientFilter, setPatientFilter] = useState("");
-  const [kindFilter, setKindFilter] = useState<Kind>("");
+  const { situacao } = Route.useSearch();
+  const [kindFilter, setKindFilter] = useState<Kind>(situacao ?? "pending");
   const [monthFilter, setMonthFilter] = useState("");
 
   const settledStatus = kindFilter === "paid" || kindFilter === "exempt" ? kindFilter : null;
   const settledQuery = useFinanceSettled(month, settledStatus ?? "paid", settledStatus !== null);
   const settled = settledStatus && settledQuery.data?.status === settledStatus ? settledQuery.data : undefined;
+
+  const receiptsView = kindFilter === "recibos";
+  const receiptsQuery = useReceipts(patientFilter || undefined, receiptsView);
+  const receiptsData = receiptsQuery.data;
+  const receipts = receiptsData?.sessions ?? [];
 
   const options = useMemo(() => {
     const patients = new Map<string, string>();
@@ -45,11 +60,12 @@ function FinanceiroPage() {
       months.add(sessionMonth(c.startsAt));
     });
     settled?.sessions.forEach((x) => patients.set(x.patientId, x.patientName));
+    receiptsData?.sessions.forEach((x) => patients.set(x.patientId, x.patientName));
     return {
       patients: [...patients].sort((a, b) => a[1].localeCompare(b[1], "pt-BR")),
       months: [...months].sort().reverse(),
     };
-  }, [data, settled]);
+  }, [data, settled, receiptsData]);
 
   const pending = useMemo(
     () =>
@@ -112,6 +128,13 @@ function FinanceiroPage() {
             </div>
           </div>
 
+          {/* One list at a time: each situation is a tab; the patient (and session month) filters apply inside it. */}
+          <FolderTabs
+            label={t("finance.filters.kind")}
+            active={kindFilter}
+            onSelect={setKindFilter}
+            tabs={KINDS.map((id) => ({ id, label: t(`finance.filters.${id === "recibos" ? "receipts" : id}`) }))}
+          >
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1 text-label-md text-onSurfaceVariant">
               {t("finance.filters.patient")}
@@ -122,21 +145,7 @@ function FinanceiroPage() {
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-label-md text-onSurfaceVariant">
-              {t("finance.filters.kind")}
-              <select
-                className={`${inputClass} w-56`}
-                value={kindFilter}
-                onChange={(e) => setKindFilter(e.target.value as Kind)}
-              >
-                <option value="">{t("finance.filters.allKinds")}</option>
-                <option value="pending">{t("finance.filters.pending")}</option>
-                <option value="convenio">{t("finance.filters.convenio")}</option>
-                <option value="paid">{t("finance.filters.paid")}</option>
-                <option value="exempt">{t("finance.filters.exempt")}</option>
-              </select>
-            </label>
-            {settledStatus === null && (
+            {settledStatus === null && !receiptsView && (
             <label className="flex flex-col gap-1 text-label-md text-onSurfaceVariant">
               {t("finance.filters.month")}
               <select className={`${inputClass} w-56`} value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)}>
@@ -183,7 +192,19 @@ function FinanceiroPage() {
             </section>
           )}
 
-          {kindFilter !== "convenio" && settledStatus === null && (
+          {receiptsView && (
+            <section className={`${card} flex flex-col gap-4`}>
+              <h2 className="text-title-md text-onSurface">{t("finance.receipts.title", { count: receiptsQuery.data?.total ?? 0 })}</h2>
+              {receiptsQuery.isError && <p role="alert" className="text-body-md text-error">{t("finance.loadFailed")}</p>}
+              {receiptsQuery.isPending ? (
+                <p className="text-body-md text-onSurfaceVariant">{t("finance.loading")}</p>
+              ) : (
+                <ReceiptsToIssue sessions={receipts} stale={receiptsQuery.isPlaceholderData} />
+              )}
+            </section>
+          )}
+
+          {kindFilter === "pending" && (
           <section className={`${card} flex flex-col gap-4`}>
             <h2 className="text-title-md text-onSurface">
               {filtered
@@ -194,7 +215,7 @@ function FinanceiroPage() {
           </section>
           )}
 
-          {kindFilter !== "pending" && settledStatus === null && (
+          {kindFilter === "convenio" && (
           <section className={`${card} flex flex-col gap-4`}>
             <h2 className="text-title-md text-onSurface">{t("finance.convenio.title")}</h2>
             {convenioOpen.length === 0 ? (
@@ -223,6 +244,7 @@ function FinanceiroPage() {
             )}
           </section>
           )}
+          </FolderTabs>
         </>
       )}
     </div>

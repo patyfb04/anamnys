@@ -129,6 +129,51 @@ public static partial class FinanceQueries
         return new FinanceSettled(FormatMonth(monthStart), status, sessions.Sum(s => (long)(s.PriceCents ?? 0)), sessions);
     }
 
+    // "Recibos a emitir" (F-69, design/specs/2026-12-17-session-receipts-design.md §2): paid particular sessions without a receipt
+    // date, of any month, by payment date then start. Discarded patients never appear; archived ones are flagged.
+    public static async Task<ReceiptList> ReceiptsAsync(AnamnysDbContext db, Guid providerId, Guid? patientId, CancellationToken ct)
+    {
+        var rows = await (
+            from a in db.Appointments.AsNoTracking()
+            join p in db.Patients.AsNoTracking() on new { a.PatientId, a.ProviderId } equals new { PatientId = p.Id, p.ProviderId }
+            where a.ProviderId == providerId && p.DiscardedAt == null && (patientId == null || a.PatientId == patientId)
+                && a.BillingType == SessionFinance.Particular && a.PaymentStatus == SessionFinance.Paid && a.PaidOn != null
+                && a.ReceiptIssuedOn == null
+            orderby a.PaidOn, a.StartsAt, a.Id
+            select new
+            {
+                a.Id, a.PatientId, p.FirstName, p.LastName, a.StartsAt, a.PriceCentsSnapshot, PaidOn = a.PaidOn!.Value, a.PaymentMethod,
+                p.Cpf, p.PayerName, p.PayerCpf, Archived = p.ArchivedAt != null,
+            })
+            .ToListAsync(ct);
+        var sessions = rows.Select(r => new ReceiptSession(
+            r.Id, r.PatientId, $"{r.FirstName} {r.LastName}".Trim(), r.StartsAt, r.PriceCentsSnapshot, r.PaidOn, r.PaymentMethod,
+            r.Cpf, r.PayerName, r.PayerCpf, r.Archived)).ToList();
+        return new ReceiptList(sessions.Count, sessions);
+    }
+
+    // The patient's paid particular sessions paid since `months` months before today (practice zone), newest payment first; null
+    // for a patient that is not the provider's or is discarded.
+    public static async Task<PatientPaid?> PaidAsync(
+        AnamnysDbContext db, Guid providerId, Guid patientId, int months, DateTimeOffset now, CancellationToken ct)
+    {
+        var patient = await db.Patients.AsNoTracking()
+            .Where(p => p.Id == patientId && p.ProviderId == providerId && p.DiscardedAt == null)
+            .Select(p => new { Archived = p.ArchivedAt != null }).SingleOrDefaultAsync(ct);
+        if (patient is null)
+        {
+            return null;
+        }
+        var since = AvailabilityTime.LocalDate(now, AvailabilityTime.Provider).AddMonths(-months);
+        var rows = await db.Appointments.AsNoTracking()
+            .Where(a => a.ProviderId == providerId && a.PatientId == patientId
+                && a.BillingType == SessionFinance.Particular && a.PaymentStatus == SessionFinance.Paid && a.PaidOn != null && a.PaidOn >= since)
+            .OrderByDescending(a => a.PaidOn).ThenByDescending(a => a.StartsAt).ThenBy(a => a.Id)
+            .Select(a => new PatientPaidSession(a.Id, a.StartsAt, a.PriceCentsSnapshot, a.PaidOn!.Value, a.PaymentMethod, a.ReceiptIssuedOn))
+            .ToListAsync(ct);
+        return new PatientPaid(patient.Archived, rows);
+    }
+
     // The patients a finance read lists (what the read log records): the patients of the pending and open convenio sessions.
     public static IReadOnlyList<Guid> PatientsOf(FinanceMonth month) =>
         [.. month.Pending.Select(p => p.PatientId).Concat(month.ConvenioOpen.Select(c => c.PatientId)).Distinct()];

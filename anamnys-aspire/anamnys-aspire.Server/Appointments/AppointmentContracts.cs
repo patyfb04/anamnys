@@ -158,6 +158,8 @@ public sealed record AppointmentItem(
     string? GuideStatus = null,
     // The matched guide's id (a link to it) and whether the patient is archived (finance changes are refused), both from the list query.
     Guid? GuideId = null,
-    bool PatientArchived = false);
+    bool PatientArchived = false,
+    // F-69: the day the Receita Saúde receipt was issued (paid particular sessions only).
+    DateOnly? ReceiptIssuedOn = null);
 
 public sealed record AppointmentListResponse(IReadOnlyList<AppointmentItem> Items);

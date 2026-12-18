@@ -11,6 +11,7 @@ import FormField from "./FormField";
 import Checkbox from "@anamnys/shared/ui/Checkbox";
 import { todayIso } from "./format";
 import { centsToInput, parseBRL } from "@anamnys/shared/lib/money";
+import { CPF_INVALID, formatCpf, isValidCpf } from "@anamnys/shared/lib/cpf";
 import { PATIENT_PORTAL_ENABLED } from "@/lib/features";
 
 type Mode = { kind: "create" } | { kind: "edit"; patient: PatientDetail };
@@ -45,6 +46,10 @@ export default function PatientFormModal({ mode, onClose, onSaved }: Props) {
   const [invitePortal, setInvitePortal] = useState(false);
   const [dateOfBirth, setDateOfBirth] = useState(editing?.dateOfBirth ?? "");
   const [sessionPrice, setSessionPrice] = useState(centsToInput(editing?.sessionPriceCents));
+  const [cpf, setCpf] = useState(formatCpf(editing?.cpf ?? ""));
+  const [payerOpen, setPayerOpen] = useState(Boolean(editing?.payerName || editing?.payerCpf));
+  const [payerName, setPayerName] = useState(editing?.payerName ?? "");
+  const [payerCpf, setPayerCpf] = useState(formatCpf(editing?.payerCpf ?? ""));
   const [diagnoses, setDiagnoses] = useState<DiagnosisRow[]>([]);
   const [medications, setMedications] = useState<MedicationRow[]>([]);
   const [objectives, setObjectives] = useState<ObjectiveRow[]>([]);
@@ -56,8 +61,11 @@ export default function PatientFormModal({ mode, onClose, onSaved }: Props) {
       lastName !== editing.lastName ||
       contactEmail !== (editing.contactEmail ?? "") ||
       dateOfBirth !== (editing.dateOfBirth ?? "") ||
-      sessionPrice !== centsToInput(editing.sessionPriceCents)
-    : Boolean(firstName || lastName || contactEmail || dateOfBirth || sessionPrice || diagnoses.length || medications.length || objectives.length);
+      sessionPrice !== centsToInput(editing.sessionPriceCents) ||
+      cpf !== formatCpf(editing.cpf ?? "") ||
+      payerName !== (editing.payerName ?? "") ||
+      payerCpf !== formatCpf(editing.payerCpf ?? "")
+    : Boolean(firstName || lastName || contactEmail || dateOfBirth || sessionPrice || cpf || payerName || payerCpf || diagnoses.length || medications.length || objectives.length);
 
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const requestClose = () => {
@@ -72,6 +80,19 @@ export default function PatientFormModal({ mode, onClose, onSaved }: Props) {
       if (sessionPrice.trim() !== "" && sessionPriceCents === null) {
         throw new ApiError(t("patients.form.sessionPriceInvalid"), 400, { sessionPriceCents: [t("patients.form.sessionPriceInvalid")] });
       }
+      // CPF check digits are validated here with the server's message; payer name and CPF go together (the server checks that).
+      const cpfErrors: Errors = {};
+      if (cpf.trim() && !isValidCpf(cpf)) cpfErrors.cpf = [CPF_INVALID];
+      if (payerCpf.trim() && !isValidCpf(payerCpf)) cpfErrors.payerCpf = [CPF_INVALID];
+      if (Object.keys(cpfErrors).length > 0) {
+        if (cpfErrors.payerCpf) setPayerOpen(true);
+        throw new ApiError(CPF_INVALID, 400, cpfErrors);
+      }
+      const receiptData = {
+        cpf: cpf.trim() ? cpf : null,
+        payerName: payerName.trim() ? payerName : null,
+        payerCpf: payerCpf.trim() ? payerCpf : null,
+      };
       if (editing) {
         await patientsApi.update(editing.id, {
           firstName,
@@ -79,6 +100,7 @@ export default function PatientFormModal({ mode, onClose, onSaved }: Props) {
           contactEmail,
           dateOfBirth: dateOfBirth || null,
           sessionPriceCents,
+          ...receiptData,
         });
         return { id: editing.id, inviteError: undefined };
       }
@@ -103,6 +125,7 @@ export default function PatientFormModal({ mode, onClose, onSaved }: Props) {
         })),
         treatmentObjectives: keptObjectives.map((o) => o.description),
         sessionPriceCents,
+        ...receiptData,
       });
 
       // A separate request on purpose: a failed send must never undo the saved record.
@@ -124,10 +147,11 @@ export default function PatientFormModal({ mode, onClose, onSaved }: Props) {
     },
     onError: (e: Error) => {
       if (e instanceof ApiError && e.errors) {
+        if (e.errors.payerName || e.errors.payerCpf) setPayerOpen(true);
         setErrors(e.errors);
         setFormError(null);
         const keys = Object.keys(e.errors);
-        if (!editing && keys.length > 0 && !keys.some((k) => ["firstName", "lastName", "contactEmail", "dateOfBirth", "sessionPriceCents"].includes(k))) {
+        if (!editing && keys.length > 0 && !keys.some((k) => ["firstName", "lastName", "contactEmail", "dateOfBirth", "sessionPriceCents", "cpf", "payerName", "payerCpf"].includes(k))) {
           setTab("clinical");
         } else {
           setTab("basic");
@@ -239,6 +263,37 @@ export default function PatientFormModal({ mode, onClose, onSaved }: Props) {
                 <span className="text-label-md text-outline">{t("patients.form.sessionPriceHint")}</span>
               )}
             </div>
+            <div className="flex flex-col gap-1">
+              <FormField
+                label={t("patients.form.cpf")}
+                inputMode="numeric"
+                autoComplete="off"
+                value={cpf}
+                onChange={(e) => setCpf(formatCpf(e.target.value))}
+                error={errors.cpf}
+              />
+              {!errors.cpf && <span className="text-label-md text-outline">{t("patients.form.cpfHint")}</span>}
+            </div>
+            <details className="md:col-span-2" open={payerOpen} onToggle={(e) => setPayerOpen(e.currentTarget.open)}>
+              <summary className="cursor-pointer text-label-lg text-onSurface">{t("patients.form.payer")}</summary>
+              <div className="mt-3 grid gap-4 md:grid-cols-2">
+                <FormField
+                  label={t("patients.form.payerName")}
+                  autoComplete="off"
+                  value={payerName}
+                  onChange={(e) => setPayerName(e.target.value)}
+                  error={errors.payerName}
+                />
+                <FormField
+                  label={t("patients.form.payerCpf")}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={payerCpf}
+                  onChange={(e) => setPayerCpf(formatCpf(e.target.value))}
+                  error={errors.payerCpf}
+                />
+              </div>
+            </details>
             {!editing && PATIENT_PORTAL_ENABLED && (
               <div className="md:col-span-2">
                 <Checkbox checked={invitePortal} onToggle={() => setInvitePortal((v) => !v)}>

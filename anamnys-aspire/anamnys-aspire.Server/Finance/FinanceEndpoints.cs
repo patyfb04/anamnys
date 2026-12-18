@@ -1,6 +1,7 @@
 using Anamnys.Server.AccessLogs;
 using Anamnys.Server.Availability;
 using Anamnys.Server.Data;
+using Anamnys.Server.Email;
 using Anamnys.Server.Patients;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -42,6 +43,17 @@ public static class FinanceEndpoints
                 ? await MarkPaidAsync(http, db, providerId, request, clock.GetUtcNow(), ct)
                 : NoStore(http, Results.Unauthorized()));
 
+        phi.MapPut("appointments/{appointmentId:guid}/receipt", async (
+            Guid appointmentId, ReceiptRequest request, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
+            await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
+                ? await SetReceiptAsync(http, db, providerId, appointmentId, request, clock.GetUtcNow(), ct)
+                : NoStore(http, Results.Unauthorized()));
+
+        phi.MapPost("finance/receipts/mark", async (MarkReceiptsRequest request, HttpContext http, AnamnysDbContext db, TimeProvider clock, CancellationToken ct) =>
+            await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
+                ? await MarkReceiptsAsync(http, db, providerId, request, clock.GetUtcNow(), ct)
+                : NoStore(http, Results.Unauthorized()));
+
         // The reads list many patients at once, so the route declares "list" and the handler records one read per patient listed
         // (design/specs/2026-12-15-session-finance-design.md §3; ReadLogFilter handles one patient per request).
         phi.MapGet("finance", async (
@@ -55,6 +67,39 @@ public static class FinanceEndpoints
             string? month, string? status, Guid? patientId, HttpContext http, AnamnysDbContext db, [FromServices] IAccessLogWriter log, TimeProvider clock, CancellationToken ct) =>
             await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
                 ? await GetSettledAsync(http, db, log, providerId, month, status, patientId, clock.GetUtcNow(), ct)
+                : NoStore(http, Results.Unauthorized()))
+            .NoReadLog("list");
+
+        // F-69 (design/specs/2026-12-17-session-receipts-design.md §3). Each read lists or names one or more patients, so the routes
+        // declare "list" and the handler records one "record" read per patient through BulkReadLog.
+        phi.MapGet("finance/receipts", async (
+            Guid? patientId, HttpContext http, AnamnysDbContext db, [FromServices] IAccessLogWriter log, TimeProvider clock, CancellationToken ct) =>
+            await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
+                ? await GetReceiptsAsync(http, db, log, providerId, patientId, clock.GetUtcNow(), ct)
+                : NoStore(http, Results.Unauthorized()))
+            .NoReadLog("list");
+
+        phi.MapGet("patients/{patientId:guid}/finance/paid", async (
+            Guid patientId, int? months, HttpContext http, AnamnysDbContext db, [FromServices] IAccessLogWriter log, TimeProvider clock,
+            CancellationToken ct) =>
+            await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
+                ? await GetPaidAsync(http, db, log, providerId, patientId, months, clock.GetUtcNow(), ct)
+                : NoStore(http, Results.Unauthorized()))
+            .NoReadLog("list");
+
+        phi.MapPost("finance/comprovante", async (
+            ComprovanteRequest request, HttpContext http, AnamnysDbContext db, [FromServices] IAccessLogWriter log, TimeProvider clock,
+            CancellationToken ct) =>
+            await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
+                ? await ComprovanteAsync(http, db, log, providerId, request, clock.GetUtcNow(), ct)
+                : NoStore(http, Results.Unauthorized()))
+            .NoReadLog("list");
+
+        phi.MapPost("finance/comprovante/email", async (
+            ComprovanteRequest request, HttpContext http, AnamnysDbContext db, [FromServices] IAccessLogWriter log, TimeProvider clock,
+            CancellationToken ct) =>
+            await PatientRecordEndpoints.ProviderIdAsync(http) is { } providerId
+                ? await ComprovanteEmailAsync(http, db, http.RequestServices.GetService<IEmailSender>(), log, providerId, request, clock.GetUtcNow(), ct)
                 : NoStore(http, Results.Unauthorized()))
             .NoReadLog("list");
 
@@ -121,6 +166,25 @@ public static class FinanceEndpoints
             : Results.Ok(new MarkPaidResponse(result.Updated)));
     }
 
+    internal static async Task<IResult> SetReceiptAsync(
+        HttpContext http, AnamnysDbContext db, Guid providerId, Guid appointmentId, ReceiptRequest request, DateTimeOffset now,
+        CancellationToken ct) =>
+        NoStore(http, ToResult(await FinanceService.SetReceiptAsync(db, providerId, appointmentId, request.IssuedOn, now, ct)));
+
+    internal static async Task<IResult> MarkReceiptsAsync(
+        HttpContext http, AnamnysDbContext db, Guid providerId, MarkReceiptsRequest request, DateTimeOffset now, CancellationToken ct)
+    {
+        var errors = request.Validate(AvailabilityTime.LocalDate(now, AvailabilityTime.Provider));
+        if (errors.Count > 0)
+        {
+            return NoStore(http, Results.ValidationProblem(errors));
+        }
+        var result = await FinanceService.MarkReceiptsAsync(db, providerId, request.AppointmentIds!, request.IssuedOn!.Value, now, ct);
+        return NoStore(http, result.BadIds.Count > 0
+            ? Results.ValidationProblem(new Dictionary<string, string[]> { ["appointmentIds"] = [.. result.BadIds.Select(id => id.ToString())] })
+            : Results.Ok(new MarkReceiptsResponse(result.Updated)));
+    }
+
     internal static async Task<IResult> GetMonthAsync(
         HttpContext http, AnamnysDbContext db, IAccessLogWriter log, Guid providerId, string? month, Guid? patientId, DateTimeOffset now,
         CancellationToken ct)
@@ -162,6 +226,74 @@ public static class FinanceEndpoints
         var export = await FinanceQueries.ExportAsync(db, providerId, monthStart, ct);
         await BulkReadLog.WriteAsync(http, log, providerId, export.PatientIds, "export", now, ct);
         return NoStore(http, Results.File(FinanceCsv.Build(export.Rows), FinanceCsv.ContentType, $"financeiro-{FinanceQueries.FormatMonth(monthStart)}.csv"));
+    }
+
+    internal static async Task<IResult> GetReceiptsAsync(
+        HttpContext http, AnamnysDbContext db, IAccessLogWriter log, Guid providerId, Guid? patientId, DateTimeOffset now, CancellationToken ct)
+    {
+        var view = await FinanceQueries.ReceiptsAsync(db, providerId, patientId, ct);
+        await BulkReadLog.WriteAsync(http, log, providerId, patientId is { } one ? [one] : [.. view.Sessions.Select(s => s.PatientId).Distinct()], "record", now, ct);
+        return NoStore(http, Results.Ok(view));
+    }
+
+    internal static async Task<IResult> GetPaidAsync(
+        HttpContext http, AnamnysDbContext db, IAccessLogWriter log, Guid providerId, Guid patientId, int? months, DateTimeOffset now,
+        CancellationToken ct)
+    {
+        if (months is < 1 or > 36)
+        {
+            return NoStore(http, Results.ValidationProblem(new Dictionary<string, string[]> { ["months"] = ["Informe de 1 a 36 meses."] }));
+        }
+        if (await FinanceQueries.PaidAsync(db, providerId, patientId, months ?? 12, now, ct) is not { } view)
+        {
+            return NoStore(http, Results.NotFound());
+        }
+        await BulkReadLog.WriteAsync(http, log, providerId, [patientId], "record", now, ct);
+        return NoStore(http, Results.Ok(view));
+    }
+
+    internal static async Task<IResult> ComprovanteAsync(
+        HttpContext http, AnamnysDbContext db, IAccessLogWriter log, Guid providerId, ComprovanteRequest request, DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var errors = request.Validate();
+        if (errors.Count > 0)
+        {
+            return NoStore(http, Results.ValidationProblem(errors));
+        }
+        var result = await ComprovanteService.BuildAsync(db, providerId, request.AppointmentIds!, now, ct);
+        if (result.Outcome != ComprovanteOutcome.Ok)
+        {
+            return NoStore(http, Results.ValidationProblem(result.Errors!.ToDictionary(e => e.Key, e => e.Value)));
+        }
+        await BulkReadLog.WriteAsync(http, log, providerId, [result.PatientId!.Value], "record", now, ct);
+        return NoStore(http, Results.File(result.Pdf!, ComprovantePdf.ContentType, result.FileName));
+    }
+
+    internal static async Task<IResult> ComprovanteEmailAsync(
+        HttpContext http, AnamnysDbContext db, IEmailSender? sender, IAccessLogWriter log, Guid providerId, ComprovanteRequest request,
+        DateTimeOffset now, CancellationToken ct)
+    {
+        var errors = request.Validate();
+        if (errors.Count > 0)
+        {
+            return NoStore(http, Results.ValidationProblem(errors));
+        }
+        var result = await ComprovanteService.EmailAsync(db, sender, providerId, request.AppointmentIds!, now, ct);
+        switch (result.Outcome)
+        {
+            case ComprovanteOutcome.Invalid:
+                return NoStore(http, Results.ValidationProblem(result.Errors!.ToDictionary(e => e.Key, e => e.Value)));
+            case ComprovanteOutcome.Archived:
+                return NoStore(http, Results.Conflict(new { message = "Paciente arquivado: o prontuário é somente leitura.", code = "archived" }));
+            case ComprovanteOutcome.NoEmail:
+                return NoStore(http, Results.BadRequest(new { code = "no_email", message = "Cadastre o e-mail do paciente." }));
+            case ComprovanteOutcome.EmailFailed:
+                return NoStore(http, Results.Json(new { code = "email_failed", message = "Não foi possível enviar o e-mail." }, statusCode: StatusCodes.Status502BadGateway));
+            default:
+                await BulkReadLog.WriteAsync(http, log, providerId, [result.PatientId!.Value], "record", now, ct);
+                return NoStore(http, Results.NoContent());
+        }
     }
 
     private static IResult InvalidMonth() =>

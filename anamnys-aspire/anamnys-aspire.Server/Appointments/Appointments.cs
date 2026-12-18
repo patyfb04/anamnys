@@ -62,7 +62,7 @@ public static class Appointments
                 x.a.Detached,
                 (string?)null,
                 x.a.BillingType, x.a.PriceCentsSnapshot, x.a.PaymentStatus, x.a.PaidOn, x.a.PaymentMethod, x.a.ChargeNoShow,
-                (string?)null, (Guid?)null, x.p.ArchivedAt != null), x.a.SessionId })
+                (string?)null, (Guid?)null, x.p.ArchivedAt != null, x.a.ReceiptIssuedOn), x.a.SessionId })
             .ToListAsync(cancellationToken);
         var items = await WithGuideStatusesAsync(db, providerId, rows.Select(r => (r.Item, r.SessionId)).ToList(), cancellationToken);
         return new AppointmentListResponse(await WithSeriesDescriptionsAsync(db, providerId, items, cancellationToken));

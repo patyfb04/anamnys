@@ -118,7 +118,7 @@ JSON: `counts` becomes `{ notesToReview, notesProcessing, pendingTotal, receivab
 
 **Pending lists:** add `pending.failedNotes` = `{ total, items: [{ noteId, patientId, patientName, createdAt }] }` (note-list `failed` predicate, newest first, cap 5) → each row `/notes/$noteId`, "Ver todas (N)" → `/note-editor?status=failed`. Order of blocks on screen: notas com falha, planos de segurança, autorizações, glosas.
 
-**Recent activity:** `recentActivity: [{ kind, at, patientId, patientName, targetId }]`, the 8 most recent events of the last 7 days (now − 7 days .. now), newest first, provider-scoped, discarded patients skipped. Kinds and sources:
+**Recent activity:** `recentActivity: [{ kind, at, patientId, patientName, targetId }]`, the 5 most recent events of the last 7 days (8 until 2026-12-18) (now − 7 days .. now), newest first, provider-scoped, discarded patients skipped. Kinds and sources:
 - `note_ready` — a note reached `ReadyForReview` (use the timestamp that records that; if the schema has none, use the note's last structuring/update time and say so in the report) → link "Revisar" `/notes/$noteId` (targetId = note id);
 - `note_signed` — `SignedAt` → "Ver nota" `/notes/$noteId`;
 - `intake_received` — a patient intake/anamnesis submitted → "Abrir" `/patients/$patientId/intake/$intakeId` (targetId = intake id);

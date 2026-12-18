@@ -31,6 +31,8 @@ public class ReadLogCoverageTests
         "POST /api/phi/dossiers/{id:guid}/download",
         "POST /api/phi/providers/me/disclosure-authorizations/{authorizationId:guid}/term/open",
         "POST /api/phi/providers/me/notes/{noteId:guid}/themes/suggest",
+        "POST /api/phi/finance/comprovante",
+        "POST /api/phi/finance/comprovante/email",
     ];
 
     [Fact]

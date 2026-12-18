@@ -23,7 +23,7 @@ answer, the recent activity included.
 - `pending.safetyPlans`: current signed plans whose review date has passed. `pending.authorizations` ("alerta" or "encerrada") and
   `pending.denials` (unappealed, unresolved, one item per guide) are `null` without the `tiss` key.
 - Each pending list has at most 5 items and the true `total`.
-- `recentActivity`: the 8 newest events of the last 7 days (`now − 7 days` exclusive to `now` inclusive), newest first, each
+- `recentActivity`: the 5 newest events of the last 7 days (`now − 7 days` exclusive to `now` inclusive), newest first, each
   `{ kind, at, patientId, patientName, targetId, sessionDate }`:
   - `note_ready` (target: the note): no column records the move to `ReadyForReview`, so a note still `ReadyForReview`, unsigned,
     with its structuring finished (`StructureStatus` not `pending` or `failed`) counts at its `UpdatedAt`. The structuring job sets

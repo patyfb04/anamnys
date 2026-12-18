@@ -76,6 +76,8 @@ detail returns it. Appointment list items carry `billingType`, `priceCents`, `pa
 - Money is shown as `R$ 1.234,56` (`lib/money.ts`: `formatBRL`, `parseBRL` accepts `150`, `150,00`, `1.234,56` and refuses
   negatives and junk). The appointment history lines word the three finance actions.
 
+Receipt marking (Receita Saúde) and the payment comprovante built on top of this are chapter 60.
+
 ## Tests
 
 Server: `Tests/Finance/*` (rules, service, endpoints) and `Tests/Data/SessionFinanceMigrationTests.cs`. Front: Vitest

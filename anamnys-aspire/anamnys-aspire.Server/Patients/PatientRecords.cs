@@ -29,6 +29,9 @@ public static class PatientRecords
             ContactEmail = ProfileText.Clean(request.ContactEmail),
             DateOfBirth = request.DateOfBirth,
             SessionPriceCents = request.SessionPriceCents,
+            Cpf = Finance.Cpf.Normalize(request.Cpf),
+            PayerName = ProfileText.Clean(request.PayerName),
+            PayerCpf = Finance.Cpf.Normalize(request.PayerCpf),
             CreatedAt = nowUtc,
             UpdatedAt = nowUtc,
         };
@@ -140,7 +143,10 @@ public static class PatientRecords
             portal.Status,
             portal.InvitationSentAt,
             portal.InvitationExpiresAt,
-            patient.SessionPriceCents);
+            patient.SessionPriceCents,
+            patient.Cpf,
+            patient.PayerName,
+            patient.PayerCpf);
     }
 
     public static async Task<bool> UpdateAsync(
@@ -157,6 +163,9 @@ public static class PatientRecords
         patient.ContactEmail = ProfileText.Clean(request.ContactEmail);
         patient.DateOfBirth = request.DateOfBirth;
         patient.SessionPriceCents = request.SessionPriceCents;
+        patient.Cpf = Finance.Cpf.Normalize(request.Cpf);
+        patient.PayerName = ProfileText.Clean(request.PayerName);
+        patient.PayerCpf = Finance.Cpf.Normalize(request.PayerCpf);
         patient.UpdatedAt = now.ToUniversalTime();
         await db.SaveChangesAsync(cancellationToken);
         return true;

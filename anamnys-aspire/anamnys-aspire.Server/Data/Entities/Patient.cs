@@ -37,6 +37,12 @@ public class Patient
     // F-72: the patient's own session price in cents; null = the provider's default (Providers.DefaultSessionPriceCents).
     public int? SessionPriceCents { get; set; }
 
+    // F-69 (design/specs/2026-12-17-session-receipts-design.md §1): the patient's CPF and, when someone else pays, that person's name and
+    // CPF (both set or both null); CPFs are stored as 11 bare digits.
+    public string? Cpf { get; set; }
+    public string? PayerName { get; set; }
+    public string? PayerCpf { get; set; }
+
     // Set by the discard: the clinical content is gone, the row stays with the name and the disposal term.
     public DateTimeOffset? DiscardedAt { get; set; }
 

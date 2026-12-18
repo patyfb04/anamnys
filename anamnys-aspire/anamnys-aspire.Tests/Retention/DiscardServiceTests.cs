@@ -64,7 +64,7 @@ public class DiscardServiceTests(SharedAppHostFixture fixture)
         var provider = providerId ?? await s.AddProviderAsync(Ct, withCrp: true);
         var patient = await s.AddPatientAsync(provider, first, Ct);
         await s.ExecuteAsync(
-            """UPDATE "Patients" SET "ContactEmail" = 'ana@example.test', "Phone" = '11999990000', "DateOfBirth" = '1990-05-04' WHERE "Id" = @pa""",
+            """UPDATE "Patients" SET "ContactEmail" = 'ana@example.test', "Cpf" = '52998224725', "PayerName" = 'Bia', "PayerCpf" = '11144477735', "Phone" = '11999990000', "DateOfBirth" = '1990-05-04' WHERE "Id" = @pa""",
             Ct, ("pa", patient));
 
         var signed = await s.AddNoteAsync(provider, patient, new DateTimeOffset(2019, 6, 1, 15, 0, 0, TimeSpan.Zero), Ct,
@@ -250,6 +250,9 @@ public class DiscardServiceTests(SharedAppHostFixture fixture)
         (patient.FirstName, patient.LastName).Should().Be(("Ana", "Silva"));
         patient.DiscardedAt.Should().Be(Now);
         patient.ContactEmail.Should().BeNull();
+        patient.Cpf.Should().BeNull();
+        patient.PayerName.Should().BeNull();
+        patient.PayerCpf.Should().BeNull();
         patient.Phone.Should().BeNull();
         patient.DateOfBirth.Should().BeNull();
         patient.RetentionUntil.Should().BeNull();
