@@ -1654,6 +1654,56 @@ Content-Type: application/json
 { "appointmentIds": ["00000000-0000-0000-0000-000000000000"], "paidOn": "2026-12-15", "paymentMethod": "pix" }
 
 ###
+### F-69 Receita Saude (design/specs/2026-12-17-session-receipts-design.md). Patient create/update take cpf, payerName and payerCpf (whole
+### replacement; CPF formatted or bare, stored and returned as 11 digits; invalid -> 400 { errors: { cpf | payerCpf: ["CPF inválido."] } }; the
+### payer name and CPF are both set or both empty) and the patient detail returns them. The appointment list items and the finance answers gain
+### receiptIssuedOn.
+###
+### The receipt of one session: issuedOn between the payment date and tomorrow (practice zone), or null to clear it. Only a paid particular
+### session (else 400 { errors: { receipt } }; date out of range -> 400 { errors: { issuedOn } }); an archived patient is 409 { code: "archived" };
+### another provider's id is 404. Writes receipt_issued (Detail = the date) or receipt_cleared in the appointment history. A session that leaves
+### paid (back to pending/exempt, or to convenio) loses its receipt date and writes receipt_cleared. 200 = the appointment finance view.
+PUT {{Server_HostAddress}}/api/phi/appointments/00000000-0000-0000-0000-000000000000/receipt
+Content-Type: application/json
+
+{ "issuedOn": "2026-12-17" }
+
+###
+### Bulk "Marcar como emitidos": one issuedOn for up to 500 sessions, all-or-nothing; a bad id (not a paid particular session of this provider, an
+### archived or discarded patient, or paid after issuedOn) -> 400 { errors: { appointmentIds: [the bad ids] } }. 200 { updated }.
+POST {{Server_HostAddress}}/api/phi/finance/receipts/mark
+Content-Type: application/json
+
+{ "appointmentIds": ["00000000-0000-0000-0000-000000000000"], "issuedOn": "2026-12-17" }
+
+###
+### "Recibos a emitir" (F-69): every paid particular session without a Receita Saude receipt, any month, by paidOn then start; discarded patients
+### left out, archived flagged. patientId filters. 200 { total, sessions: [{ appointmentId, patientId, patientName, startsAt, priceCents, paidOn,
+### paymentMethod, patientCpf, payerName, payerCpf, archived }] } (CPFs bare digits). One "record" read per patient listed.
+GET {{Server_HostAddress}}/api/phi/finance/receipts
+
+###
+### A patient's paid particular sessions of the last months (1-36, default 12; by paidOn, newest first), with receiptIssuedOn.
+### 200 { archived, sessions: [{ appointmentId, startsAt, priceCents, paidOn, paymentMethod, receiptIssuedOn }] }; 400 months out of range; 404 unknown/discarded patient.
+GET {{Server_HostAddress}}/api/phi/patients/00000000-0000-0000-0000-000000000000/finance/paid?months=12
+
+###
+### Comprovante de pagamento (no fiscal value): 1-100 paid particular sessions of ONE patient -> application/pdf, comprovante-<yyyy-MM-dd>.pdf.
+### 400 { errors: { appointmentIds } } (bad ids, or "Escolha sessoes de um unico paciente.").
+POST {{Server_HostAddress}}/api/phi/finance/comprovante
+Content-Type: application/json
+
+{ "appointmentIds": ["00000000-0000-0000-0000-000000000000"] }
+
+###
+### E-mails the comprovante PDF to the patient's contactEmail: 204; 400 { code: "no_email" } or bad ids; 409 { code: "archived" };
+### 502 { code: "email_failed" } (nothing logged). Writes one comprovante_emailed history row per session on success.
+POST {{Server_HostAddress}}/api/phi/finance/comprovante/email
+Content-Type: application/json
+
+{ "appointmentIds": ["00000000-0000-0000-0000-000000000000"] }
+
+###
 ### The finance month (month = the sessions' local date in America/Sao_Paulo; month is required, YYYY-MM, else 400 { errors: { month } }).
 ### 200 { month, totals: { receivedCents, pendingCents, pendingAllCents, convenioOpenCount, convenioOpenCents },
 ### pending: [{ patientId, patientName, totalCents, sessions: [{ appointmentId, startsAt, priceCents, isNoShow }] }],
@@ -1682,6 +1732,7 @@ GET {{Server_HostAddress}}/api/phi/finance/export?month=2026-12
 ### pending: { failedNotes: { total, items: [{ noteId, patientId, patientName, createdAt }] }, safetyPlans: { total, items: [{ patientId, patientName, reviewOn }] },
 ### authorizations: { total, items: [{ authorizationId, patientId, patientName, status, balance, validUntil }] } | null, denials: { total, items: [{ guideId, patientId, patientName, serviceDate, amount }] } | null },
 ### recentActivity: [{ kind, at, patientId, patientName, targetId, sessionDate }] }. notesToReview = pending filter with Draft/ReadyForReview, notesProcessing = pending filter with Processing;
+### pending.receipts: { total, items: [{ appointmentId, patientId, patientName, paidOn, priceCents }] } = the "Recibos a emitir" list, 5 oldest by paidOn, counted in pendingTotal;
 ### failedNotes uses the note list failed filter, newest first; pendingTotal sums the totals of the pending lists (null = 0); receivableCents equals totals.pendingAllCents of GET /finance;
 ### today is the practice-zone day without cancelled appointments; ownRoom needs the own_room key, the room setting on and modality online; authorizations and denials are null without
 ### the tiss key. Each pending list has at most 5 items plus the true total. recentActivity: the 8 newest events of the last 7 days, kind note_ready | note_signed | intake_received |

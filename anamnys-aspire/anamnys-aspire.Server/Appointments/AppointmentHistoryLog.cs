@@ -29,6 +29,10 @@ public static class AppointmentHistoryLog
     public const string PriceChanged = "price_changed";
     public const string PaymentChanged = "payment_changed";
     public const string BillingTypeChanged = "billing_type_changed";
+    // Receita Saúde receipts (F-69, design/specs/2026-12-17-session-receipts-design.md §1).
+    public const string ReceiptIssued = "receipt_issued";
+    public const string ReceiptCleared = "receipt_cleared";
+    public const string ComprovanteEmailed = "comprovante_emailed";
 
     public static void Add(
         AnamnysDbContext db, Appointment appointment, string actorType, string action,

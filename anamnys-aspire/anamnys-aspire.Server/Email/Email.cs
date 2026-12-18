@@ -8,7 +8,10 @@ namespace Anamnys.Server.Email;
 // without a Resend key, Mailpit's send API so mail lands in the local catcher
 // (design/specs/2026-10-03-portal-invitation-design.md §5). Never log message content or
 // recipients: an invitation reveals a care relationship.
-public sealed record EmailMessage(string ToEmail, string ToName, string Subject, string Text, string Html);
+public sealed record EmailAttachment(string FileName, string ContentType, byte[] Content);
+
+public sealed record EmailMessage(
+    string ToEmail, string ToName, string Subject, string Text, string Html, IReadOnlyList<EmailAttachment>? Attachments = null);
 
 public interface IEmailSender
 {
@@ -37,17 +40,28 @@ public sealed class ResendEmailSender(HttpClient http, IOptions<EmailOptions> op
         var settings = options.Value;
         using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint)
         {
-            Content = JsonContent.Create(new
-            {
-                from = $"{settings.FromName} <{settings.From}>",
-                to = new[] { message.ToEmail },
-                subject = message.Subject,
-                text = message.Text,
-                html = message.Html,
-            }),
+            Content = JsonContent.Create(Body(settings, message)),
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.ResendApiKey);
         await EmailHttp.SendAsync(http, request, "Resend", cancellationToken);
+    }
+
+    // Resend's "attachments": filename and base64 content, present only when the message has any.
+    private static Dictionary<string, object> Body(EmailOptions settings, EmailMessage message)
+    {
+        var body = new Dictionary<string, object>
+        {
+            ["from"] = $"{settings.FromName} <{settings.From}>",
+            ["to"] = new[] { message.ToEmail },
+            ["subject"] = message.Subject,
+            ["text"] = message.Text,
+            ["html"] = message.Html,
+        };
+        if (message.Attachments is { Count: > 0 } attachments)
+        {
+            body["attachments"] = attachments.Select(a => new { filename = a.FileName, content = Convert.ToBase64String(a.Content) }).ToArray();
+        }
+        return body;
     }
 }
 
@@ -61,16 +75,27 @@ public sealed class MailpitEmailSender(HttpClient http, IOptions<EmailOptions> o
         var settings = options.Value;
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(settings.MailpitBaseUrl!), "api/v1/send"))
         {
-            Content = JsonContent.Create(new
-            {
-                From = new { Email = settings.From, Name = settings.FromName },
-                To = new[] { new { Email = message.ToEmail, Name = message.ToName } },
-                Subject = message.Subject,
-                Text = message.Text,
-                HTML = message.Html,
-            }, options: ExactNames),
+            Content = JsonContent.Create(Body(settings, message), options: ExactNames),
         };
         await EmailHttp.SendAsync(http, request, "Mailpit", cancellationToken);
+    }
+
+    // Mailpit's "Attachments": Filename and base64 Content, present only when the message has any.
+    private static Dictionary<string, object> Body(EmailOptions settings, EmailMessage message)
+    {
+        var body = new Dictionary<string, object>
+        {
+            ["From"] = new { Email = settings.From, Name = settings.FromName },
+            ["To"] = new[] { new { Email = message.ToEmail, Name = message.ToName } },
+            ["Subject"] = message.Subject,
+            ["Text"] = message.Text,
+            ["HTML"] = message.Html,
+        };
+        if (message.Attachments is { Count: > 0 } attachments)
+        {
+            body["Attachments"] = attachments.Select(a => new { Filename = a.FileName, Content = Convert.ToBase64String(a.Content) }).ToArray();
+        }
+        return body;
     }
 }
 
@@ -87,6 +112,10 @@ internal static class EmailHttp
         catch (HttpRequestException e)
         {
             throw new EmailSendException($"{provider} could not be reached.", e);
+        }
+        catch (TaskCanceledException e) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new EmailSendException($"{provider} timed out.", e);
         }
 
         using (response)

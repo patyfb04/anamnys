@@ -44,11 +44,13 @@ public class SessionFinanceMigrationTests(SharedAppHostFixture fixture)
             }
             await RunMigrationAsync(db, MigrationFile);
             await RunMigrationAsync(db, MigrationFile);
+            await RunMigrationAsync(db, "2026-12-17-session-receipts.sql"); // the bootstrap script already includes it
         }
         await using var fresh = await ScratchDatabase.CreateAsync(fixture, Ct, "anamnys-db-script.sql");
         await using (var db = await fresh.OpenAsync(Ct))
         {
             await RunMigrationAsync(db, MigrationFile);
+            await RunMigrationAsync(db, "2026-12-17-session-receipts.sql"); // F-72 re-sets the history action check
         }
 
         // Act

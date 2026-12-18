@@ -175,6 +175,14 @@ describe("appointment sentences", () => {
     expect(line({ action: "billing_type_changed", detail: "particular→convenio" }))
       .toBe("Você mudou o tipo da sessão de 20/11 15:00 (particular para convênio)");
   });
+  it("words the receipt rows", () => {
+    const line = (over: object) => appointmentHistoryLine(change({ actorType: "provider", ...over }), NOW);
+    expect(line({ action: "receipt_issued", detail: "2026-12-17" }))
+      .toBe("Você marcou o recibo da sessão de 20/11 15:00 como emitido em 17/12/2026");
+    expect(line({ action: "receipt_cleared" })).toBe("Você desfez a marcação de recibo emitido da sessão de 20/11 15:00");
+    expect(line({ action: "comprovante_emailed" }))
+      .toBe("Você enviou o comprovante de pagamento da sessão de 20/11 15:00 por e-mail");
+  });
   it("words an occurrence removed by a series split", () => {
     const line = appointmentHistoryLine(
       change({ action: "series_split", fromStartsAt: "2026-11-20T18:00:00Z", toStartsAt: null, fromStatus: "scheduled", toStatus: null }),

@@ -179,7 +179,7 @@ public class FinanceEndpointTests(SharedAppHostFixture fixture)
         ok.Status.Should().Be(200);
         ok.CacheControl.Should().Be("no-store");
         ok.Json.EnumerateObject().Select(p => p.Name).Should().Equal(
-            "appointmentId", "billingType", "priceCents", "paymentStatus", "paidOn", "paymentMethod", "chargeNoShow", "guideStatus", "guideId");
+            "appointmentId", "billingType", "priceCents", "paymentStatus", "paidOn", "paymentMethod", "chargeNoShow", "guideStatus", "guideId", "receiptIssuedOn");
         (ok.Json.GetProperty("priceCents").GetInt32(), ok.Json.GetProperty("paymentStatus").GetString(),
             ok.Json.GetProperty("paidOn").GetString(), ok.Json.GetProperty("paymentMethod").GetString())
             .Should().Be((15000, "paid", "2026-11-10", "pix"));

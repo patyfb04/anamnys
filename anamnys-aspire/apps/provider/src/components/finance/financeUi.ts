@@ -11,10 +11,10 @@ export function isBillableSession(a: Appointment): boolean {
 
 // 409 archived / not_billable and the bulk and price 400s are translated here; any other 400 shows the first field message
 // (the server writes those in Portuguese); else a generic line.
-export function financeErrorMessage(t: TFunction, e: unknown): string {
+export function financeErrorMessage(t: TFunction, e: unknown, badIds: "badSessions" | "badReceipts" = "badSessions"): string {
   if (e instanceof ApiError) {
     if (e.code === "archived" || e.code === "not_billable") return t(`finance.errors.${e.code}`);
-    if (e.status === 400 && e.errors?.appointmentIds) return t("finance.errors.badSessions");
+    if (e.status === 400 && e.errors?.appointmentIds) return t(`finance.errors.${badIds}`);
     if (e.status === 400 && e.errors?.priceCents?.[0] === t("finance.block.needsValue")) return t("finance.block.needsValue");
     if (e.status === 400 && (e.errors?.priceCents || e.errors?.sessionPriceCents)) return t("finance.errors.invalidValue");
     if (e.status === 400 && e.errors) {
@@ -45,4 +45,16 @@ export const sessionMonth = (startsAt: string) => zonedParts(new Date(startsAt),
 export function monthLabel(month: string, locale: string): string {
   const [y, m] = month.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString(locale, { month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+// Saves a fetched file through a temporary blob URL.
+export function downloadBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }

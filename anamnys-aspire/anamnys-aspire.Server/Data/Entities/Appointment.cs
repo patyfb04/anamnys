@@ -35,5 +35,7 @@ public class Appointment
     public DateOnly? PaidOn { get; set; }
     public string? PaymentMethod { get; set; }
     public bool ChargeNoShow { get; set; }
+    // F-69: the day the Receita Saúde receipt was issued; only on a paid particular session.
+    public DateOnly? ReceiptIssuedOn { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }

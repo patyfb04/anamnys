@@ -61,6 +61,58 @@ public class EmailSenderTests
         body.GetProperty("HTML").GetString().Should().Be("<p>Html</p>");
     }
 
+    [Fact]
+    public async Task Resend_WithAnAttachment_SendsItAsBase64WithItsFileName()
+    {
+        // Arrange
+        var http = new CapturingHandler(HttpStatusCode.OK);
+        var sender = new ResendEmailSender(new HttpClient(http), Options("resend"));
+        var message = Message with { Attachments = [new EmailAttachment("comprovante.pdf", "application/pdf", "%PDF-x"u8.ToArray())] };
+
+        // Act
+        await sender.SendAsync(message, TestContext.Current.CancellationToken);
+
+        // Assert
+        var attachment = JsonDocument.Parse(http.Body!).RootElement.GetProperty("attachments").EnumerateArray().Single();
+        attachment.GetProperty("filename").GetString().Should().Be("comprovante.pdf");
+        attachment.GetProperty("content").GetString().Should().Be(Convert.ToBase64String("%PDF-x"u8.ToArray()));
+    }
+
+    [Fact]
+    public async Task Mailpit_WithAnAttachment_SendsItAsBase64WithItsFileName()
+    {
+        // Arrange
+        var http = new CapturingHandler(HttpStatusCode.OK);
+        var sender = new MailpitEmailSender(new HttpClient(http), Options("mailpit"));
+        var message = Message with { Attachments = [new EmailAttachment("comprovante.pdf", "application/pdf", "%PDF-x"u8.ToArray())] };
+
+        // Act
+        await sender.SendAsync(message, TestContext.Current.CancellationToken);
+
+        // Assert
+        var attachment = JsonDocument.Parse(http.Body!).RootElement.GetProperty("Attachments").EnumerateArray().Single();
+        attachment.GetProperty("Filename").GetString().Should().Be("comprovante.pdf");
+        attachment.GetProperty("Content").GetString().Should().Be(Convert.ToBase64String("%PDF-x"u8.ToArray()));
+    }
+
+    [Theory]
+    [InlineData("resend", "attachments")]
+    [InlineData("mailpit", "Attachments")]
+    public async Task AMessageWithoutAttachments_SendsNoAttachmentsField(string provider, string field)
+    {
+        // Arrange
+        var http = new CapturingHandler(HttpStatusCode.OK);
+        IEmailSender sender = provider == "resend"
+            ? new ResendEmailSender(new HttpClient(http), Options(provider))
+            : new MailpitEmailSender(new HttpClient(http), Options(provider));
+
+        // Act
+        await sender.SendAsync(Message, TestContext.Current.CancellationToken);
+
+        // Assert
+        JsonDocument.Parse(http.Body!).RootElement.TryGetProperty(field, out _).Should().BeFalse();
+    }
+
     [Theory]
     [InlineData("resend")]
     [InlineData("mailpit")]
@@ -77,6 +129,30 @@ public class EmailSenderTests
 
         // Assert
         await act.Should().ThrowAsync<EmailSendException>();
+    }
+
+    [Theory]
+    [InlineData("resend")]
+    [InlineData("mailpit")]
+    public async Task ATimedOutSend_ThrowsEmailSendException(string provider)
+    {
+        // Arrange
+        var http = new TimeoutHandler();
+        IEmailSender sender = provider == "resend"
+            ? new ResendEmailSender(new HttpClient(http), Options(provider))
+            : new MailpitEmailSender(new HttpClient(http), Options(provider));
+
+        // Act
+        var act = () => sender.SendAsync(Message, TestContext.Current.CancellationToken);
+
+        // Assert
+        await act.Should().ThrowAsync<EmailSendException>();
+    }
+
+    private sealed class TimeoutHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.");
     }
 
     private sealed class CapturingHandler(HttpStatusCode status) : HttpMessageHandler

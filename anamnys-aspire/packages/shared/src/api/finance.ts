@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@anamnys/shared/api/client";
+import { dashboardKey } from "@anamnys/shared/api/dashboard";
 import { accessLogRootKey, appointmentHistoryRootKey } from "@anamnys/shared/api/accessLog";
 
 // Minimal session finance (F-72, design/specs/2026-12-15-session-finance-design.md §3). Money is integer cents; dates are
@@ -21,6 +22,8 @@ export interface AppointmentFinance {
   chargeNoShow: boolean;
   guideStatus: string | null;
   guideId: string | null;
+  // F-69: yyyy-MM-dd when the Receita Saúde receipt was issued; only on paid particular sessions.
+  receiptIssuedOn: string | null;
 }
 
 // A null field is left as it is.
@@ -104,6 +107,42 @@ export interface MarkPaidRequest {
   paymentMethod: PaymentMethod;
 }
 
+// F-69 (design/specs/2026-12-17-session-receipts-design.md §3). GET /finance/receipts: paid particular sessions without a
+// receipt date, all of them. patientCpf/payerCpf are bare digits.
+export interface ReceiptSession {
+  appointmentId: string;
+  patientId: string;
+  patientName: string;
+  startsAt: string;
+  priceCents: number | null;
+  paidOn: string;
+  paymentMethod: PaymentMethod | null;
+  patientCpf: string | null;
+  payerName: string | null;
+  payerCpf: string | null;
+  archived: boolean;
+}
+
+export interface ReceiptList {
+  total: number;
+  sessions: ReceiptSession[];
+}
+
+// GET /patients/{id}/finance/paid: the patient's paid particular sessions of the last N months, newest payment first.
+export interface PatientPaidSession {
+  appointmentId: string;
+  startsAt: string;
+  priceCents: number | null;
+  paidOn: string;
+  paymentMethod: PaymentMethod | null;
+  receiptIssuedOn: string | null;
+}
+
+export interface PatientPaid {
+  archived: boolean;
+  sessions: PatientPaidSession[];
+}
+
 export const financeRootKey = ["finance"] as const;
 export const financeKey = (month: string, patientId?: string) =>
   patientId ? (["finance", month, patientId] as const) : (["finance", month] as const);
@@ -124,6 +163,22 @@ export const financeApi = {
     (await api.get<FinanceMonth>("/phi/finance", { params: { month, patientId } })).data,
   settled: async (month: string, status: SettledStatus): Promise<FinanceSettled> =>
     (await api.get<FinanceSettled>("/phi/finance/settled", { params: { month, status } })).data,
+  receipts: async (patientId?: string): Promise<ReceiptList> =>
+    (await api.get<ReceiptList>("/phi/finance/receipts", { params: { patientId } })).data,
+  patientPaid: async (patientId: string, months = 12): Promise<PatientPaid> =>
+    (await api.get<PatientPaid>(`/phi/patients/${patientId}/finance/paid`, { params: { months } })).data,
+  // issuedOn null clears the date.
+  setReceipt: async (appointmentId: string, issuedOn: string | null): Promise<AppointmentFinance> =>
+    (await api.put<AppointmentFinance>(`/phi/appointments/${appointmentId}/receipt`, { issuedOn })).data,
+  markReceipts: async (appointmentIds: string[], issuedOn: string): Promise<number> =>
+    (await api.post<{ updated: number }>("/phi/finance/receipts/mark", { appointmentIds, issuedOn })).data.updated,
+  // POST returning application/pdf, fetched with the shared client (cookie included).
+  comprovantePdf: async (appointmentIds: string[]): Promise<Blob> =>
+    (await api.post<Blob>("/phi/finance/comprovante", { appointmentIds }, { responseType: "blob" })).data,
+  // 204; ApiError code "no_email" / "archived" / "email_failed".
+  comprovanteEmail: async (appointmentIds: string[]): Promise<void> => {
+    await api.post("/phi/finance/comprovante/email", { appointmentIds });
+  },
   // Same-origin cookie: a plain link downloads the file.
   exportUrl: (month: string): string => `${api.defaults.baseURL ?? "/api"}/phi/finance/export?month=${encodeURIComponent(month)}`,
 };
@@ -140,6 +195,19 @@ export function useFinanceSettled(month: string, status: SettledStatus, enabled:
     enabled,
     placeholderData: keepPreviousData,
   });
+}
+
+export function useReceipts(patientId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ["finance", "receipts", patientId ?? ""] as const,
+    queryFn: () => financeApi.receipts(patientId),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function usePatientPaid(patientId: string) {
+  return useQuery({ queryKey: ["finance", "paid", patientId] as const, queryFn: () => financeApi.patientPaid(patientId) });
 }
 
 export function useSessionPrice() {
@@ -166,5 +234,13 @@ export function useFinanceMutations() {
       onSuccess,
     }),
     markPaid: useMutation({ mutationFn: (request: MarkPaidRequest) => financeApi.markPaid(request), onSuccess }),
+    setReceipt: useMutation({
+      mutationFn: ({ id, issuedOn }: { id: string; issuedOn: string | null }) => financeApi.setReceipt(id, issuedOn),
+      onSuccess: () => Promise.all([onSuccess(), queryClient.invalidateQueries({ queryKey: dashboardKey })]),
+    }),
+    markReceipts: useMutation({
+      mutationFn: ({ ids, issuedOn }: { ids: string[]; issuedOn: string }) => financeApi.markReceipts(ids, issuedOn),
+      onSuccess: () => Promise.all([onSuccess(), queryClient.invalidateQueries({ queryKey: dashboardKey })]),
+    }),
   };
 }

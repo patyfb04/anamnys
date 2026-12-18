@@ -14,6 +14,10 @@ public static class FinanceRules
     internal static string? PaidOnError(DateOnly paidOn, DateOnly today) =>
         paidOn < EarliestPaidOn || paidOn > today.AddDays(1) ? "Informe uma data de pagamento entre 01/01/2000 e amanhã." : null;
 
+    // A receipt date: not before the payment (or 2000-01-01 when it is not known), not after tomorrow; null when fine.
+    internal static string? ReceiptDateError(DateOnly issuedOn, DateOnly? paidOn, DateOnly today) =>
+        issuedOn < (paidOn ?? EarliestPaidOn) || issuedOn > today.AddDays(1) ? "Informe uma data entre a do pagamento e amanhã." : null;
+
     internal static void ValidatePrice(Dictionary<string, string[]> errors, string key, int? priceCents)
     {
         if (priceCents is < 0 or > MaxPriceCents)
@@ -61,7 +65,8 @@ public sealed record AppointmentFinance(
     string? PaymentMethod,
     bool ChargeNoShow,
     string? GuideStatus,
-    Guid? GuideId = null);
+    Guid? GuideId = null,
+    DateOnly? ReceiptIssuedOn = null);
 
 public enum FinanceOutcome { Ok, NotFound, NotBillable, Archived, Invalid }
 
@@ -144,3 +149,68 @@ public sealed record FinanceSettled(string Month, string Status, long TotalCents
 public sealed record SettledSession(
     Guid AppointmentId, Guid PatientId, string PatientName, DateTimeOffset StartsAt, int? PriceCents, DateOnly? PaidOn, string? PaymentMethod,
     bool Archived);
+
+// F-69 (design/specs/2026-12-17-session-receipts-design.md §3): the day the Receita Saúde receipt was issued; null clears it.
+public sealed record ReceiptRequest(DateOnly? IssuedOn);
+
+// Bulk "Marcar como emitidos": one date for every session.
+public sealed record MarkReceiptsRequest(Guid[]? AppointmentIds, DateOnly? IssuedOn)
+{
+    public Dictionary<string, string[]> Validate(DateOnly today)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (AppointmentIds is null or { Length: 0 })
+        {
+            errors["appointmentIds"] = ["Escolha ao menos uma sessão."];
+        }
+        else if (AppointmentIds.Length > MarkPaidRequest.MaxIds)
+        {
+            errors["appointmentIds"] = [$"Escolha no máximo {MarkPaidRequest.MaxIds} sessões por vez."];
+        }
+        if (IssuedOn is null)
+        {
+            errors["issuedOn"] = ["Informe a data de emissão do recibo."];
+        }
+        else if (FinanceRules.ReceiptDateError(IssuedOn.Value, null, today) is { } issuedOnError)
+        {
+            errors["issuedOn"] = [issuedOnError];
+        }
+        return errors;
+    }
+}
+
+public sealed record MarkReceiptsResponse(int Updated);
+
+// GET /finance/receipts (F-69, design/specs/2026-12-17-session-receipts-design.md §3): every paid particular session still without
+// a Receita Saúde receipt, oldest payment first. The CPFs are bare digits; archived patients are listed, flagged.
+public sealed record ReceiptList(int Total, IReadOnlyList<ReceiptSession> Sessions);
+
+public sealed record ReceiptSession(
+    Guid AppointmentId, Guid PatientId, string PatientName, DateTimeOffset StartsAt, int? PriceCents, DateOnly PaidOn, string? PaymentMethod,
+    string? PatientCpf, string? PayerName, string? PayerCpf, bool Archived);
+
+// GET /patients/{patientId}/finance/paid: the patient's paid particular sessions of the last N months (by payment date), newest first.
+public sealed record PatientPaid(bool Archived, IReadOnlyList<PatientPaidSession> Sessions);
+
+public sealed record PatientPaidSession(
+    Guid AppointmentId, DateTimeOffset StartsAt, int? PriceCents, DateOnly PaidOn, string? PaymentMethod, DateOnly? ReceiptIssuedOn);
+
+// POST /finance/comprovante and /finance/comprovante/email: 1 to 100 sessions of one patient, all particular and paid.
+public sealed record ComprovanteRequest(Guid[]? AppointmentIds)
+{
+    public const int MaxIds = 100;
+
+    public Dictionary<string, string[]> Validate()
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (AppointmentIds is null or { Length: 0 })
+        {
+            errors["appointmentIds"] = ["Escolha ao menos uma sessão."];
+        }
+        else if (AppointmentIds.Length > MaxIds)
+        {
+            errors["appointmentIds"] = [$"Escolha no máximo {MaxIds} sessões por vez."];
+        }
+        return errors;
+    }
+}

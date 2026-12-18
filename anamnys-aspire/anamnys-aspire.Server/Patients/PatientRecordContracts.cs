@@ -15,7 +15,10 @@ public sealed record CreatePatientRequest(
     DiagnosisInput[]? Diagnoses,
     MedicationInput[]? Medications,
     string[]? TreatmentObjectives,
-    int? SessionPriceCents = null)
+    int? SessionPriceCents = null,
+    string? Cpf = null,
+    string? PayerName = null,
+    string? PayerCpf = null)
 {
     public const int MaxItems = 50;
 
@@ -24,6 +27,7 @@ public sealed record CreatePatientRequest(
         var errors = new Dictionary<string, string[]>();
         PatientRules.ValidateBasics(errors, FirstName, LastName, ContactEmail, DateOfBirth, today);
         FinanceRules.ValidatePrice(errors, "sessionPriceCents", SessionPriceCents);
+        PatientRules.ValidateReceiptData(errors, Cpf, PayerName, PayerCpf);
 
         ValidateList(errors, "diagnoses", Diagnoses, (item, prefix) => item.Validate(errors, prefix, today));
         ValidateList(errors, "medications", Medications, (item, prefix) => item.Validate(errors, prefix, today));
@@ -53,13 +57,15 @@ public sealed record CreatePatientRequest(
 
 // SessionPriceCents (F-72): whole replacement like the other fields, so null clears the patient's own price (the default applies).
 public sealed record UpdatePatientRequest(
-    string? FirstName, string? LastName, string? ContactEmail, DateOnly? DateOfBirth, int? SessionPriceCents = null)
+    string? FirstName, string? LastName, string? ContactEmail, DateOnly? DateOfBirth, int? SessionPriceCents = null,
+    string? Cpf = null, string? PayerName = null, string? PayerCpf = null)
 {
     public Dictionary<string, string[]> Validate(DateOnly today)
     {
         var errors = new Dictionary<string, string[]>();
         PatientRules.ValidateBasics(errors, FirstName, LastName, ContactEmail, DateOfBirth, today);
         FinanceRules.ValidatePrice(errors, "sessionPriceCents", SessionPriceCents);
+        PatientRules.ValidateReceiptData(errors, Cpf, PayerName, PayerCpf);
         return errors;
     }
 }
@@ -153,7 +159,10 @@ public sealed record PatientDetailResponse(
     string PortalStatus,
     DateTimeOffset? InvitationSentAt,
     DateTimeOffset? InvitationExpiresAt,
-    int? SessionPriceCents);
+    int? SessionPriceCents,
+    string? Cpf = null,
+    string? PayerName = null,
+    string? PayerCpf = null);
 
 public sealed record DiagnosisItem(Guid Id, string Description, string? IcdCode, DateTimeOffset RecordedAt, DateOnly? ResolvedOn);
 
@@ -182,6 +191,31 @@ internal static partial class PatientRules
         else if (dob > today || dob < EarliestBirth)
         {
             errors["dateOfBirth"] = ["Informe uma data de nascimento válida."];
+        }
+    }
+
+    // F-69: the CPF and the payer (name and CPF both set or both empty); a blank value counts as empty.
+    public const int MaxPayerName = 200;
+
+    public static void ValidateReceiptData(Dictionary<string, string[]> errors, string? cpf, string? payerName, string? payerCpf)
+    {
+        if (ProfileText.Clean(cpf) is { } own && !Cpf.IsValid(own))
+        {
+            errors["cpf"] = [Cpf.InvalidMessage];
+        }
+        var name = ProfileText.Clean(payerName);
+        var payer = ProfileText.Clean(payerCpf);
+        if (name is { Length: > MaxPayerName })
+        {
+            errors["payerName"] = [$"Use no máximo {MaxPayerName} caracteres."];
+        }
+        if (payer is not null && !Cpf.IsValid(payer))
+        {
+            errors["payerCpf"] = [Cpf.InvalidMessage];
+        }
+        else if ((name is null) != (payer is null))
+        {
+            errors[name is null ? "payerName" : "payerCpf"] = [name is null ? "Informe o nome de quem paga." : "Informe o CPF de quem paga."];
         }
     }
 

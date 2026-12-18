@@ -195,6 +195,12 @@ export function appointmentHistoryLine(item: AppointmentHistoryItemLike, now: Da
         : `${who} alterou o valor d${session} de ${priceText(item.fromPriceCents)} para ${priceText(item.toPriceCents)}`;
     case "payment_changed":
       return paymentLine(who, session, item);
+    case "receipt_issued":
+      return `${who} marcou o recibo d${session} como emitido${item.detail ? ` em ${item.detail.split("-").reverse().join("/")}` : ""}`;
+    case "receipt_cleared":
+      return `${who} desfez a marcação de recibo emitido d${session}`;
+    case "comprovante_emailed":
+      return `${who} enviou o comprovante de pagamento d${session} por e-mail`;
     case "billing_type_changed":
       return `${who} mudou o tipo d${session} (${item.detail?.replace("→", " para ").replace("convenio", "convênio") ?? "financeiro"})`;
     case "series_created":

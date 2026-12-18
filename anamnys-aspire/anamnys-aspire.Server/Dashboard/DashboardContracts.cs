@@ -16,7 +16,7 @@ public sealed record DashboardList<T>(int Total, IReadOnlyList<T> Items);
 
 public sealed record DashboardPending(
     DashboardList<DashboardFailedNote> FailedNotes, DashboardList<DashboardSafetyPlan> SafetyPlans,
-    DashboardList<DashboardAuthorization>? Authorizations, DashboardList<DashboardDenial>? Denials);
+    DashboardList<DashboardAuthorization>? Authorizations, DashboardList<DashboardDenial>? Denials, DashboardList<DashboardReceipt> Receipts);
 
 public sealed record DashboardFailedNote(Guid NoteId, Guid PatientId, string PatientName, DateTimeOffset CreatedAt);
 
@@ -25,6 +25,9 @@ public sealed record DashboardSafetyPlan(Guid PatientId, string PatientName, Dat
 public sealed record DashboardAuthorization(Guid AuthorizationId, Guid PatientId, string PatientName, string Status, int Balance, DateOnly ValidUntil);
 
 public sealed record DashboardDenial(Guid GuideId, Guid PatientId, string PatientName, DateOnly ServiceDate, decimal Amount);
+
+// F-69: a paid particular session still without its Receita Saúde receipt, the oldest payments first.
+public sealed record DashboardReceipt(Guid AppointmentId, Guid PatientId, string PatientName, DateOnly PaidOn, int? PriceCents);
 
 // One recent event (§5). TargetId: the note, intake, consent or appointment the event is about. SessionDate: the session's
 // practice-zone date, only for payment_registered.

@@ -150,6 +150,9 @@ public static class DiscardService
             patient.AccountId = null;
             patient.DateOfBirth = null;
             patient.ContactEmail = null;
+            patient.Cpf = null;
+            patient.PayerName = null;
+            patient.PayerCpf = null;
             patient.Phone = null;
             patient.PreferredLanguage = null;
             patient.LastVisit = null;

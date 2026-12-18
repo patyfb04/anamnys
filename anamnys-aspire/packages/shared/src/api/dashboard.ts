@@ -58,11 +58,21 @@ export interface DashboardDenial {
   amount: number;
 }
 
+export interface DashboardReceipt {
+  appointmentId: string;
+  patientId: string;
+  patientName: string;
+  paidOn: string;
+  priceCents: number | null;
+}
+
 export interface DashboardPending {
   failedNotes: DashboardList<DashboardFailedNote>;
   safetyPlans: DashboardList<DashboardSafetyPlan>;
   authorizations: DashboardList<DashboardAuthorization> | null;
   denials: DashboardList<DashboardDenial> | null;
+  // F-69: paid particular sessions whose Receita Saúde receipt is still to issue (5 oldest by payment date).
+  receipts: DashboardList<DashboardReceipt>;
 }
 
 export type DashboardActivityKind = "note_ready" | "note_signed" | "intake_received" | "consent_signed" | "payment_registered";

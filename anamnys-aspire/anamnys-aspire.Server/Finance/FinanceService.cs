@@ -108,6 +108,7 @@ public static class FinanceService
             return FinanceResult.Invalid(errors);
         }
 
+        var receiptFromPayment = appointment.PaymentStatus;
         var type = update.BillingType ?? appointment.BillingType!;
         if (type != appointment.BillingType)
         {
@@ -142,6 +143,7 @@ public static class FinanceService
             }
         }
 
+        ClearReceiptWhenNoLongerPaid(db, appointment, receiptFromPayment, now);
         await db.SaveChangesAsync(ct);
         return FinanceResult.Ok(await ViewAsync(db, appointment, ct));
     }
@@ -181,6 +183,116 @@ public static class FinanceService
         }
         await db.SaveChangesAsync(ct);
         return new MarkPaidResult(updated, []);
+    }
+
+    // The Receita Saúde receipt of one session (design/specs/2026-12-17-session-receipts-design.md §2): only a paid particular
+    // session of a patient who is not archived; the date lies between the payment date and tomorrow; null clears it. Issuing or
+    // changing the date writes receipt_issued (the date in Detail), clearing writes receipt_cleared; a repeat changes nothing.
+    public static async Task<FinanceResult> SetReceiptAsync(
+        AnamnysDbContext db, Guid providerId, Guid appointmentId, DateOnly? issuedOn, DateTimeOffset now, CancellationToken ct)
+    {
+        var appointment = await db.Appointments.SingleOrDefaultAsync(a => a.Id == appointmentId && a.ProviderId == providerId, ct);
+        if (appointment is null)
+        {
+            return FinanceResult.NotFound();
+        }
+        var patient = await PatientFinanceAsync(db, providerId, appointment.PatientId, ct);
+        if (patient.ArchivedAt is not null)
+        {
+            return FinanceResult.Archived();
+        }
+        if (patient.DiscardedAt is not null)
+        {
+            return FinanceResult.Invalid(new Dictionary<string, string[]> { ["receipt"] = ["Paciente descartado: não é possível alterar o recibo."] });
+        }
+
+        if (issuedOn is null)
+        {
+            if (appointment.ReceiptIssuedOn is not null)
+            {
+                ClearReceipt(db, appointment, appointment.PaymentStatus, now);
+                await db.SaveChangesAsync(ct);
+            }
+            return FinanceResult.Ok(await ViewAsync(db, appointment, ct));
+        }
+
+        if (!IsReceiptEligible(appointment))
+        {
+            return FinanceResult.Invalid(new Dictionary<string, string[]> { ["receipt"] = ["Só uma sessão particular paga recebe recibo."] });
+        }
+        var today = AvailabilityTime.LocalDate(now, AvailabilityTime.Provider);
+        if (FinanceRules.ReceiptDateError(issuedOn.Value, appointment.PaidOn, today) is { } dateError)
+        {
+            return FinanceResult.Invalid(new Dictionary<string, string[]> { ["issuedOn"] = [dateError] });
+        }
+        if (IssueReceipt(db, appointment, issuedOn.Value, now))
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        return FinanceResult.Ok(await ViewAsync(db, appointment, ct));
+    }
+
+    // "Marcar como emitidos": every id must be a paid particular session of this provider, of a patient who is neither archived nor
+    // discarded, paid on or before the date; otherwise nothing changes and the bad ids come back. A session already marked with
+    // the same date counts as ok and writes nothing.
+    public static async Task<MarkPaidResult> MarkReceiptsAsync(
+        AnamnysDbContext db, Guid providerId, IReadOnlyCollection<Guid> appointmentIds, DateOnly issuedOn, DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var ids = appointmentIds.Distinct().ToList();
+        var appointments = await db.Appointments.Where(a => a.ProviderId == providerId && ids.Contains(a.Id)).ToListAsync(ct);
+        var patientIds = appointments.Select(a => a.PatientId).Distinct().ToList();
+        var blocked = await db.Patients.AsNoTracking()
+            .Where(p => p.ProviderId == providerId && (p.ArchivedAt != null || p.DiscardedAt != null) && patientIds.Contains(p.Id))
+            .Select(p => p.Id).ToListAsync(ct);
+        var found = appointments.ToDictionary(a => a.Id);
+        var bad = ids
+            .Where(id => !found.TryGetValue(id, out var a)
+                || !IsReceiptEligible(a) || a.PaidOn > issuedOn || blocked.Contains(a.PatientId))
+            .ToList();
+        if (bad.Count > 0)
+        {
+            return new MarkPaidResult(0, bad);
+        }
+
+        var updated = appointments.Count(a => IssueReceipt(db, a, issuedOn, now));
+        await db.SaveChangesAsync(ct);
+        return new MarkPaidResult(updated, []);
+    }
+
+    private static bool IsReceiptEligible(Appointment a) =>
+        a.BillingType == SessionFinance.Particular && a.PaymentStatus == SessionFinance.Paid && a.PaidOn is not null;
+
+    private static bool IssueReceipt(AnamnysDbContext db, Appointment appointment, DateOnly issuedOn, DateTimeOffset now)
+    {
+        if (appointment.ReceiptIssuedOn == issuedOn)
+        {
+            return false;
+        }
+        AppointmentHistoryLog.AddFinance(db, appointment, AppointmentHistoryLog.ReceiptIssued,
+            appointment.PriceCentsSnapshot, appointment.PriceCentsSnapshot, appointment.PaymentStatus, appointment.PaymentStatus,
+            issuedOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), now);
+        appointment.ReceiptIssuedOn = issuedOn;
+        return true;
+    }
+
+    // receipt_cleared with the date that was cleared in Detail; fromPayment is the payment status before the change that caused it.
+    private static void ClearReceipt(AnamnysDbContext db, Appointment appointment, string? fromPayment, DateTimeOffset now)
+    {
+        AppointmentHistoryLog.AddFinance(db, appointment, AppointmentHistoryLog.ReceiptCleared,
+            appointment.PriceCentsSnapshot, appointment.PriceCentsSnapshot, fromPayment, appointment.PaymentStatus,
+            appointment.ReceiptIssuedOn!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), now);
+        appointment.ReceiptIssuedOn = null;
+    }
+
+    // A session that stopped being a paid particular one (back to pending or exempt, or to convenio), or whose payment date moved
+    // after the receipt date, loses its receipt date in the same SaveChanges.
+    private static void ClearReceiptWhenNoLongerPaid(AnamnysDbContext db, Appointment appointment, string? fromPayment, DateTimeOffset now)
+    {
+        if (appointment.ReceiptIssuedOn is { } issued && (!IsReceiptEligible(appointment) || appointment.PaidOn > issued))
+        {
+            ClearReceipt(db, appointment, fromPayment, now);
+        }
     }
 
     // The columns filled the first time an appointment becomes billable (attended, or a charged no-show); nothing happens once
@@ -230,7 +342,7 @@ public static class FinanceService
     {
         var guide = a.BillingType == SessionFinance.Convenio ? (await MatchGuidesAsync(db, a.ProviderId, [a], ct))[a.Id] : null;
         return new AppointmentFinance(
-            a.Id, a.BillingType, a.PriceCentsSnapshot, a.PaymentStatus, a.PaidOn, a.PaymentMethod, a.ChargeNoShow, guide?.Status, guide?.Id);
+            a.Id, a.BillingType, a.PriceCentsSnapshot, a.PaymentStatus, a.PaidOn, a.PaymentMethod, a.ChargeNoShow, guide?.Status, guide?.Id, a.ReceiptIssuedOn);
     }
 
     // The target state is checked against the current one: a paid session needs its date and method (kept from the current
@@ -344,7 +456,7 @@ public static class FinanceService
     private static Task<PatientFinanceRow> PatientFinanceAsync(AnamnysDbContext db, Guid providerId, Guid patientId, CancellationToken ct) =>
         db.Patients.AsNoTracking()
             .Where(p => p.Id == patientId && p.ProviderId == providerId)
-            .Select(p => new PatientFinanceRow(p.ArchivedAt, p.SessionPriceCents))
+            .Select(p => new PatientFinanceRow(p.ArchivedAt, p.SessionPriceCents, p.DiscardedAt))
             .SingleAsync(ct);
 
     private static Task<int?> ProviderDefaultAsync(AnamnysDbContext db, Guid providerId, CancellationToken ct) =>
@@ -358,5 +470,5 @@ public static class FinanceService
             p => p.ProviderId == appointment.ProviderId && p.PatientId == appointment.PatientId && (p.ValidUntil == null || p.ValidUntil >= date), ct);
     }
 
-    private sealed record PatientFinanceRow(DateTimeOffset? ArchivedAt, int? SessionPriceCents);
+    private sealed record PatientFinanceRow(DateTimeOffset? ArchivedAt, int? SessionPriceCents, DateTimeOffset? DiscardedAt);
 }
